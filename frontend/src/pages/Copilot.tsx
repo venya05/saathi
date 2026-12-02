@@ -74,7 +74,7 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
   return (
     <>
       {leading && <div style={{ background: 'var(--maroon)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>You are leading this call. Saathi is listening, translating and preparing actions.</div>}
-      {handedBack && <div role="status" style={{ background: 'var(--green)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>Handed back. Saathi is confirming {approved && prepared ? 'the decision' : 'next steps'} with {first} in {LANG_LABEL[s.lang] ?? s.lang} and will close the ticket.</div>}
+      {handedBack && <div role="status" style={{ background: 'var(--green)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>Handed back. Saathi is confirming {approved && prepared ? (prepared.tool === 'refund_order' ? 'the refund' : 'the decision') : 'next steps'} with {first} in {LANG_LABEL[s.lang] ?? s.lang} and will close the ticket.</div>}
 
       <main style={{ maxWidth: 1400, margin: '0 auto', padding: 24, display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section aria-label="Call transcript" style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -221,7 +221,7 @@ const MODE = { auto: 'Auto', approval: 'Approval', copilot: 'Copilot', off: 'Off
 
 function ToolChip({ c }: { c: Chip }) {
   const red = (c.mode === 'copilot' && c.status !== 'done') || ['handed_off', 'blocked', 'rejected', 'error'].includes(c.status)
-  const green = (!red && c.status === 'done' && (c.value_inr ?? 0) > 0) || c.status === 'approved'
+  const green = (!red && c.status === 'done' && ((c.value_inr ?? 0) > 0 || c.mode === 'copilot')) || c.status === 'approved'
   const [color, bg] = red ? ['var(--maroon)', 'var(--tint-maroon)'] : green ? ['var(--green)', 'var(--tint-green)'] : ['var(--navy)', 'var(--tint-navy)']
   const parts: string[] = []
   if (c.policy_id) parts.push(c.policy_id)

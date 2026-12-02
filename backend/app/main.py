@@ -284,6 +284,8 @@ async def ws_listen(ws: WebSocket, call_id: str):
     """Supervisor audio (docs/API.md §3): receive the call as PCM16 24 kHz; while the call is in Copilot
     and taken over, send the supervisor's mic as PCM16 24 kHz and it is relayed to the caller."""
     await ws.accept()
+    if not await guard.ws_code_ok(ws):  # hears the call and, during Take over, talks to the caller
+        return
     call = calls.get(call_id)
     if call is None:
         await ws.close(code=4404)

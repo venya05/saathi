@@ -24,7 +24,7 @@ prompt), keeps it in `localStorage`, and sends it:
 | Where | How | Routes |
 |---|---|---|
 | REST | header **`X-Demo-Code: <code>`** | `POST /api/testlab/run`, `POST /api/testlab/personas`, `DELETE /api/testlab/personas/{id}`, `POST /api/sops/{area}/versions/{v}/test`, `POST /api/insights/ask`, `POST /api/insights/draft_sop` |
-| WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop`, `/ws/console` (it can take over calls and talk to callers) |
+| WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop`, `/ws/console` (it can take over calls and talk to callers), `/ws/listen/{call_id}` (hears the call; talks during Take over). The code is checked before the call id, so a wrong code gets 4401 even for an unknown call |
 
 Sending the header/param on every request is harmless (other routes ignore it). Everything else (GETs, Settings,
 `/ws/console`, `/ws/listen`, SOP edits) stays open.
@@ -272,6 +272,7 @@ type AuditEntry = {
 For the supervisor's Listen and Take over controls, and for listening to a Test Call Lab **voice** run live
 (use the `call_id` on the persona's result while its `status` is `"running"`; there the "caller" is the
 persona's Live session). Close code 4404 = no such live call (or the test call has not started / has ended).
+Needs the demo access code: `/ws/listen/{call_id}?code=<code>` (deployed backend). Missing/wrong code: `{ "type": "error", "code": "access_code" }`, then close 4401 (checked before the call id).
 - server → console: binary frames, PCM16 mono 24 kHz: the caller (while they speak, resampled from 16 kHz)
   and Saathi (whenever the caller can hear her). Frames are sent in arrival order, not mixed.
 - console → server (only after `take_over`, phase "active"): binary PCM16 mono 24 kHz from the supervisor's

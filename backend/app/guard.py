@@ -1,7 +1,7 @@
 """Public-URL guards for the deployed demo: a shared demo access code and a daily cap on voice calls.
 
 - Access code (env DEMO_ACCESS_CODE; empty = off, the local dev default). Required on everything that spends Gemini
-  money or can reach a caller: /ws/call, /ws/sop, /ws/console, Test Call Lab POST/DELETE, SOP draft test runs,
+  money or can reach a caller: /ws/call, /ws/sop, /ws/console, /ws/listen, Test Call Lab POST/DELETE, SOP draft test runs,
   Insights POSTs.
     REST:       header  X-Demo-Code: <code>
     WebSocket:  query   ?code=<code>         (browsers can't set headers on a WebSocket)

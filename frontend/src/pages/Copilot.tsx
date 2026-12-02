@@ -6,7 +6,7 @@ import { Link, useSearchParams } from 'react-router-dom'
 import { fromBase64, playPcm16 } from '../lib/audio'
 import { LANG_LABEL, sortedItems, useConsole, type Ack, type AgentWhisper, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
-import { getName } from '../lib/sop'
+import { useIdentity } from '../lib/identity'
 import { useTalk } from '../lib/voice'
 import type { ConsoleClientMsg } from '../lib/ws'
 
@@ -56,7 +56,7 @@ function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { 
   const prepared = brief?.prepared_action ?? seen
   const phase = s.copilot?.phase ?? (s.state === 'copilot' ? 'active' : null)
   const handedBack = handedBackLocal || phase === 'handed_back'
-  const by = getName()
+  const by = useIdentity().name   // "You are" in the header
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState('')
@@ -142,7 +142,7 @@ function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { 
             </div>
           )}
 
-          {call.whispers.length > 0 && <Whispers items={call.whispers} />}
+          {mine && call.whispers.length > 0 && <Whispers items={call.whispers} />}
 
           {leading && (
             <div style={{ ...card, border: '2px solid var(--maroon)' }}>

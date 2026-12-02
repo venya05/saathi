@@ -1,6 +1,7 @@
 // SOP Manager (FR8) client: shapes, REST and the /ws/sop chat socket. Mirrors docs/API.md sections 3b and 4.
 // LIVE data (no mocks): every call goes to the backend.
 import { api, wsUrl, WS_ACCESS_CODE } from './ws'
+import { getName } from './identity'
 
 export type SopInput = {
   area?: string; title: string; group: string
@@ -48,7 +49,7 @@ export type SopClientMsg =
 export type SopRole = 'agent' | 'manager'
 export const getRole = (): SopRole => (localStorage.getItem('saathi.role') === 'manager' ? 'manager' : 'agent')
 export const setRole = (r: SopRole) => localStorage.setItem('saathi.role', r)
-export const getName = (): string => localStorage.getItem('saathi.name') || 'Asha'
+export { getName }   // the console's "You are" name (header, lib/identity.ts)
 
 const j = (method: string, body?: unknown): RequestInit => ({
   method, body: body === undefined ? undefined : JSON.stringify(body),

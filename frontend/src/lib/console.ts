@@ -2,7 +2,7 @@
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
 import { requestCode } from './access'
 import { USE_MOCKS } from './mock'
-import { getName, getRole } from './sop'
+import { getIdentity, subscribeIdentity } from './identity'
 import { sendMockConsole, subscribeMockConsole } from '../mocks/console'
 import { wsUrl, WS_ACCESS_CODE, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type Mood, type Role, type ToolCall } from './ws'
 
@@ -153,7 +153,7 @@ export function useConsole() {
     ws.onopen = () => {
       opened = true; clearTimeout(timer); dispatch({ type: '_open' })
       // Who this console is: the name is `by` on later messages and the address for whispers to the agent.
-      ws.send(JSON.stringify({ type: 'hello', role: getRole(), name: getName(), req: 'hello' } satisfies ConsoleClientMsg))
+      sendHello(ws)
     }
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ConsoleServerMsg
@@ -176,6 +176,12 @@ export function useConsole() {
     return () => { closed = true; clearTimeout(timer); ws.close() }
   }, [retry, mock])
 
+  // "You are" changed in the header: tell the server on the open socket (new name = new `by` and whisper address).
+  useEffect(() => subscribeIdentity(() => {
+    const ws = sock.current
+    if (ws?.readyState === WebSocket.OPEN) sendHello(ws)
+  }), [])
+
   const send = useCallback((msg: ConsoleClientMsg): Promise<Ack> => {
     if (mock) return sendMockConsole(msg)
     const ws = sock.current
@@ -196,6 +202,11 @@ export function useConsole() {
   }, [mock])
 
   return { state, send, fire, fireError, clearFireError: () => setFireError(null), mock }
+}
+
+function sendHello(ws: WebSocket) {
+  const { name, role } = getIdentity()
+  ws.send(JSON.stringify({ type: 'hello', role, name, req: 'hello' } satisfies ConsoleClientMsg))
 }
 
 /** Once a tab has fallen back to the demo script it stays there (until reload), so pages agree. */

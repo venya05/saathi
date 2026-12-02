@@ -1,4 +1,5 @@
 import { NavLink } from 'react-router-dom'
+import IdentityPicker from './IdentityPicker'
 
 const NAV = [
   ['/console', 'Live calls'],
@@ -25,6 +26,7 @@ export default function Header() {
           })}>{label}</NavLink>
         ))}
       </nav>
+      <IdentityPicker />
     </header>
   )
 }

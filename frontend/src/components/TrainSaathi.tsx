@@ -3,7 +3,8 @@ import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { MicCapture } from '../lib/audio'
 import { requestCode } from '../lib/access'
-import { connectSop, getName, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
+import { useIdentity } from '../lib/identity'
+import { connectSop, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
 
 type Entry =
   | { k: 'me'; text: string; voice?: boolean }
@@ -28,6 +29,7 @@ const when = (ts?: number) => (ts ? new Date(ts).toLocaleString('en-IN', { day: 
 const who = (by: string) => (by === 'seed' ? 'Setup' : by === 'insights_agent' ? 'Insights agent' : by.replace(/^sop_manager:/, '') + (by.startsWith('sop_manager:') ? ' via SOP Manager' : ''))
 
 export default function TrainSaathi({ area, title, draftVersion, history: initialHistory, onChange }: Props) {
+  const me = useIdentity()
   const [log, setLog] = useState<Entry[]>([])
   const [history, setHistory] = useState<{ area: string | null; items: SopVersionMeta[] } | null>(null)
   const [conn, setConn] = useState<'connecting' | 'open' | 'closed'>('connecting')
@@ -149,7 +151,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
         <button type="submit" disabled={!text.trim() || conn !== 'open'} style={{ ...smallBtn, minHeight: 44, border: 0, background: 'var(--navy)', color: '#fff' }}>Send</button>
       </form>
       {micErr && <div role="alert" style={{ fontSize: 12, color: 'var(--red-2)' }}>{micErr}</div>}
-      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: -4 }}>Speaking as {getName()}{title ? ` · editing “${title}”` : ''}</div>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: -4 }}>Speaking as {me.name}{title ? ` · editing “${title}”` : ''}</div>
 
       <div style={{ borderTop: '1px solid #EEF0F4', paddingTop: 12 }}>
         <h3 style={{ margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.04em', textTransform: 'uppercase' }}>Version history</h3>

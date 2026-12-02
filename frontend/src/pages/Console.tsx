@@ -5,7 +5,7 @@ import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type 
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
 import { toBase64 } from '../lib/audio'
 import { MIC_RATE, useRecorder, WHISPER_MAX_S } from '../lib/voice'
-import { getName } from '../lib/sop'
+import { useIdentity } from '../lib/identity'
 import type { Approval, ConsoleClientMsg, WhisperTarget } from '../lib/ws'
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
@@ -240,8 +240,11 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
   const shown = approvals.filter((a) => a.status === 'pending').concat(approvals.filter((a) => a.resolved).slice(-1))
   const [whisper, setWhisper] = useState('')
   const [note, setNote] = useState<string | null>(null)
-  // Whisper to Saathi (the AI) or, once someone took over, to that teammate (only their console gets it).
-  const takenBy = s.copilot?.phase === 'active' ? s.copilot.by : null
+  // Whisper is for supervisors ("You are" in the header): to Saathi (the AI) or, once someone else took over,
+  // to that teammate (only their console gets it).
+  const me = useIdentity()
+  const supervisor = me.role === 'supervisor'
+  const takenBy = s.copilot?.phase === 'active' && s.copilot.by !== me.name ? s.copilot.by : null
   const [pick, setPick] = useState<WhisperTarget>('saathi')
   const target: WhisperTarget = takenBy ? pick : 'saathi'
   const toWhom = target === 'agent' ? `Only ${takenBy} hears it.` : 'Only Saathi hears it.'
@@ -273,7 +276,7 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
   // Take over = switch the call to Copilot now, then open the Copilot page for it.
   async function takeOver() {
     if (s.copilot?.phase !== 'active') {
-      const a = await send({ type: 'take_over', call_id: s.call_id, by: getName() })
+      const a = await send({ type: 'take_over', call_id: s.call_id, by: me.name })
       if (!a.ok) { setNote(a.error ?? 'Could not take over'); return }
     }
     navigate(`/copilot?call=${s.call_id}`)
@@ -295,14 +298,15 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
 
       {!s.ended && (
         <div style={card}>
-          <h2 style={h2}>Supervisor controls</h2>
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+          <h2 style={h2}>{supervisor ? 'Supervisor controls' : 'Call controls'}</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: `repeat(${supervisor ? 3 : 2}, minmax(0, 1fr))`, gap: 8 }}>
             <button type="button" onClick={listen.toggle} disabled={mock || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
               title={mock ? 'Sample calls have no audio' : 'Hear the caller and Saathi live'}
               style={listen.status === 'on' ? { ...ctrlBtn, background: 'var(--navy)', color: '#fff' } : ctrlBtn}>{LISTEN_LABEL[listen.status]}</button>
-            <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>
+            {supervisor && <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>}
             <button type="button" onClick={takeOver} style={{ ...ctrlBtn, border: 0, background: s.copilot?.phase === 'waiting' ? 'var(--maroon)' : 'var(--navy)', color: '#fff' }}>Take over</button>
           </div>
+          {supervisor ? <>
           {takenBy && (
             <div role="group" aria-label="Whisper to" style={{ display: 'flex', gap: 6, marginTop: 12 }}>
               {([['saathi', 'To Saathi'], ['agent', `To ${takenBy}`]] as const).map(([v, l]) => (
@@ -324,6 +328,11 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
               {rec.recording ? `Send ${rec.seconds}s` : 'Voice'}
             </button>
           </div>
+          </> : (
+            <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>
+              Whisper is for supervisors. Switch “You are” in the header to Supervisor to whisper to Saathi or to whoever took over.
+            </div>
+          )}
           {(rec.error || note || LISTEN_NOTE[listen.status]) && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{rec.error ?? note ?? LISTEN_NOTE[listen.status]}</div>}
         </div>
       )}

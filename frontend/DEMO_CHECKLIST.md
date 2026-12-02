@@ -132,8 +132,10 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
   `agent_audio` frames (fake mic), Mute stopped them; `say` with the suggested and a typed text; incoming text + voice
   whispers shown and the voice one played; Console sent text + voice whispers with `target: "agent"` and a text one to
   Saathi; a second name ("Ravi") gets no Talk/Say. No console errors. **Not yet tried on a real call.**
-- For the demo with one laptop: the supervisor's whispers reach the console whose name took over. Use two browser
-  profiles (or set `saathi.name` per profile) to show a supervisor (e.g. "Ravi") whispering to the agent ("Asha").
+- **"You are: [name] · [Agent | Supervisor]"** in the header (click to edit). Saved per window and as the browser
+  default for new windows, and sent in `hello` on `/ws/console` (re-sent when changed). For the demo on one laptop:
+  window 1 = Asha · Agent, window 2 = Venya · Supervisor. Only Supervisor sees Whisper (Live calls); the agent whose
+  name took over sees Talk / Say / "Whispers for you" (Copilot). Set window 1 first, then open window 2 and change it.
 - `/ws/console` (`6b5a883`) and `/ws/listen/{call_id}` (`1219ab9`) need the access code on the deployed backend. Both
   send `?code=` and re-prompt on close 4401; Listen reconnects after the code is entered (Cancel shows "Listening
   needs the demo access code"). Checked against a fake server: 4401 → dialog → Cancel note → code → reconnect → playing.

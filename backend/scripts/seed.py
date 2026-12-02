@@ -6,10 +6,12 @@ Usage (from backend/):
 
 Layout (doc id = natural id):
     customers/{id}  products/{id}  orders/{id}  subscriptions/{id}  policies/{id}
-    sops/{area}  glossary/{slug}  settings/{tool}  integrations/{connector}
+    sops/{area}            the LIVE version only (what get_sop reads)
+    sop_versions/{area}@v{n}  every version: live / draft / retired (FR8)
+    glossary/{slug}  settings/{key}  integrations/{connector}
     calls/{id}  (30 synthetic past calls, source="seed")
     config/limits
-Runtime collections cleared by --reset: approvals, audit, otps, live_calls, followups, tickets.
+Runtime collections cleared by --reset: approvals, audit, otps, live_calls, followups, tickets, sop_audit.
 """
 from __future__ import annotations
 
@@ -26,6 +28,7 @@ sys.path.insert(0, str(ROOT / "backend"))
 from app import config  # noqa: E402
 
 SEED = ROOT / "data" / "seed.json"
+SEED_TS = 1796083200000  # 1 Dec 2026, shown as the date of seeded SOP versions
 
 # seed key -> (collection, id field)
 LISTS = {
@@ -40,7 +43,7 @@ LISTS = {
     "integrations": ("integrations", "connector"),
     "calls": ("calls", "id"),
 }
-RUNTIME = ["approvals", "audit", "otps", "live_calls", "followups", "tickets"]
+RUNTIME = ["approvals", "audit", "otps", "live_calls", "followups", "tickets", "sop_audit"]
 
 
 def slug(s: str) -> str:
@@ -73,7 +76,7 @@ def main() -> None:
     print(f"Firestore project={config.PROJECT}")
 
     if args.reset:
-        for name in [c for c, _ in LISTS.values()] + RUNTIME + ["config"]:
+        for name in [c for c, _ in LISTS.values()] + ["sop_versions"] + RUNTIME + ["config"]:
             n = wipe(db, name)
             if n:
                 print(f"  wiped {name}: {n}")
@@ -86,9 +89,20 @@ def main() -> None:
             doc = dict(item)
             if coll == "calls":
                 doc.setdefault("source", "seed")
-            batch.set(db.collection(coll).document(doc_id), doc)
-            pending += 1
-            counts[coll] = counts.get(coll, 0) + 1
+            writes = []
+            if coll == "sops":
+                doc.setdefault("version", 1)
+                doc.setdefault("status", "live")
+                doc.setdefault("created_at", SEED_TS)
+                writes.append(("sop_versions", f"{doc_id}@v{doc['version']}", {**doc, "id": f"{doc_id}@v{doc['version']}"}))
+                if doc["status"] == "live":  # drafts never reach the live collection
+                    writes.append(("sops", doc_id, doc))
+            else:
+                writes.append((coll, doc_id, doc))
+            for wc, wid, wdoc in writes:
+                batch.set(db.collection(wc).document(wid), wdoc)
+                pending += 1
+                counts[wc] = counts.get(wc, 0) + 1
             if pending >= 400:
                 batch.commit()
                 batch, pending = db.batch(), 0

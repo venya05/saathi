@@ -142,7 +142,10 @@ class LiveCall:
         self.in_audio_bytes = 0
         self.flash_tok_in = 0
         self.flash_tok_out = 0
-        self.live_usage: dict[str, int] = {}
+        # Billed Live tokens summed over turns (each usage_metadata = one turn's whole context window).
+        self.live_tok = {"in_audio": 0, "in_text": 0, "out_audio": 0, "out_text": 0, "events": 0}
+        self._last_usage: Any = None
+        self.transcript_chars = 0
         self._bg: set[asyncio.Task] = set()
 
     # ------------------------------------------------------------------ helpers
@@ -421,12 +424,15 @@ class LiveCall:
         log.info("[%s] Live session closed after %.1fs (reason=%s)", self.call_id, dur, self.end_reason)
 
         cost = self.cost(dur)
+        t = cost["tok"]
         log.info(
-            "[%s] COST $%.4f  | live in %.2f min ($%.4f) + out %.2f min ($%.4f) + translate %d/%d tok ($%.5f) "
-            "| caller audio received %.1fs | turns=%d median_latency=%s ms interruptions=%d | live tokens %s",
-            self.call_id, cost["total_usd"], cost["in_min"], cost["in_usd"], cost["out_min"], cost["out_usd"],
-            self.flash_tok_in, self.flash_tok_out, cost["flash_usd"], self.in_audio_bytes / (IN_RATE * 2), len(self.turns),
-            int(statistics.median(self.latencies)) if self.latencies else "-", self.interruptions, self.live_usage or "-",
+            "[%s] COST $%.4f (%s) | live $%.4f: in audio %d + text %d tok, out audio %d + text %d tok over %d turns "
+            "| transcription ~%d tok ($%.5f) | translate %d/%d tok ($%.5f) | %.1f min, caller audio %.1fs, "
+            "Saathi audio %.2f min | median_latency=%s ms interruptions=%d",
+            self.call_id, cost["total_usd"], cost["source"], cost["live_usd"], t["in_audio"], t["in_text"], t["out_audio"],
+            t["out_text"], t["events"], cost["transcribe_tok"], cost["transcribe_usd"], self.flash_tok_in, self.flash_tok_out,
+            cost["flash_usd"], cost["in_min"], self.in_audio_bytes / (IN_RATE * 2), cost["out_min"],
+            int(statistics.median(self.latencies)) if self.latencies else "-", self.interruptions,
         )
         await self._send({"type": "call_ended", "reason": self.end_reason})
         if self.call_id in hub.calls:
@@ -441,13 +447,42 @@ class LiveCall:
             except Exception:
                 pass
 
-    def cost(self, dur_s: float) -> dict[str, float]:
-        in_min = dur_s / 60  # we stream caller audio continuously for the whole call
-        out_min = self.out_audio_bytes / (OUT_RATE * 2) / 60
-        in_usd, out_usd = in_min * config.LIVE_USD_PER_MIN_IN, out_min * config.LIVE_USD_PER_MIN_OUT
-        flash_usd = (self.flash_tok_in * config.TRANSLATE_USD_PER_MTOK_IN + self.flash_tok_out * config.TRANSLATE_USD_PER_MTOK_OUT) / 1e6
-        return {"in_min": in_min, "out_min": out_min, "in_usd": in_usd, "out_usd": out_usd,
-                "flash_usd": flash_usd, "total_usd": in_usd + out_usd + flash_usd}
+    def add_usage(self, u: Any) -> None:
+        """One Live turn's billed tokens, split by modality (falls back to TEXT when no breakdown)."""
+        def split(details: Any, total: int) -> tuple[int, int]:
+            audio = sum((d.token_count or 0) for d in (details or []) if str(getattr(d.modality, "value", d.modality)) == "AUDIO")
+            return audio, max(0, total - audio)
+
+        p_audio, p_text = split(u.prompt_tokens_details, (u.prompt_token_count or 0) + (u.tool_use_prompt_token_count or 0))
+        resp_total = getattr(u, "response_token_count", None) or getattr(u, "candidates_token_count", None) or 0
+        resp_details = getattr(u, "response_tokens_details", None) or getattr(u, "candidates_tokens_details", None)
+        r_audio, r_text = split(resp_details, resp_total)
+        t = self.live_tok
+        t["in_audio"] += p_audio
+        t["in_text"] += p_text
+        t["out_audio"] += r_audio
+        t["out_text"] += r_text + (u.thoughts_token_count or 0)
+        t["events"] += 1
+
+    def cost(self, dur_s: float) -> dict[str, Any]:
+        """Gemini cost of this call at Vertex list prices (config.py). Uses the billed token counts Gemini
+        reports per turn; if none arrived, estimates from audio length at 25 tokens/s (no context re-billing)."""
+        t = dict(self.live_tok)
+        source = "billed tokens"
+        if not t["events"]:
+            source = "estimate (no usage metadata)"
+            t["in_audio"] = int(dur_s * config.AUDIO_TOKENS_PER_S)
+            t["out_audio"] = int(self.out_audio_bytes / (OUT_RATE * 2) * config.AUDIO_TOKENS_PER_S)
+        live_usd = (t["in_audio"] * config.LIVE_USD_PER_MTOK_IN_AUDIO + t["in_text"] * config.LIVE_USD_PER_MTOK_IN_TEXT
+                    + t["out_audio"] * config.LIVE_USD_PER_MTOK_OUT_AUDIO + t["out_text"] * config.LIVE_USD_PER_MTOK_OUT_TEXT) / 1e6
+        # Audio-to-text transcription is billed at the text output rate (~4 chars per token).
+        transcribe_tok = self.transcript_chars // 4
+        transcribe_usd = transcribe_tok * config.LIVE_USD_PER_MTOK_OUT_TEXT / 1e6
+        flash_usd = flash.cost_usd(self.flash_tok_in, self.flash_tok_out)
+        return {"source": source, "tok": t, "live_usd": live_usd, "transcribe_tok": transcribe_tok,
+                "transcribe_usd": transcribe_usd, "flash_usd": flash_usd,
+                "in_min": dur_s / 60, "out_min": self.out_audio_bytes / (OUT_RATE * 2) / 60,
+                "total_usd": live_usd + transcribe_usd + flash_usd}
 
     # ------------------------------------------------------------------ browser -> Gemini
     async def upstream(self) -> None:
@@ -537,10 +572,9 @@ class LiveCall:
             if ev.turn_complete and self.agent_turn is not None:
                 await self.finish_agent_turn(now, interrupted=False)
 
-            if ev.usage_metadata:
-                u = ev.usage_metadata
-                self.live_usage = {"prompt": u.prompt_token_count or 0, "response": u.candidates_token_count or 0,
-                                   "total": u.total_token_count or 0}
+            if ev.usage_metadata and ev.usage_metadata is not self._last_usage:
+                self._last_usage = ev.usage_metadata
+                self.add_usage(ev.usage_metadata)
 
     def _latency(self, now: float) -> int | None:
         # Only count when the caller spoke after the previous AI turn (not the opening line).
@@ -570,6 +604,7 @@ class LiveCall:
             await self._send({"type": "turn_complete", "turn_id": t["turn_id"], "latency_ms": t["latency_ms"]})
         log.info("[%s] %s AI%s (%s ms): %s", self.call_id, t["turn_id"], " [interrupted]" if interrupted else "",
                  t["latency_ms"] if t["latency_ms"] is not None else "-", text)
+        self.transcript_chars += len(t["text"])
         turn = {"turn_id": t["turn_id"], "role": "agent", "text": text, "latency_ms": t["latency_ms"],
                 "interrupted": interrupted, "ts": int(time.time() * 1000)}
         self.turns.append(turn)
@@ -589,6 +624,7 @@ class LiveCall:
         if not final:
             return
         self.customer_partial = None
+        self.transcript_chars += len(cp["text"])
         log.info("[%s] %s CALLER: %s", self.call_id, cp["turn_id"], masked)
         turn = {"turn_id": cp["turn_id"], "role": "customer", "text": masked, "ts": int(time.time() * 1000)}
         self.turns.append(turn)

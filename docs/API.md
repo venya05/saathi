@@ -107,7 +107,7 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "call_started", "call": CallSummary }
 { "type": "call_updated", "call": CallSummary }        // mode / mood / reason / timer changes
 { "type": "call_ended", "call_id": "call_8f2c", "outcome": "resolved" | "handed_off" | "abandoned",
-  "cost_usd": 0.0076, "duration_s": 29, "median_latency_ms": 840 }   // cost = Live audio minutes x pricing + translation tokens
+  "cost_usd": 0.0076, "duration_s": 29, "median_latency_ms": 840 }   // cost = billed Live tokens (per turn, whole context) + transcription + Flash, at Vertex list prices
 
 // one per turn; partial=true while streaming, final has translation
 { "type": "transcript", "call_id": "...", "turn_id": "t3",
@@ -205,6 +205,39 @@ For the supervisor's Listen and Take over controls.
 
 ---
 
+## 3b. SOP Manager chat socket — `GET /ws/sop` (FR8, planned)
+
+"Train Saathi" panel on the SOPs page. One socket per open panel. The SOP Manager is an ADK agent
+(Gemini Flash) that reads SOPs/Settings/policies, asks when unclear, saves **drafts only**, runs Test
+Call Lab on the draft, and publishes / rolls back only when asked. Every change lands in `sop_audit`.
+Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor) `&by=Asha` (display name).
+
+### client → server
+```jsonc
+{ "type": "say", "text": "Jab customer bole parcel damaged hai aur amount ₹500 se kam hai, photo mat maango, seedha replacement bhej do", "req": "r1" }
+// voice: binary PCM16 mono 16 kHz frames, then
+{ "type": "audio_end", "req": "r2" }        // server transcribes (any language) and treats it as "say"
+{ "type": "run_tests", "area": "...", "version": 2, "req": "r3" }   // same as the chat "run the tests"
+{ "type": "publish",   "area": "...", "version": 2, "req": "r4" }
+{ "type": "undo",      "area": "...", "req": "r5" }                // undo the last change (draft or publish)
+```
+
+### server → client
+```jsonc
+{ "type": "transcript", "req": "r2", "text": "Jab customer bole ...", "lang": "hinglish" }   // what we heard
+{ "type": "reply", "text": "This changes 'Damaged item, partial refund'. Replacement is in Approval mode in Settings; keep approval?",
+  "kind": "clarify" | "info" | "done",
+  "options": ["Haan, approval rehne do", "Make it Auto"] }          // optional quick replies
+{ "type": "draft", "area": "...", "diff": SopDiff, "conflicts": [Conflict] }   // a draft version was saved
+{ "type": "test_run", "run_id": "tr_9", "area": "...", "version": 2,
+  "status": "running" | "passed" | "failed",
+  "results": [{ "persona_id": "p3", "name": "Damaged parcel, Hinglish", "pass": true, "note": "..." }] }  // repeated as personas finish
+{ "type": "published", "area": "...", "version": 2, "published_at": 1796220000000, "note": "Saathi uses this from the next call" }
+{ "type": "rolled_back", "area": "...", "live_version": 1, "discarded_version": 2 }
+{ "type": "versions", "area": "...", "history": [SopVersionMeta] }     // after any change
+{ "type": "error", "req": "r4", "code": "tests_required" | "needs_manager" | "conflict" | "not_found", "message": "..." }
+```
+
 ## 4. REST
 
 All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
@@ -229,6 +262,63 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | GET | `/api/testlab/personas` | | `[{id, name, lang, scenario}]` |
 | POST | `/api/testlab/run` | `{ "persona_ids": ["p1"] }` | `{ run_id }` |
 | GET | `/api/testlab/runs/{run_id}` | | `{ status, results: [{persona_id, pass, checks:[{label, ok, note}]}] }` |
+| | **SOP Manager (FR8, planned)** | | Role for the prototype comes from header `X-Saathi-Role: agent \| manager` (no auth). |
+| GET | `/api/sops` | | `[{area, title, group, live_version, draft_version, status: "live"\|"draft", updated_at}]` (one row per SOP) |
+| GET | `/api/sops/{area}` | | `{ live: SopVersion \| null, draft: SopVersion \| null, history: [SopVersionMeta] }` |
+| GET | `/api/sops/{area}/versions/{v}` | | `SopVersion` |
+| GET | `/api/sops/{area}/diff` | `?from=live&to=draft` (or version numbers) | `SopDiff` |
+| POST | `/api/sops` | `SopInput` (new SOP) | `SopVersion` (v1, status draft) |
+| PUT | `/api/sops/{area}/draft` | `SopInput` (editor "Save draft"; creates the next draft version or updates the open one) | `{ draft: SopVersion, diff: SopDiff, conflicts: [Conflict] }` |
+| POST | `/api/sops/{area}/versions/{v}/test` | `{ "persona_ids"?: [...] }` (default: personas related to the SOP + regression set) | `{ run_id }`; poll `/api/testlab/runs/{run_id}`; runs against this draft only, tools in dry-run |
+| POST | `/api/sops/{area}/versions/{v}/publish` | `{ "note"?: "..." }` | `SopVersion` (live). 409 `tests_required` unless the latest run on this version passed; 403 `needs_manager` when `limits.sop_publish_requires_manager` and role ≠ manager; 409 `conflict` if it grants more than Settings allow. Applies from the next call. |
+| POST | `/api/sops/{area}/rollback` | `{ "to_version"?: 1 }` (default: previous live) | `{ live: SopVersion }`; also "undo the last change" |
+| DELETE | `/api/sops/{area}/draft` | | `{ discarded_version }` |
+| GET | `/api/sop_audit` | `?area=&limit=50` | `[SopAuditEntry]` |
+| GET | `/api/policies` | | `[{id, title, text, updated_at}]` |
+| PUT | `/api/policies/{id}` | `{ title?, text? }` | updated policy (audited) |
+| GET | `/api/glossary` | | `[{term, kind, note}]` |
+| POST | `/api/glossary` | `{ term, kind, note? }` | created entry |
+| PUT | `/api/glossary/{slug}` | `{ term?, kind?, note? }` | updated entry |
+| DELETE | `/api/glossary/{slug}` | | `{ deleted: slug }` |
+
+SOP shapes:
+```ts
+type SopInput = {
+  area?: string;                 // slug; generated from title for a new SOP
+  title: string; group: "Orders" | "Subscriptions" | "Returns and refunds" | "Sales" | string;
+  when_to_use: string; steps: string[]; allowed_tools: string[];
+  handoff_rules: string[]; policies: string[];          // policy ids cited, e.g. "POL-REF-02"
+};
+type SopVersion = SopInput & {
+  area: string; version: number; status: "live" | "draft" | "retired";
+  created_by: string;            // "seed" | "insights_agent" | "sop_manager:<name>" | "<name>"
+  source: "editor" | "sop_manager" | "insights" | "seed";
+  request_text?: string;         // what the agent said, for the audit trail
+  drafted_from?: { agent: "insights"; calls: number };   // "Drafted by the Insights agent from 6 calls"
+  created_at: number; published_at?: number;
+  last_test?: { run_id: string; passed: boolean; passed_count: number; total: number; at: number };
+};
+type SopVersionMeta = Pick<SopVersion, "version" | "status" | "created_by" | "created_at" | "published_at" | "request_text">;
+type SopDiff = {
+  area: string; from_version: number | null; to_version: number;     // null = new SOP
+  steps: { op: "same" | "added" | "removed" | "changed"; text: string; old_text?: string }[];
+  fields: { field: "title" | "when_to_use" | "allowed_tools" | "handoff_rules" | "policies"; before: unknown; after: unknown }[];
+};
+type Conflict = {
+  kind: "settings" | "policy" | "tool_missing";
+  message: string;               // "Replacement is in Approval mode; the SOP cannot make it Auto"
+  action_key?: string; policy_id?: string; blocking: boolean;   // blocking conflicts prevent publish
+};
+type SopAuditEntry = {
+  ts: number; area: string; version: number;
+  action: "draft_saved" | "tests_run" | "published" | "rolled_back" | "draft_discarded";
+  by: string; role: "agent" | "manager"; request_text?: string; diff?: SopDiff;
+  test?: { run_id: string; passed: boolean }; via: "console" | "gemini_enterprise" | "insights_agent";
+};
+```
+Rules enforced in code: `get_sop()` serves only the live version; a publish needs a passing test run on that
+exact version; an SOP can never grant more than Settings allow (e.g. it can't make an Approval action Auto);
+Insights-agent drafts enter the same draft flow.
 
 Dashboard response:
 ```jsonc

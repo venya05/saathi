@@ -14,6 +14,11 @@ from . import config
 
 log = logging.getLogger("saathi.flash")
 
+def cost_usd(tok_in: int, tok_out: int) -> float:
+    """Gemini Flash cost for a number of input/output (incl. thinking) tokens."""
+    return (tok_in * config.FLASH_USD_PER_MTOK_IN + tok_out * config.FLASH_USD_PER_MTOK_OUT) / 1e6
+
+
 LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English",
                "tamil": "Tamil", "english": "English", "other": "Other"}
 
@@ -68,7 +73,8 @@ async def translate_turn(text: str) -> tuple[str, str, int, int]:
         data = json.loads(r.text)
         u = r.usage_metadata
         return (data.get("lang", "other"), data.get("en", text),
-                (u.prompt_token_count or 0) if u else 0, (u.candidates_token_count or 0) if u else 0)
+                (u.prompt_token_count or 0) if u else 0,
+                ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0)
     except Exception as e:  # translation must never break the call
         log.warning("translate failed: %s", repr(e)[:200])
         return "other", text, 0, 0

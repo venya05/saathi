@@ -1,0 +1,135 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi SOPs: train Saathi</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="SOPs.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">SOPs</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 1320px; margin: 0 auto; padding: 24px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px">Train Saathi</h1><p style="margin: 6px 0 0; font-size: 15px; color: #545B6E">Saathi follows only live SOPs. Write steps in plain words, test them, then publish.</p></div>
+<div role="tablist" aria-label="Knowledge" style="display: flex; gap: 6px; background: #E6E9F1; border-radius: 12px; padding: 4px">
+<button type="button" role="tab" aria-selected="true" style="min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: #FFFFFF; color: #1B2A5C; font: 600 14px 'Inter', sans-serif">SOPs</button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: #3A4152; font: 600 14px 'Inter', sans-serif">Policies</button>
+<button type="button" role="tab" aria-selected="false" style="min-height: 40px; padding: 0 16px; border: 0; border-radius: 9px; background: transparent; color: #3A4152; font: 600 14px 'Inter', sans-serif">Glossary</button>
+</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section aria-label="SOP list" style="flex: 1 1 280px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 6px">
+<button type="button" style="min-height: 44px; border: 1px dashed #9AA1B2; border-radius: 10px; background: #FFFFFF; color: #1B2A5C; font: 600 14px 'Inter', sans-serif; margin-bottom: 6px">+ New SOP</button>
+<div style="font-size: 12px; font-weight: 600; color: #545B6E; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px 2px">Orders</div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>Where is my order</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>Address change</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+<div style="font-size: 12px; font-weight: 600; color: #545B6E; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px 2px">Subscriptions</div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>Skip, pause, cancel + retention</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+<div style="font-size: 12px; font-weight: 600; color: #545B6E; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px 2px">Returns and refunds</div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>Return or exchange</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>Refunds</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px; background: #EEF1F8; border: 2px solid #1B2A5C"><strong>Damaged item, partial refund</strong><span style="font-size: 12px; font-weight: 600; color: {{ badgeFg }}; background: {{ badgeBg }}; border-radius: 999px; padding: 2px 8px">{{ badge }}</span></div>
+<div style="font-size: 12px; font-weight: 600; color: #545B6E; text-transform: uppercase; letter-spacing: 0.04em; padding: 6px 8px 2px">Sales</div>
+<div style="display: flex; justify-content: space-between; align-items: center; padding: 10px; border-radius: 10px; font-size: 14px"><span>New orders and upsell</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 2px 8px">Live</span></div>
+</section>
+
+<section aria-label="SOP editor" style="flex: 999 1 600px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 22px; display: flex; flex-direction: column; gap: 18px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: flex-start">
+<div><h2 style="margin: 0; font-size: 22px">Damaged item, partial refund</h2><div style="font-size: 13px; color: #9A4A0E; background: #FCEFE4; border-radius: 8px; padding: 6px 10px; margin-top: 8px; display: inline-block">Drafted by the Insights agent from 6 calls people resolved this week</div></div>
+<span style="font-size: 13px; font-weight: 600; color: {{ badgeFg }}; background: {{ badgeBg }}; border-radius: 999px; padding: 5px 12px">{{ badge }}</span>
+</div>
+
+<div><label for="when" style="font-size: 14px; font-weight: 600">When to use</label>
+<textarea id="when" rows="2" style="box-sizing: border-box; width: 100%; margin-top: 6px; border: 1px solid #C3CADB; border-radius: 10px; padding: 10px 12px; font: 14px 'Inter', sans-serif; resize: vertical">Customer says an item arrived damaged and wants money back for that item, not the whole order.</textarea></div>
+
+<div>
+<div style="font-size: 14px; font-weight: 600">Steps</div>
+<ol style="margin: 8px 0 0; padding: 0; list-style: none; display: flex; flex-direction: column; gap: 8px">
+<li style="display: flex; gap: 10px; align-items: center; border: 1px solid #DDE1EA; border-radius: 10px; padding: 10px 12px; font-size: 14px"><span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: #1B2A5C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">1</span>Apologise and ask for a photo of the damage, sent on the customer's channel</li>
+<li style="display: flex; gap: 10px; align-items: center; border: 1px solid #DDE1EA; border-radius: 10px; padding: 10px 12px; font-size: 14px"><span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: #1B2A5C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">2</span>Verify the caller with an OTP</li>
+<li style="display: flex; gap: 10px; align-items: center; border: 1px solid #DDE1EA; border-radius: 10px; padding: 10px 12px; font-size: 14px"><span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: #1B2A5C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">3</span>Offer a replacement first; if declined, refund the damaged items' value</li>
+<li style="display: flex; gap: 10px; align-items: center; border: 1px solid #DDE1EA; border-radius: 10px; padding: 10px 12px; font-size: 14px"><span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: #1B2A5C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">4</span>Refunds up to ₹1,500: Auto. Above: Approval</li>
+<li style="display: flex; gap: 10px; align-items: center; border: 1px solid #DDE1EA; border-radius: 10px; padding: 10px 12px; font-size: 14px"><span style="width: 24px; height: 24px; flex-shrink: 0; border-radius: 50%; background: #1B2A5C; color: #FFFFFF; font-size: 12px; font-weight: 700; display: flex; align-items: center; justify-content: center">5</span>Tag the courier route for the weekly report</li>
+</ol>
+<button type="button" style="margin-top: 8px; min-height: 40px; padding: 0 14px; border: 1px dashed #9AA1B2; border-radius: 10px; background: #FFFFFF; color: #1B2A5C; font: 600 13px 'Inter', sans-serif">+ Add step</button>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 18px">
+<div style="flex: 1 1 300px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Allowed tools</div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px; margin-top: 8px; font-size: 12px; font-family: ui-monospace, monospace">
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">get_orders</span>
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">send_otp</span>
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">verify_otp</span>
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">refund_order</span>
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">send_followup</span>
+<span style="background: #1B2A5C; color: #FFFFFF; border-radius: 8px; padding: 6px 10px">create_ticket</span>
+<span style="background: #F0F1F4; color: #545B6E; border-radius: 8px; padding: 6px 10px">cancel_subscription</span>
+<span style="background: #F0F1F4; color: #545B6E; border-radius: 8px; padding: 6px 10px">+ 7 more</span>
+</div>
+</div>
+<div style="flex: 1 1 260px; min-width: 0">
+<div style="font-size: 14px; font-weight: 600">Hand to a person when</div>
+<ul style="margin: 8px 0 0; padding-left: 18px; font-size: 14px; color: #3A4152; line-height: 1.6"><li>No photo after the call</li><li>Dispute words</li><li>Refund above ₹1,500 and the customer is upset</li></ul>
+<div style="font-size: 14px; font-weight: 600; margin-top: 10px">Policies cited</div>
+<div style="font-size: 13px; color: #1B2A5C; margin-top: 4px">POL-REF-01 · POL-REF-02</div>
+</div>
+</div>
+
+<sc-if value="{{ tested }}" hint-placeholder-val="{{ false }}">
+<div style="font-size: 14px; color: #1E7A47; background: #E6F4EC; border-radius: 10px; padding: 12px">Test Call Lab: 5 of 5 test calls passed (damaged parcel, Hinglish; Tamil-English; refund above limit; no photo; dispute words).</div>
+</sc-if>
+
+<div style="display: flex; flex-wrap: wrap; gap: 10px; border-top: 1px solid #EEF0F4; padding-top: 16px">
+<button type="button" onClick="{{ test }}" style="min-height: 44px; padding: 0 18px; border: 1px solid #1B2A5C; border-radius: 10px; background: #FFFFFF; color: #1B2A5C; font: 600 14px 'Inter', sans-serif; cursor: pointer">Test in Test Call Lab</button>
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 1px solid #9AA1B2; border-radius: 10px; background: #FFFFFF; color: #3A4152; font: 600 14px 'Inter', sans-serif">Save draft</button>
+<button type="button" onClick="{{ publish }}" aria-disabled="{{ notTested }}" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: {{ publishBg }}; color: #FFFFFF; font: 600 14px 'Inter', sans-serif; cursor: pointer">Publish</button>
+<span style="align-self: center; font-size: 13px; color: #545B6E">{{ hint }}</span>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { tested: false, live: false }; }
+  renderVals() {
+    const s = this.state;
+    return {
+      tested: s.tested,
+      notTested: !s.tested,
+      badge: s.live ? 'Live' : 'Draft',
+      badgeFg: s.live ? '#1E7A47' : '#9A4A0E',
+      badgeBg: s.live ? '#E6F4EC' : '#FCEFE4',
+      publishBg: s.tested && !s.live ? '#1E7A47' : '#8A91A3',
+      hint: s.live ? 'Live. Saathi uses this from the next call.' : (s.tested ? 'Ready to publish.' : 'Run a test before publishing.'),
+      test: () => this.setState({ tested: true }),
+      publish: () => { if (this.state.tested) this.setState({ live: true }); }
+    };
+  }
+}
+</script>
+</body>
+</html>

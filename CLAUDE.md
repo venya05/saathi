@@ -13,7 +13,7 @@ takes the call back (hand-back).
 
 - Hackathon: "Build with Google Gemini", **PS 03 Customer & Frontline Voice Agents**.
 - Judging: Gemini Enterprise capability 25%, product quality 25%, use case 20%, innovation/presentation 20%, social posts 10%.
-- Deliverable: working prototype + **1–2 minute demo video**. Prototype due **6 Dec 2026** (confirm on the dashboard).
+- Deliverable: working prototype + **1–2 minute demo video**. Prototype due **6 Dec 2026**; target: everything built by **4 Dec**.
 - Budget: **$100 Google Cloud credits**; target spend < $60. Build on free tiers, pay only for final runs.
 - Demo brand is fictional: **DesiFuel** (Indian nutrition D2C). All data is fictional. Do NOT use any real
   company's code, data, names or internal documents.
@@ -28,6 +28,16 @@ Every customer call resolved in the caller's language, with a human always in co
 4. **Insights agent registered in the Gemini Enterprise app** (manager asks "why did handoffs rise?", gets a draft SOP; SOPs in a Drive folder via connector).
 5. Gemini Flash for summaries, test-call scoring, SOP drafts.
 6. Integrations hub ("connect your apps"), retention without traps, OTP before risky actions, dispute alerts, follow-up message on the customer's channel, live latency, insights dashboard, Test Call Lab.
+7. **SOP Manager (added 2 Dec):** agents train Saathi by talking to it (voice or text, any language). It drafts a new SOP version, runs tests on the draft, and publishes with rollback. See FR8.
+
+### Decisions already made during the build (2 Dec)
+- Google Cloud project id: `saathi-prototype-516418`. Firestore (Native) in `asia-south1`. Gemini key in Secret Manager as `gemini-api-key` (the AI Studio key is on prepaid billing with ₹0 and is NOT used).
+- All Gemini calls go through **Vertex AI / Agent Platform** in `asia-south1`, billed to the GCP credits (₹28,569 welcome credit + ₹9,523 hackathon credit, expiring 30 Dec 2026).
+- Live model: `gemini-3.8-live` (stable). Translation/summaries: `gemini-3.5-flash` (Flash-Lite in Mumbai gave quota errors), with fallback to the global endpoint.
+- ADK 2.15.1, `google-genai` 2.34.0; live calls via `Runner.run_live`.
+- Measured on the first real call: median reply 811 ms, barge-in caught, ~$0.011 per 40 s call.
+- Gemini Enterprise app "Saathi Insights" exists (30-day trial, Preview works). Workforce identity setup fails because the project has no organization, so register agents as the admin and test in Preview.
+- Keep the "Last reply in N ms" line on the Customer page.
 
 ## 2. Architecture
 
@@ -76,9 +86,10 @@ saathi/
     scripts/seed.py        # loads data/seed.json into Firestore; --reset
     Dockerfile
   insights_agent/          # ADK agent for Agent Runtime + registration script for Gemini Enterprise app
+  sop_manager/             # ADK SOP Manager agent (FR8), also registered in the Gemini Enterprise app
   testlab/                 # persona runner: second Live session plays the customer; Flash scores transcript
   frontend/
-    src/pages/Customer.tsx  Console.tsx  Copilot.tsx  Settings.tsx  Dashboard.tsx  Insights.tsx  TestLab.tsx
+    src/pages/Customer.tsx  Console.tsx  Copilot.tsx  Settings.tsx  SOPs.tsx  Dashboard.tsx  Insights.tsx  TestLab.tsx
     src/lib/ws.ts  audio.ts (mic capture 16 kHz PCM, playback 24 kHz, noiseSuppression+echoCancellation)
   data/seed.json
   infra/ (gcloud scripts: enable APIs, Firestore, Pub/Sub, BigQuery table, budget alerts, deploy)
@@ -107,6 +118,7 @@ saathi/
 | cancel_subscription | Needs reason logged + one offer made + OTP | Auto |
 | add_to_next_box | One-time item in next delivery (upsell) | Auto |
 | refund_order | ≤ ₹1,500 Auto, above → Approval; OTP first | Rule-based |
+| send_replacement | Replacement order for a damaged item (used by the new SOP) | Approval |
 | create_cod_order | New cash-on-delivery order | Auto |
 | send_payment_link | UPI payment link on the customer's channel | Auto |
 | send_otp / verify_otp | 6-digit code (mock; code shown on console) | Auto |
@@ -137,16 +149,25 @@ Live calls list; transcript with language tags, translation, latency, tool-call 
 Tiles: resolved by AI %, calls, median latency, approvals · handoffs, revenue saved, Gemini cost per call. Panels: why customers called, languages, retention, recent calls. Seed 30 synthetic past calls.
 Insights agent: ADK on Agent Runtime, registered in the Gemini Enterprise app; answers over BigQuery call log; drafts an SOP from human-resolved calls; SOP docs in a Drive folder connected to the app.
 
-### FR7 Test Call Lab (could-have; cut first if late)
+### FR8 SOP Manager — train Saathi by talking (MUST)
+- Agents/managers talk to the SOP Manager freely, voice or text, any language (e.g. "Jab customer bole parcel damaged hai aur amount ₹500 se kam hai, photo mat maango, seedha replacement bhej do").
+- ADK agent (Gemini Flash) with tools: `list_sops`, `read_sop`, `read_settings`, `propose_sop_change` (structured before/after diff), `save_draft_version` (never touches live), `run_draft_tests` (Test Call Lab personas related to the change + regression personas, against the draft only), `publish_draft` (role-checked; requires a passing test run), `rollback_sop`.
+- Asks a clarifying question when ambiguous. Flags conflicts with policies and with Settings action modes: an SOP can NEVER grant more permission than Settings allows.
+- Versions: each SOP has live + drafts + history (`sop_versions`); audit log (`sop_audit`): who asked, request text, diff, test result, publish time. `get_sop()` returns only the live version; a publish applies from the next call.
+- Setting: whether agents can publish directly or need a manager's approval. Tests before publishing are always required.
+- Surfaces: console SOPs page (Train Saathi chat panel, mic + text) and a second agent registered in the Gemini Enterprise app. Insights-agent SOP drafts enter the same draft flow.
+- Endpoints: WebSocket chat for the console; REST for SOP/policy/glossary CRUD and versions. Document in docs/API.md.
+
+### FR7 Test Call Lab (MUST — also powers FR8 draft tests)
 Second Gemini Live session plays a persona against Saathi with tools in dry-run; Gemini Flash scores: right tool+mode, policy followed, language, handoff when needed, offer within limits. Show pass/fail per persona.
 
-## 5. Build order (one block per day; both demo calls must run end to end by end of Day 4)
-1. Setup: GCP project, budget alerts ($25/50/75/90), APIs, Firestore, seed data, request Gemini Enterprise trial. Gemini Live hello-world in Hinglish and Tamil-English (check recognition, voice, latency).
-2. Voice loop + ADK agent + 14 tools + get_sop/search_policy/glossary + caller preload.
-3. permissions.py, OTP gate, Settings + Integrations screens, approval queue in console; Agent Identity + Gateway (half-day timebox, else audit-log fallback).
-4. Copilot panel, Take over, Hand back, retention + upsell + dispute triggers, Memory Bank read/write. Run both demo calls.
-5. Pub/Sub → BigQuery, dashboard, 30 synthetic calls, Insights agent on Agent Runtime + Gemini Enterprise registration.
-6. Polish, rehearse, record video with background noise; optional Test Call Lab clip.
+## 5. Build order (two Claude Code sessions in parallel; full scope by 4 Dec)
+Session 1 owns backend/, infra/, insights_agent/, sop_manager/, testlab/, data/. Session 2 owns frontend/ only. Keep docs/API.md current; it is the contract between them.
+- **2 Dec (done):** setup, voice loop on Vertex (gemini-3.8-live, asia-south1).
+- **2 Dec tonight:** S1: greeting ≤ 2 s (pre-warm), turn detection that waits out short pauses, seed fix (Ramesh has only #4417 open), 15 tools behind permissions.check(), OTP gate, get_sop, search_policy, glossary. S2: all 9 screens from design/mockups with sample data.
+- **3 Dec:** S1: approval queue, Copilot, Take over, Hand back, whisper, retention + one upsell, dispute triggers, Memory Bank, SOP versions + SOP Manager (FR8). S2: screens on live data; Train Saathi panel with diff, inline tests, version history. Both demo calls end to end.
+- **4 Dec:** S1: Pub/Sub → BigQuery logging, 30 synthetic calls, Test Call Lab runner, Insights agent + SOP Manager on Agent Runtime and registered in the Gemini Enterprise app, Agent Identity + Gateway (half-day limit, else audit log), deploy to Cloud Run + Firebase Hosting. S2: Dashboard, Insights, Test Call Lab on live data. Evening: rehearse, record.
+- **5–6 Dec:** fixes only, re-record, submit.
 
 ## 6. Guardrails
 - Permission check lives in the tool layer; the prompt can never bypass Approval/Off.

@@ -55,6 +55,8 @@ async def get_sop(tool_context: ToolContext, area: str) -> Plan:
     """
     call = call_of(tool_context)
     sop = await store.get_doc("sops", area.strip().lower())
+    if sop and sop.get("status", "live") != "live":  # only the live version; drafts never reach a call
+        sop = None
     if not sop:
         call.no_sop_hits += 1
         return Plan(result={"found": False, "areas": list(SOP_AREAS),

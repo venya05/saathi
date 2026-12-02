@@ -647,7 +647,11 @@
       ],
       "handoff_rules": [
         "order not found after two tries"
-      ]
+      ],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
     },
     {
       "area": "address",
@@ -667,7 +671,11 @@
         "search_policy",
         "send_followup"
       ],
-      "handoff_rules": []
+      "handoff_rules": [],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
     },
     {
       "area": "subscriptions",
@@ -688,7 +696,11 @@
       ],
       "handoff_rules": [
         "medical or hardship reason: cancel without offer and tag for follow-up"
-      ]
+      ],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
     },
     {
       "area": "returns",
@@ -705,7 +717,11 @@
       ],
       "handoff_rules": [
         "outside window"
-      ]
+      ],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
     },
     {
       "area": "refunds",
@@ -727,7 +743,11 @@
       "handoff_rules": [
         "dispute words",
         "refund above limit with damage"
-      ]
+      ],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
     },
     {
       "area": "new_orders",
@@ -744,6 +764,38 @@
       ],
       "handoff_rules": [
         "order above COD limit and customer refuses UPI"
+      ],
+      "version": 1,
+      "status": "live",
+      "created_by": "seed",
+      "source": "editor"
+    },
+    {
+      "area": "damaged_item_partial_refund",
+      "title": "Damaged item, partial refund",
+      "version": 1,
+      "status": "draft",
+      "created_by": "insights_agent",
+      "source": "insights",
+      "steps": [
+        "Apologise and ask for a photo of the damage, sent on the customer's channel",
+        "Verify the caller with an OTP",
+        "Offer a replacement first; if declined, refund the damaged items' value",
+        "Refunds up to ₹1,500: Auto. Above: Approval",
+        "Tag the courier route for the weekly report"
+      ],
+      "allowed_tools": [
+        "get_orders",
+        "send_otp",
+        "verify_otp",
+        "refund_order",
+        "send_followup",
+        "create_ticket"
+      ],
+      "handoff_rules": [
+        "no photo after the call",
+        "dispute words",
+        "refund above limit and customer upset"
       ]
     }
   ],
@@ -1061,6 +1113,13 @@
       "visible": true
     },
     {
+      "key": "send_replacement",
+      "label": "Send a replacement for a damaged item",
+      "tool": "send_replacement",
+      "mode": "approval",
+      "visible": true
+    },
+    {
       "key": "change_payment",
       "label": "Change payment details",
       "tool": "change_payment_details",
@@ -1127,7 +1186,8 @@
       "consumer forum",
       "police complaint"
     ],
-    "damaged_item_note": "Damaged items above refund_auto_max_inr use the damaged_item mode."
+    "damaged_item_note": "Damaged items above refund_auto_max_inr use the damaged_item mode.",
+    "sop_publish_requires_manager": false
   },
   "integrations": [
     {
@@ -1164,7 +1224,8 @@
       "name": "Shipping + returns",
       "connected": true,
       "tools": [
-        "create_return"
+        "create_return",
+        "send_replacement"
       ]
     },
     {

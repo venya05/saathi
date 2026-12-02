@@ -38,9 +38,15 @@ ENDPOINT_SILENCE_MS = int(os.getenv("ENDPOINT_SILENCE_MS", "380"))
 SHORT_UTTERANCE_MS = int(os.getenv("SHORT_UTTERANCE_MS", "800"))
 SHORT_UTTERANCE_SILENCE_MS = int(os.getenv("SHORT_UTTERANCE_SILENCE_MS", "850"))
 
-# Pricing assumptions (CLAUDE.md): Live audio $0.005/min in, $0.018/min out. Verify on the pricing page.
-LIVE_USD_PER_MIN_IN = float(os.getenv("LIVE_USD_PER_MIN_IN", "0.005"))
-LIVE_USD_PER_MIN_OUT = float(os.getenv("LIVE_USD_PER_MIN_OUT", "0.018"))
-# Translation model text price per 1M tokens (assumed Flash rates; verify on the pricing page)
-TRANSLATE_USD_PER_MTOK_IN = float(os.getenv("TRANSLATE_USD_PER_MTOK_IN", "0.30"))
-TRANSLATE_USD_PER_MTOK_OUT = float(os.getenv("TRANSLATE_USD_PER_MTOK_OUT", "2.50"))
+# Pricing, USD per 1M tokens, from cloud.google.com/vertex-ai/generative-ai/pricing (checked 2 Dec 2026).
+# Gemini 3.8 Live API, non-global (asia-south1). Live bills EVERY turn for all tokens in the session
+# context window (past turns are re-billed), so cost comes from Gemini's per-turn usage metadata.
+LIVE_USD_PER_MTOK_IN_TEXT = float(os.getenv("LIVE_USD_PER_MTOK_IN_TEXT", "0.75"))
+LIVE_USD_PER_MTOK_IN_AUDIO = float(os.getenv("LIVE_USD_PER_MTOK_IN_AUDIO", "3.00"))
+LIVE_USD_PER_MTOK_OUT_TEXT = float(os.getenv("LIVE_USD_PER_MTOK_OUT_TEXT", "4.50"))   # response, reasoning, transcription
+LIVE_USD_PER_MTOK_OUT_AUDIO = float(os.getenv("LIVE_USD_PER_MTOK_OUT_AUDIO", "12.00"))
+AUDIO_TOKENS_PER_S = 25  # "Audio: 25 tokens / second of audio"
+# Gemini 3.5 Flash (translation, summaries, scoring, SOP drafts). Non-global $1.65 / $9.90; global is
+# $1.50 / $9.00. We price everything at the non-global rate (upper bound; some calls fall back to global).
+FLASH_USD_PER_MTOK_IN = float(os.getenv("FLASH_USD_PER_MTOK_IN", "1.65"))
+FLASH_USD_PER_MTOK_OUT = float(os.getenv("FLASH_USD_PER_MTOK_OUT", "9.90"))  # output incl. thinking tokens

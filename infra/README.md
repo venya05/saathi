@@ -13,3 +13,25 @@
 Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (with `AGENT_ENGINE_ID`) → `deploy_frontend.sh`
 → `insights_agent/deploy.py` (+ `--agent sop_manager`) → `register_gemini_enterprise.py`. Python scripts run from
 `backend/` with `.venv/bin/python` (needs `google-cloud-aiplatform>=2.2`, now in `backend/requirements.txt`).
+
+## Agent Identity + Agent Gateway (checked 3 Dec, read-only)
+
+- The project now sits under an organization (`331173503647`); CLAUDE.md's "no organization" note is outdated.
+- **Agent Identity: available.** `agentidentity.googleapis.com` and `agentidentitycredentials.googleapis.com` can be
+  enabled (not yet). Agent Runtime takes `identity_type=AGENT_IDENTITY` when the runtime is created
+  (`insights_agent/deploy.py --agent-identity`). Cloud Run's v2 API has `workloadIdentityConfig.identityType =
+  IDENTITY_TYPE_AGENT_IDENTITY` (Preview). The installed gcloud (594, GA only) has no flag for it, so it would go
+  through `gcloud alpha` or the REST API.
+- **Agent Gateway: the API exists** (`networkservices.googleapis.com` v1 `agentGateways`), but it does not fit the
+  voice agent's tool calls:
+  1. Saathi's tools are in-process Python functions behind `permissions.check()`. A gateway only governs network
+     traffic (agent → MCP servers, agents and APIs registered in Agent Registry). Every tool would have to become a
+     network service (an MCP server), which adds a hop to each tool call on a sub-second voice turn.
+  2. Google-managed gateways govern agents on Agent Runtime or Gemini Enterprise. For Cloud Run (the voice
+     gateway) it is a Limited Preview with a sign-up form, and needs a self-managed regional Application Load
+     Balancer or Secure Web Proxy.
+  3. It needs Agent Registry (`agentregistry.googleapis.com`) and `networkservices` enabled. Pricing is not
+     published.
+- **Decision:** keep the permission layer + BigQuery audit log (`saathi.audit`, `agent_identity` on every row) as
+  the control point for every tool call (CLAUDE.md fallback). Run the two Agent Runtime agents with their own Agent
+  Identity, so their BigQuery/Firestore access is granted to the agent principal rather than a shared key.

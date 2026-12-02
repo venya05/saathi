@@ -140,10 +140,15 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "signals", "call_id": "...", "mood": "positive" | "neutral" | "negative",
   "negative_streak": 1, "dispute_risk": "low" | "medium" | "high", "dispute_words": [] }
 
-// Copilot: produced by Gemini Flash when a call enters copilot mode
-{ "type": "copilot_brief", "call_id": "...",
+// Copilot: sent at once when a call enters copilot (summary = plain reason), then again with the
+// Gemini Flash brief, and again after every caller turn while in copilot (fresh suggested_reply).
+// Replace the previous brief for that call_id each time.
+{ "type": "copilot_brief", "call_id": "...", "phase": "waiting" | "active",
   "summary": "Priya wants a ₹4,000 refund for a damaged box ...",
-  "suggested_reply": "I'm sorry about the damaged box ...", "suggested_policy": "POL-REF-02",
+  "suggested_reply": "Romba sorry Priya ...",          // in the caller's language
+  "suggested_reply_en": "I'm so sorry, Priya ...",     // same, in English
+  "suggested_policy": "POL-REF-02",                    // or null
+  // prepared_action: the action Saathi could not do herself; null once run (or if none)
   "prepared_action": { "tool": "refund_order", "args": { "order_id": "3982", "amount_inr": 4000 }, "label": "Approve refund ₹4,000" },
   "trigger": "refund_above_limit" | "negative_sentiment" | "dispute_words" | "no_sop" | "caller_request" | "supervisor" }
 
@@ -157,9 +162,10 @@ Console actions are sent on the socket; each gets an `ack`.
 { "type": "approve", "approval_id": "ap_3", "req": "r1" }
 { "type": "reject",  "approval_id": "ap_3", "reason": "Order already packed", "req": "r2" }
 { "type": "whisper", "call_id": "...", "text": "Offer free shipping instead", "req": "r3" }   // private hint to the AI
-{ "type": "take_over", "call_id": "...", "req": "r4" }                                       // → copilot mode
-{ "type": "run_prepared", "call_id": "...", "req": "r5" }      // execute copilot_brief.prepared_action as the human
-{ "type": "hand_back", "call_id": "...", "note": "Refund ₹4,000 approved as one-time exception", "req": "r6" }
+{ "type": "take_over", "call_id": "...", "by": "Asha", "req": "r4" }   // → copilot "active": Saathi stops at once (caller's player is flushed); talk via /ws/listen
+{ "type": "run_prepared", "call_id": "...", "by": "Asha", "req": "r5" }   // execute copilot_brief.prepared_action as the human (needs take_over first; once)
+{ "type": "hand_back", "call_id": "...", "note": "Refund ₹4,000 approved as one-time exception", "by": "Asha", "req": "r6" }
+// hand_back: Saathi resumes in the same Live session with a note of what the teammate said, did and decided
 { "type": "end_call", "call_id": "...", "req": "r7" }
 ```
 ```jsonc
@@ -178,7 +184,15 @@ type CallSummary = {
   mood: "positive" | "neutral" | "negative"; dispute_risk: "low" | "medium" | "high";
   started_at: number; median_latency_ms: number | null;
   customer: { ltv_inr: number; channel: string; subscriptions: string[] };
+  copilot: null | {                 // set from the first handoff of the call
+    phase: "waiting"                // Saathi told the caller a teammate is coming and went quiet
+         | "active"                 // a teammate took over
+         | "handed_back";           // Saathi has the call again
+    trigger: string; reason: string; by: string | null; since: number;
+  };
 };
+// transcript role "human" = the teammate's speech during take over (Gemini Flash transcription + text_en).
+// If nobody takes over within 45 s (COPILOT_NO_HUMAN_S), Saathi resumes and offers a callback (by: "system").
 type Approval = {
   approval_id: string; call_id: string; tool: string; args: Record<string, unknown>;
   title: string;                  // "Change delivery address"
@@ -198,10 +212,12 @@ type AuditEntry = {
 
 ## 3. Listen / talk socket — `GET /ws/listen/{call_id}`
 
-For the supervisor's Listen and Take over controls.
-- server → console: binary frames, both sides of the call mixed, PCM16 mono 24 kHz.
-- console → server (only while the call is in copilot mode): binary PCM16 mono 24 kHz from the
-  supervisor's mic; relayed to the caller unchanged. Ignored otherwise.
+For the supervisor's Listen and Take over controls. Close code 4404 = no such live call.
+- server → console: binary frames, PCM16 mono 24 kHz: the caller (while they speak, resampled from 16 kHz)
+  and Saathi (whenever the caller can hear her). Frames are sent in arrival order, not mixed.
+- console → server (only after `take_over`, phase "active"): binary PCM16 mono 24 kHz from the supervisor's
+  mic (use echoCancellation/noiseSuppression); relayed to the caller unchanged and transcribed per utterance
+  (`transcript` role "human"). Ignored in any other phase.
 
 ---
 

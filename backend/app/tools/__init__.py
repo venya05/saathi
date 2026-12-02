@@ -79,6 +79,8 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
 
     tc = {"id": "tc_" + uuid.uuid4().hex[:6], "tool": tool, "args": masked_args(args), "mode": "auto",
           "status": "running", "ts": int(time.time() * 1000)}
+    if getattr(call, "ai_muted", False):  # a teammate has the call (Copilot): Saathi must not act
+        return {"status": "paused", "instruction": "A teammate is handling the call. Stay silent and do nothing."}
     call.emit_tool(tc)
 
     pre = await permissions.check(call, tool, args)
@@ -115,7 +117,8 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
                                "it is done. You will receive a [System] message with the decision."}
     # handed_off (Copilot mode)
     call.emit_tool({**tc, "status": "handed_off"})
-    await call.handoff(reason=plan.summary or tool, trigger=d.key or tool, prepared={"tool": tool, "args": args, "label": plan.summary})
+    await call.handoff(reason=plan.summary or tool, trigger=d.key or tool,
+                       prepared={"tool": tool, "args": args, "label": plan.summary}, plan=plan)
     return {"status": "handed_to_human",
             "instruction": "A DesiFuel teammate will handle this. Tell the caller, in their language, that you are "
                            "bringing in a teammate who can approve it, and to stay on the line. Do not promise the outcome."}

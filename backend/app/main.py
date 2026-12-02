@@ -123,12 +123,43 @@ async def console_action(msg: dict) -> tuple[bool, str | None]:
         hub.publish({"type": "transcript", "call_id": call.call_id, "turn_id": f"w{int(time.time() * 1000)}",
                      "role": "system", "text": f"Whisper to Saathi: {text}", "partial": False, "ts": int(time.time() * 1000)})
         return True, None
+    by = (msg.get("by") or "Supervisor").strip()[:40]
+    if t == "take_over":
+        await call.take_over(by=by)
+        return True, None
+    if t == "run_prepared":
+        return await call.run_prepared(by=by)
+    if t == "hand_back":
+        return await call.hand_back((msg.get("note") or "").strip()[:500], by=by)
     if t == "end_call":
         call.end_reason = "agent_closed"
         call.queue.close()
         await call.ws.close()
         return True, None
-    return False, f"'{t}' arrives with Copilot (day 4)"
+    return False, f"unknown action '{t}'"
+
+
+@app.websocket("/ws/listen/{call_id}")
+async def ws_listen(ws: WebSocket, call_id: str):
+    """Supervisor audio (docs/API.md §3): receive the call as PCM16 24 kHz; while the call is in Copilot
+    and taken over, send the supervisor's mic as PCM16 24 kHz and it is relayed to the caller."""
+    await ws.accept()
+    call = calls.get(call_id)
+    if call is None:
+        await ws.close(code=4404)
+        return
+    call.attach_listener(ws)
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                await call.human_audio(msg["bytes"])
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        call.detach_listener(ws)
 
 
 # ---------------------------------------------------------------- REST: settings, integrations, approvals, audit

@@ -37,6 +37,8 @@ ENDPOINT_SILENCE_MS = int(os.getenv("ENDPOINT_SILENCE_MS", "380"))
 # A burst shorter than this ("Mera...") is treated as a mid-sentence pause and needs a longer silence.
 SHORT_UTTERANCE_MS = int(os.getenv("SHORT_UTTERANCE_MS", "800"))
 SHORT_UTTERANCE_SILENCE_MS = int(os.getenv("SHORT_UTTERANCE_SILENCE_MS", "850"))
+# Copilot: if no teammate takes over within this many seconds, Saathi comes back and offers a callback.
+COPILOT_NO_HUMAN_S = float(os.getenv("COPILOT_NO_HUMAN_S", "45"))
 
 # Pricing, USD per 1M tokens, from cloud.google.com/vertex-ai/generative-ai/pricing (checked 2 Dec 2026).
 # Gemini 3.8 Live API, non-global (asia-south1). Live bills EVERY turn for all tokens in the session

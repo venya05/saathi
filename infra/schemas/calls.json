@@ -1,0 +1,30 @@
+[
+  {"name": "call_id", "type": "STRING", "mode": "REQUIRED"},
+  {"name": "source", "type": "STRING", "description": "live | seed | testlab | smoke"},
+  {"name": "date", "type": "DATE"},
+  {"name": "started_at", "type": "TIMESTAMP"},
+  {"name": "customer_id", "type": "STRING"},
+  {"name": "language", "type": "STRING"},
+  {"name": "reason", "type": "STRING"},
+  {"name": "handled_by", "type": "STRING", "description": "ai | ai+approval | human (copilot)"},
+  {"name": "outcome", "type": "STRING"},
+  {"name": "handoff_trigger", "type": "STRING"},
+  {"name": "retention_action", "type": "STRING", "description": "saved | cancelled | null"},
+  {"name": "retention_reason", "type": "STRING"},
+  {"name": "revenue_saved_inr", "type": "INT64"},
+  {"name": "upsell_inr", "type": "INT64"},
+  {"name": "median_latency_ms", "type": "INT64"},
+  {"name": "turns", "type": "INT64"},
+  {"name": "interruptions", "type": "INT64"},
+  {"name": "approvals", "type": "INT64"},
+  {"name": "duration_s", "type": "INT64"},
+  {"name": "cost_usd", "type": "FLOAT64"},
+  {"name": "summary_en", "type": "STRING"},
+  {"name": "tool_calls", "type": "RECORD", "mode": "REPEATED", "fields": [
+    {"name": "tool", "type": "STRING"},
+    {"name": "mode", "type": "STRING"},
+    {"name": "status", "type": "STRING"},
+    {"name": "policy_id", "type": "STRING"},
+    {"name": "value_inr", "type": "INT64"}
+  ]}
+]

@@ -1,0 +1,11 @@
+[
+  {"name": "ts", "type": "TIMESTAMP", "mode": "REQUIRED"},
+  {"name": "call_id", "type": "STRING"},
+  {"name": "tool", "type": "STRING"},
+  {"name": "mode", "type": "STRING"},
+  {"name": "decision", "type": "STRING", "description": "allowed | queued | blocked | handed_off"},
+  {"name": "reason", "type": "STRING"},
+  {"name": "agent_identity", "type": "STRING"},
+  {"name": "args_hash", "type": "STRING"},
+  {"name": "source", "type": "STRING"}
+]

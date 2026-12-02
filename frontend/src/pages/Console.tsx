@@ -3,8 +3,10 @@ import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
+import { toBase64 } from '../lib/audio'
+import { MIC_RATE, useRecorder, WHISPER_MAX_S } from '../lib/voice'
 import { getName } from '../lib/sop'
-import type { Approval, ConsoleClientMsg } from '../lib/ws'
+import type { Approval, ConsoleClientMsg, WhisperTarget } from '../lib/ws'
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
 const h2: CSSProperties = { margin: '0 0 10px', fontSize: 13, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.04em', textTransform: 'uppercase' }
@@ -238,6 +240,12 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
   const shown = approvals.filter((a) => a.status === 'pending').concat(approvals.filter((a) => a.resolved).slice(-1))
   const [whisper, setWhisper] = useState('')
   const [note, setNote] = useState<string | null>(null)
+  // Whisper to Saathi (the AI) or, once someone took over, to that teammate (only their console gets it).
+  const takenBy = s.copilot?.phase === 'active' ? s.copilot.by : null
+  const [pick, setPick] = useState<WhisperTarget>('saathi')
+  const target: WhisperTarget = takenBy ? pick : 'saathi'
+  const toWhom = target === 'agent' ? `Only ${takenBy} hears it.` : 'Only Saathi hears it.'
+  const rec = useRecorder()
   const navigate = useNavigate()
   const mood = MOOD[call.signals?.mood ?? s.mood] ?? MOOD.neutral
   const risk = RISK[call.signals?.dispute_risk ?? s.dispute_risk] ?? RISK.low
@@ -245,9 +253,21 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
   async function doWhisper() {
     const text = whisper.trim()
     if (!text) { document.getElementById('whisper')?.focus(); return }
-    const a = await send({ type: 'whisper', call_id: s.call_id, text })
+    const a = await send({ type: 'whisper', call_id: s.call_id, text, target })
     if (a.ok) setWhisper('')
-    setNote(a.ok ? 'Whisper sent. Only Saathi hears it.' : a.error ?? 'Could not send')
+    setNote(a.ok ? `Whisper sent. ${toWhom}` : a.error ?? 'Could not send')
+  }
+
+  // Voice whisper: tap to record (up to 30 s), tap again to send.
+  async function voiceWhisper() {
+    if (rec.recording) { rec.stop(); return }
+    setNote(null)
+    const to = target
+    const pcm = await rec.start()
+    if (!pcm) return
+    setNote('Sending voice whisper…')
+    const a = await send({ type: 'whisper_audio', call_id: s.call_id, audio: toBase64(pcm), rate: MIC_RATE, target: to })
+    setNote(a.ok ? `Voice whisper sent. ${to === 'agent' ? `Only ${takenBy} hears it.` : 'Saathi gets it as text within a few seconds.'}` : a.error ?? 'Could not send')
   }
 
   // Take over = switch the call to Copilot now, then open the Copilot page for it.
@@ -283,11 +303,28 @@ function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: C
             <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>
             <button type="button" onClick={takeOver} style={{ ...ctrlBtn, border: 0, background: s.copilot?.phase === 'waiting' ? 'var(--maroon)' : 'var(--navy)', color: '#fff' }}>Take over</button>
           </div>
-          <label htmlFor="whisper" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Whisper to Saathi (only the AI hears it)</label>
-          <input id="whisper" type="text" value={whisper} onChange={(e) => setWhisper(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doWhisper() }}
-            placeholder="e.g. offer free express delivery"
-            style={{ width: '100%', marginTop: 6, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
-          {(note || LISTEN_NOTE[listen.status]) && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{note ?? LISTEN_NOTE[listen.status]}</div>}
+          {takenBy && (
+            <div role="group" aria-label="Whisper to" style={{ display: 'flex', gap: 6, marginTop: 12 }}>
+              {([['saathi', 'To Saathi'], ['agent', `To ${takenBy}`]] as const).map(([v, l]) => (
+                <button key={v} type="button" aria-pressed={target === v} onClick={() => setPick(v)}
+                  style={{ ...ctrlBtn, minHeight: 36, flex: 1, fontSize: 13, ...(target === v ? { background: 'var(--navy)', color: '#fff', border: '1px solid var(--navy)' } : {}) }}>{l}</button>
+              ))}
+            </div>
+          )}
+          <label htmlFor="whisper" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>
+            {target === 'agent' ? `Whisper to ${takenBy} (only they hear it; never the caller or Saathi)` : 'Whisper to Saathi (only the AI hears it)'}
+          </label>
+          <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+            <input id="whisper" type="text" value={whisper} onChange={(e) => setWhisper(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doWhisper() }}
+              placeholder={target === 'agent' ? 'e.g. you can offer a one-time exception' : 'e.g. offer free express delivery'}
+              style={{ flex: 1, minWidth: 0, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
+            <button type="button" onClick={() => void voiceWhisper()} disabled={mock} aria-pressed={rec.recording}
+              title={mock ? 'Sample calls have no audio' : rec.recording ? 'Stop and send' : `Record a voice whisper (up to ${WHISPER_MAX_S} s)`}
+              style={{ ...ctrlBtn, minWidth: 88, ...(rec.recording ? { background: 'var(--maroon)', color: '#fff', border: '1px solid var(--maroon)' } : {}) }}>
+              {rec.recording ? `Send ${rec.seconds}s` : 'Voice'}
+            </button>
+          </div>
+          {(rec.error || note || LISTEN_NOTE[listen.status]) && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{rec.error ?? note ?? LISTEN_NOTE[listen.status]}</div>}
         </div>
       )}
 

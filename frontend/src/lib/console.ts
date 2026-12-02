@@ -1,8 +1,10 @@
 // Live state of every call, fed by /ws/console (docs/API.md section 2). Shared by Console and Copilot.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { requestCode } from './access'
 import { USE_MOCKS } from './mock'
+import { getName, getRole } from './sop'
 import { sendMockConsole, subscribeMockConsole } from '../mocks/console'
-import { wsUrl, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type Mood, type Role, type ToolCall } from './ws'
+import { wsUrl, WS_ACCESS_CODE, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type Mood, type Role, type ToolCall } from './ws'
 
 export type Turn = {
   kind: 'turn'; seq: number; turn_id: string; role: Role; text: string; text_en?: string; lang?: string
@@ -20,7 +22,10 @@ export type CallView = {
   memorySource?: string
   signals?: { mood: Mood; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
   brief?: Extract<ConsoleServerMsg, { type: 'copilot_brief' }>
+  /** Whispers to me, the teammate who took over (newest last). Live only; the server never replays them. */
+  whispers: AgentWhisper[]
 }
+export type AgentWhisper = Omit<Extract<ConsoleServerMsg, { type: 'whisper' }>, 'type'>
 
 export type ConsoleState = {
   connected: boolean
@@ -37,7 +42,7 @@ type Action = ConsoleServerMsg | { type: '_open' } | { type: '_closed' }
 
 function upsertCall(s: ConsoleState, summary: CallView['summary']): ConsoleState {
   const prev = s.calls[summary.call_id]
-  const view: CallView = prev ? { ...prev, summary: { ...prev.summary, ...summary } } : { summary, items: {}, memory: [] }
+  const view: CallView = prev ? { ...prev, summary: { ...prev.summary, ...summary } } : { summary, items: {}, memory: [], whispers: [] }
   return {
     ...s, calls: { ...s.calls, [summary.call_id]: view },
     order: prev ? s.order : [summary.call_id, ...s.order],
@@ -112,6 +117,10 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
       return patchCall(s, m.call_id, (c) => ({ ...c, brief: m }))
     case 'audit':
       return { ...s, audit: [m.entry, ...s.audit].slice(0, 50) }
+    case 'whisper': {
+      const { type: _t, ...w } = m
+      return patchCall(s, m.call_id, (c) => ({ ...c, whispers: [...c.whispers, w].slice(-20) }))
+    }
     default:
       return s
   }
@@ -127,6 +136,8 @@ export function useConsole() {
   const pending = useRef(new Map<string, (a: Ack) => void>())
   const [retry, setRetry] = useState(0)
   const [mock, setMock] = useState(mockActive)
+  // Errors for messages sent with fire() (agent_audio is acked only when it fails).
+  const [fireError, setFireError] = useState<string | null>(null)
 
   useEffect(() => {
     if (mock) {
@@ -139,16 +150,23 @@ export function useConsole() {
     sock.current = ws
     const fallback = () => { if (USE_MOCKS && !opened && !closed) { mockActive = true; closed = true; ws.close(); setMock(true) } }
     const timer = setTimeout(fallback, 1500)
-    ws.onopen = () => { opened = true; clearTimeout(timer); dispatch({ type: '_open' }) }
+    ws.onopen = () => {
+      opened = true; clearTimeout(timer); dispatch({ type: '_open' })
+      // Who this console is: the name is `by` on later messages and the address for whispers to the agent.
+      ws.send(JSON.stringify({ type: 'hello', role: getRole(), name: getName(), req: 'hello' } satisfies ConsoleClientMsg))
+    }
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ConsoleServerMsg
       if (m.type === 'ack') {
-        pending.current.get(m.req)?.({ ok: m.ok, error: m.error })
-        pending.current.delete(m.req)
+        const fn = pending.current.get(m.req)
+        if (fn) { fn({ ok: m.ok, error: m.error }); pending.current.delete(m.req) }
+        else if (!m.ok && m.req?.startsWith('f')) setFireError(m.error ?? 'Failed')
       } else dispatch(m)
     }
-    ws.onclose = () => {
+    ws.onclose = (e) => {
       clearTimeout(timer)
+      // If the server ever requires the demo access code here: ask once, then reconnect with ?code=.
+      if (e.code === WS_ACCESS_CODE && !closed) { closed = true; void requestCode().then((c) => { if (c) setRetry((n) => n + 1) }) }
       if (!opened) fallback()
       dispatch({ type: '_closed' })
       for (const fn of pending.current.values()) fn({ ok: false, error: 'console disconnected' })
@@ -169,7 +187,15 @@ export function useConsole() {
     })
   }, [mock])
 
-  return { state, send, mock }
+  /** Send without waiting for an ack (audio frames). A failure shows up in fireError. */
+  const fire = useCallback((msg: ConsoleClientMsg): boolean => {
+    const ws = sock.current
+    if (mock || !ws || ws.readyState !== WebSocket.OPEN) return false
+    ws.send(JSON.stringify({ ...msg, req: `f${Date.now().toString(36)}` }))
+    return true
+  }, [mock])
+
+  return { state, send, fire, fireError, clearFireError: () => setFireError(null), mock }
 }
 
 /** Once a tab has fallen back to the demo script it stays there (until reload), so pages agree. */

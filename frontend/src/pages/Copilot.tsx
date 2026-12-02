@@ -1,13 +1,17 @@
 // Copilot + hand-back. Ports design/mockups/Copilot.dc.html.
 // Live: the call in copilot mode (or ?call=<id> from the console's "Take over") over /ws/console.
 // Mocks on and no backend: the scripted demo calls from src/mocks/console.ts (via useConsole).
-import { useState, type CSSProperties } from 'react'
+import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
-import { LANG_LABEL, sortedItems, useConsole, type Ack, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import { fromBase64, playPcm16 } from '../lib/audio'
+import { LANG_LABEL, sortedItems, useConsole, type Ack, type AgentWhisper, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
 import { getName } from '../lib/sop'
+import { useTalk } from '../lib/voice'
 import type { ConsoleClientMsg } from '../lib/ws'
 
 type Send = (m: ConsoleClientMsg) => Promise<Ack>
+type Fire = (m: ConsoleClientMsg) => boolean
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
 const h2: CSSProperties = { margin: '0 0 8px', fontSize: 13, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.04em', textTransform: 'uppercase' }
@@ -18,10 +22,10 @@ const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
 const MOOD = { positive: 'happy', neutral: 'calm', negative: 'upset' } as const
 
 export default function Copilot() {
-  const { state, send, mock } = useConsole()
+  const { state, send, fire, fireError, clearFireError, mock } = useConsole()
   const [params] = useSearchParams()
   const id = pickCall(state, params.get('call'))
-  if (id) return <CopilotView key={id} call={state.calls[id]} send={send} sample={mock} />
+  if (id) return <CopilotView key={id} call={state.calls[id]} send={send} fire={fire} fireError={fireError} clearFireError={clearFireError} sample={mock} />
   return (
     <main style={{ maxWidth: 880, margin: '0 auto', padding: 24 }}>
       <div style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
@@ -39,7 +43,7 @@ function pickCall(s: ConsoleState, wanted: string | null): string | undefined {
   return s.order.find((id) => needs(id) && s.calls[id].summary.copilot?.phase === 'waiting') ?? s.order.find(needs)
 }
 
-function CopilotView({ call, send, sample }: { call: CallView; send: Send; sample: boolean }) {
+function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { call: CallView; send: Send; fire: Fire; fireError: string | null; clearFireError: () => void; sample: boolean }) {
   const s = call.summary
   const first = s.name.split(' ')[0]
   const brief = call.brief
@@ -56,11 +60,34 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState('')
+  const [sayText, setSayText] = useState('')
+  const [said, setSaid] = useState<string | null>(null)
+  const listen = useListen(s.ended ? undefined : s.call_id)
+  const talk = useTalk(s.call_id, fire)
 
   // The prepared action counts as done once we ran it, or the backend reports that tool finished.
   const approved = ranPrepared || (!!seen && !brief?.prepared_action && phase === 'active')
     || (!!prepared && items.some((i) => i.kind === 'tool' && i.tool === prepared.tool && (i.status === 'done' || i.status === 'approved') && i.mode === 'copilot'))
   const leading = phase === 'active' && !handedBack && !s.ended
+  // Only the console whose name took over may speak (agent_audio / say); others can still watch.
+  const leader = s.copilot?.by ?? null
+  const mine = leading && (!leader || leader === by)
+  const stopTalk = talk.stop
+  useEffect(() => { if (!mine) stopTalk() }, [mine, stopTalk])   // handed back, call ended, or someone else leads: mic off
+
+  // Talk = hear the call (Listen) and send your mic to the caller. Both start inside this click.
+  function toggleTalk() {
+    clearFireError()
+    if (!talk.on && listen.status !== 'on' && listen.status !== 'connecting') listen.toggle()
+    talk.toggle()
+  }
+
+  async function sayIt(text: string) {
+    const t = text.trim()
+    if (!t) return
+    setSaid(null)
+    await act('say', { type: 'say', call_id: s.call_id, text: t }, () => { setSaid(t); setSayText('') })
+  }
   const canHandBack = leading && (approved || !prepared)
   const defaultNote = prepared && approved ? `${prepared.label} approved by the supervisor` : 'Supervisor handled the request'
 
@@ -115,6 +142,44 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
             </div>
           )}
 
+          {call.whispers.length > 0 && <Whispers items={call.whispers} />}
+
+          {leading && (
+            <div style={{ ...card, border: '2px solid var(--maroon)' }}>
+              <h2 style={{ ...h2, color: 'var(--maroon)' }}>Speak to {first}</h2>
+              {mine ? (
+                <>
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 8 }}>
+                    <button type="button" onClick={listen.toggle} disabled={sample || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
+                      style={{ minHeight: 48, border: '1px solid #C3CADB', borderRadius: 10, font: "600 14px 'Inter', sans-serif", ...(listen.status === 'on' ? { background: 'var(--navy)', color: '#fff' } : { background: 'var(--tint-navy)', color: 'var(--navy)' }) }}>
+                      {LISTEN_LABEL[listen.status]}
+                    </button>
+                    <button type="button" onClick={toggleTalk} disabled={sample} aria-pressed={talk.on}
+                      style={{ minHeight: 48, border: 0, borderRadius: 10, color: '#fff', font: "600 14px 'Inter', sans-serif", background: talk.on ? 'var(--maroon)' : 'var(--green)' }}>
+                      {talk.on ? 'Mute my mic' : `Talk to ${first}`}
+                    </button>
+                  </div>
+                  {talk.on && <div aria-hidden style={{ height: 6, borderRadius: 3, background: 'var(--tint-grey)', marginTop: 10, overflow: 'hidden' }}><div style={{ height: '100%', width: `${Math.min(100, talk.level * 600)}%`, background: 'var(--green)' }} /></div>}
+                  <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>
+                    {sample ? 'Sample calls have no audio.'
+                      : talk.error ?? fireError ?? (talk.on ? `Your voice goes to ${first}. Saathi keeps listening and translating.` : LISTEN_NOTE[listen.status] ?? `Talk sends your mic to ${first}; Listen lets you hear the call.`)}
+                  </div>
+                  <label htmlFor="say" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Or have Saathi say it in her voice (word for word, one turn)</label>
+                  <div style={{ display: 'flex', gap: 6, marginTop: 6 }}>
+                    <input id="say" value={sayText} onChange={(e) => setSayText(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void sayIt(sayText) }}
+                      placeholder={`In ${LANG_LABEL[s.lang] ?? s.lang} or English`}
+                      style={{ flex: 1, minWidth: 0, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
+                    <button type="button" disabled={busy != null || !sayText.trim()} onClick={() => void sayIt(sayText)}
+                      style={{ minHeight: 44, padding: '0 14px', border: 0, borderRadius: 10, background: 'var(--navy)', color: '#fff', font: "600 14px 'Inter', sans-serif" }}>Say</button>
+                  </div>
+                  {said && <div role="status" style={{ fontSize: 12, color: 'var(--green)', marginTop: 6 }}>Saathi is saying: “{said}”</div>}
+                </>
+              ) : (
+                <p style={{ margin: 0, fontSize: 14 }}>{leader} took over this call; only they can speak to {first}. You can still whisper to them from <Link to={`/console?call=${s.call_id}`}>Live calls</Link>.</p>
+              )}
+            </div>
+          )}
+
           <div style={card}>
             <h2 style={h2}>Summary for you</h2>
             {brief ? (
@@ -131,6 +196,12 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>“{brief.suggested_reply}”</p>
               {brief.suggested_reply_en && brief.suggested_reply_en !== brief.suggested_reply && <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.5, color: '#3A4152' }}>English: “{brief.suggested_reply_en}”</p>}
               {brief.suggested_policy && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Based on {brief.suggested_policy}</div>}
+              {mine && (
+                <button type="button" disabled={busy != null} onClick={() => void sayIt(brief.suggested_reply)}
+                  style={{ marginTop: 12, minHeight: 40, padding: '0 14px', border: '1px solid var(--navy)', borderRadius: 10, background: '#fff', color: 'var(--navy)', font: "600 14px 'Inter', sans-serif" }}>
+                  {busy === 'say' ? 'Sending…' : 'Have Saathi say this'}
+                </button>
+              )}
             </div>
           )}
 
@@ -157,7 +228,7 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
               <input id="hb-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={defaultNote}
                 style={{ minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
               <button type="button" disabled={busy != null} style={bigBtn}
-                onClick={() => act('back', { type: 'hand_back', call_id: s.call_id, note: note.trim() || defaultNote, by }, () => setHandedBack(true))}>
+                onClick={() => { talk.stop(); listen.stop(); void act('back', { type: 'hand_back', call_id: s.call_id, note: note.trim() || defaultNote, by }, () => setHandedBack(true)) }}>
                 {busy === 'back' ? 'Handing back…' : 'Hand back to Saathi'}
               </button>
             </>
@@ -168,6 +239,33 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
         </aside>
       </main>
     </>
+  )
+}
+
+/** Whispers to me from a supervisor (only my console gets them). Voice ones play on tap. */
+function Whispers({ items }: { items: AgentWhisper[] }) {
+  const [playing, setPlaying] = useState<number | null>(null)
+  return (
+    <div role="log" aria-label="Whispers for you" style={{ ...card, border: '2px solid var(--saffron-ink)', background: 'var(--tint-saffron)' }}>
+      <h2 style={{ ...h2, color: 'var(--saffron-ink-2)' }}>Whispers for you</h2>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 8 }}>
+        {[...items].reverse().slice(0, 5).map((w) => (
+          <li key={w.ts} style={{ fontSize: 14, lineHeight: 1.45 }}>
+            <span style={{ fontSize: 12, color: 'var(--muted)' }}>{w.from}{w.from_role ? ` (${w.from_role})` : ''} · {new Date(w.ts).toLocaleTimeString([], { hour: '2-digit', minute: '2-digit' })}</span>
+            <div>
+              {w.text ?? (w.audio ? (
+                <button type="button" disabled={playing === w.ts}
+                  onClick={() => { setPlaying(w.ts); void playPcm16(fromBase64(w.audio!), w.rate ?? 24000).finally(() => setPlaying(null)) }}
+                  style={{ marginTop: 4, minHeight: 36, padding: '0 12px', border: '1px solid var(--saffron-ink)', borderRadius: 8, background: '#fff', color: 'var(--saffron-ink-2)', font: "600 13px 'Inter', sans-serif" }}>
+                  {playing === w.ts ? 'Playing…' : `▶ Play voice whisper${w.duration_s ? ` (${Math.round(w.duration_s)} s)` : ''}`}
+                </button>
+              ) : '')}
+            </div>
+          </li>
+        ))}
+      </ul>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Only you see these. The caller and Saathi don't.</div>
+    </div>
   )
 }
 

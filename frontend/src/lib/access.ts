@@ -14,7 +14,7 @@ export function clearCode() {
 }
 
 /** Sockets that need the code. */
-export const CODE_SOCKETS = ['/ws/call', '/ws/sop']
+export const CODE_SOCKETS = ['/ws/call', '/ws/sop', '/ws/console']  // /ws/console: ignored unless the server asks for it
 
 // ---- the one-time prompt: one open at a time, shared by every caller that needs it ----
 type Ask = { message: string; resolve: (code: string | null) => void }

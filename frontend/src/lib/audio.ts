@@ -157,3 +157,40 @@ export class Player {
     void this.ctx.close()
   }
 }
+
+// ---- base64 PCM helpers (console whispers and take-over voice travel as JSON) ----
+export function toBase64(buf: ArrayBuffer): string {
+  const b = new Uint8Array(buf)
+  let s = ''
+  for (let i = 0; i < b.length; i += 0x8000) s += String.fromCharCode(...b.subarray(i, i + 0x8000))
+  return btoa(s)
+}
+
+export function fromBase64(b64: string): ArrayBuffer {
+  const s = atob(b64)
+  const b = new Uint8Array(s.length)
+  for (let i = 0; i < s.length; i++) b[i] = s.charCodeAt(i)
+  return b.buffer
+}
+
+/** Join PCM16 chunks into one buffer. */
+export function concatPcm(chunks: ArrayBuffer[]): ArrayBuffer {
+  const out = new Uint8Array(chunks.reduce((n, c) => n + c.byteLength, 0))
+  let o = 0
+  for (const c of chunks) { out.set(new Uint8Array(c), o); o += c.byteLength }
+  return out.buffer
+}
+
+/** Play a short PCM16 mono clip (a voice whisper) at its own sample rate. Call from a click (autoplay rules). */
+export async function playPcm16(pcm: ArrayBuffer, rate: number): Promise<void> {
+  const ctx = new AudioContext()
+  const i16 = new Int16Array(pcm)
+  const buf = ctx.createBuffer(1, Math.max(1, i16.length), rate)
+  const ch = buf.getChannelData(0)
+  for (let i = 0; i < i16.length; i++) ch[i] = i16[i] / 0x8000
+  const src = ctx.createBufferSource()
+  src.buffer = buf
+  src.connect(ctx.destination)
+  await new Promise<void>((resolve) => { src.onended = () => resolve(); src.start() })
+  await ctx.close()
+}

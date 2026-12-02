@@ -195,6 +195,12 @@ function handle(m: ConsoleClientMsg): Ack {
       }
       return ok
     }
+    case 'hello':
+      return ok
+    case 'whisper_audio':
+    case 'agent_audio':
+    case 'say':
+      return no('Sample calls have no audio. Start the backend for a live call.')
     case 'end_call':
       if (!calls[m.call_id]) return no('call not found')
       endLater(m.call_id, 0, 'resolved', Math.round((now() - calls[m.call_id].started_at) / 1000), 0.01)

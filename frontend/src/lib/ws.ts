@@ -69,11 +69,19 @@ export type ConsoleServerMsg =
   | { type: 'followup'; call_id: string; channel: string; text: string; ts: number }
   | { type: 'audit'; entry: AuditEntry }
   | { type: 'ack'; req: string; ok: boolean; error?: string }
+  // Whisper for the teammate who took over (only their console gets it; never replayed). Text or voice.
+  | { type: 'whisper'; call_id: string; from: string; from_role?: string; target: 'agent'; ts: number; text?: string; audio?: string; rate?: number; duration_s?: number }
+
+export type WhisperTarget = 'saathi' | 'agent'
 
 export type ConsoleClientMsg =
   | { type: 'approve'; approval_id: string; req?: string }
   | { type: 'reject'; approval_id: string; reason?: string; req?: string }
-  | { type: 'whisper'; call_id: string; text: string; req?: string }
+  | { type: 'hello'; role: 'agent' | 'supervisor' | 'manager'; name: string; req?: string }
+  | { type: 'whisper'; call_id: string; text: string; target?: WhisperTarget; req?: string }
+  | { type: 'whisper_audio'; call_id: string; audio: string; rate: number; target?: WhisperTarget; req?: string }
+  | { type: 'agent_audio'; call_id: string; audio: string; rate: number; req?: string }   // acked only on error
+  | { type: 'say'; call_id: string; text: string; req?: string }
   | { type: 'take_over'; call_id: string; by?: string; req?: string }
   | { type: 'run_prepared'; call_id: string; by?: string; req?: string }
   | { type: 'hand_back'; call_id: string; note: string; by?: string; req?: string }

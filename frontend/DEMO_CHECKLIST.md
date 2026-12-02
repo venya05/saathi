@@ -24,7 +24,7 @@ pulls in new routes (uvicorn runs without `--reload`).
 |---|---|---|---|---|---|
 | Customer call | `/call` | `/ws/call`, `GET /api/customers/demo` | **Live only** (no mock). With no backend the caller list falls back to Ramesh only and "Call DesiFuel" shows an error | Yes | Nothing to change. Needs the backend for both demo calls |
 | Live calls (Console) | `/console` | `/ws/console`; **Listen** → `/ws/listen/{call_id}` | **Live-first.** If the socket can't connect within 1.5 s and mocks are on, it plays the scripted Call 1 + Call 2 (`mocks/console.ts`) | Yes | Nothing to change. Start the backend; reload the tab if it fell back to the script earlier (the fallback sticks for that tab) |
-| Copilot | `/copilot` | `/ws/console` (`take_over`, `run_prepared`, `hand_back`) | **Live-first**, same feed as Console | Yes | Nothing to change |
+| Copilot | `/copilot` | `/ws/console` (`hello`, `take_over`, `agent_audio`, `say`, `run_prepared`, `hand_back`; incoming agent `whisper`); **Listen** → `/ws/listen/{call_id}` | **Live-first**, same feed as Console | Yes (`2a7090c`) | Nothing to change. See "Take over + Whisper" below |
 | Settings | `/settings` | `/api/settings*`, `/api/integrations*` | **Live-first** (`liveOrMock`). Sample: Publish applies in the tab only | Yes | Nothing to change. Integrations carry honesty labels (text only, frontend only): a line at the top ("Prototype: connectors write to a demo store with fictional data…"), "In production: …" under each name (Shopify / WooCommerce, Recharge / Appstle, Razorpay / Cashfree, Shiprocket / Delhivery, WhatsApp Business / SMS (DLT) / email, Freshdesk / Zendesk / Gorgias), and a grey "Demo store (prototype)" pill on every card. The "In production" names are keyed by `connector` id in `pages/Settings.tsx` (`IN_PRODUCTION`) |
 | Dashboard | `/dashboard` | `GET /api/dashboard?range=today\|7d\|30d` | **Live only** (no mock; sample file removed). Opens on "Today"; if today has no calls yet it switches to "Last 30 days" on first load | Yes (`bfe4941`, 30 seeded calls `c1da563`) | Done. Checked: 30d shows 30 calls / 90% / ₹5,394 / $0.15; 7d shows 4 calls; today is empty so it opens on 30d |
 | Test Call Lab | `/testlab` | `GET/POST/DELETE /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run); **Listen to the call** → `/ws/listen/{call_id}` | **Live only** (no mock). Needs the backend | Yes (`c210059`) | Done. Checked with text runs only: p5 (5/5 Pass); a new persona made in the UI ("Late delivery, Hindi", 3/3 Pass), then deleted. "+ New persona" form: name, language, scenario; "Delete persona" on custom personas only |
@@ -115,8 +115,30 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
   Test Call Lab); "+ New persona" offers them too. New built-in personas p10 (Telugu) and p11 (Marathi) come from
   the server with no frontend change.
 
+## Take over + Whisper (`2a7090c`)
+- Every console socket sends `hello` (`role` = the Agent/Manager switch, `name` = `localStorage["saathi.name"]`, default
+  "Asha") on each (re)connect. The name is who took over, and where whispers to the agent go.
+- **Copilot, after Take over** (only on the console whose name took over; others see "Asha took over this call; only
+  they can speak"):
+  - **Speak to <caller>**: "Listen" (hear the call) and "Talk to <caller>" (mic → caller as `agent_audio`, PCM16 16 kHz,
+    ~120 ms per message; Talk also starts Listen). "Mute my mic" stops it; hand back or call end turns it off.
+  - **Have Saathi say this** on the suggested reply, and a "Say" box: Saathi speaks the words in her voice for one turn.
+  - **Whispers for you**: text whispers from a supervisor, and voice whispers with a ▶ Play button. Only this console gets
+    them; they are not replayed after a reload.
+- **Live calls → Supervisor controls**: once someone took over, "To Saathi" / "To <name>" picks who the whisper is for;
+  "Voice" records a voice whisper (tap again to send, up to 30 s).
+- Every whisper / say shows up in the permission log as an `audit` row (`whisper` / `say`).
+- Checked against a fake `/ws/console` (no real call, no voice run): `hello` first; Talk opened `/ws/listen` and sent
+  `agent_audio` frames (fake mic), Mute stopped them; `say` with the suggested and a typed text; incoming text + voice
+  whispers shown and the voice one played; Console sent text + voice whispers with `target: "agent"` and a text one to
+  Saathi; a second name ("Ravi") gets no Talk/Say. No console errors. **Not yet tried on a real call.**
+- For the demo with one laptop: the supervisor's whispers reach the console whose name took over. Use two browser
+  profiles (or set `saathi.name` per profile) to show a supervisor (e.g. "Ravi") whispering to the agent ("Asha").
+- `/ws/console` already sends `?code=` (once a code is stored) and re-prompts on close 4401, so the backend can start
+  requiring the access code there without a frontend change.
+
 ## Known gaps
-- **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).
+- **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames). Talking back goes over `/ws/console` `agent_audio` (Copilot → "Talk to …").
   Console: enabled on any live call; disabled on the scripted sample calls (no audio). Checked with a stubbed socket
   (frames play, Stop closes the socket) and a 4404 for an unknown call through the dev proxy; not yet on a real voice call.
   Test Call Lab: "Listen to the call" is enabled only while a **voice** run's selected persona is running (uses its

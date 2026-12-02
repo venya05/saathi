@@ -16,16 +16,16 @@ Backend routes present as of `96ea79a`: `/healthz`, `/api/customers/demo`, `/api
 | Page | Route | Data source | Mode now | Backend ready? | To go live |
 |---|---|---|---|---|---|
 | Customer call | `/call` | `/ws/call`, `GET /api/customers/demo` | **Live only** (no mock). With no backend the caller list falls back to Ramesh only and "Call DesiFuel" shows an error | Yes | Nothing to change. Needs the backend for both demo calls |
-| Live calls (Console) | `/console` | `/ws/console` | **Live-first.** If the socket can't connect within 1.5 s and mocks are on, it plays the scripted Call 1 + Call 2 (`mocks/console.ts`) | Yes | Nothing to change. Start the backend; reload the tab if it fell back to the script earlier (the fallback sticks for that tab) |
+| Live calls (Console) | `/console` | `/ws/console`; **Listen** → `/ws/listen/{call_id}` | **Live-first.** If the socket can't connect within 1.5 s and mocks are on, it plays the scripted Call 1 + Call 2 (`mocks/console.ts`) | Yes | Nothing to change. Start the backend; reload the tab if it fell back to the script earlier (the fallback sticks for that tab) |
 | Copilot | `/copilot` | `/ws/console` (`take_over`, `run_prepared`, `hand_back`) | **Live-first**, same feed as Console | Yes | Nothing to change |
 | Settings | `/settings` | `/api/settings*`, `/api/integrations*` | **Live-first** (`liveOrMock`). Sample: Publish applies in the tab only | Yes | Nothing to change |
 | Dashboard | `/dashboard` | `GET /api/dashboard?range=` | **Mock-first** (`mocks/dashboard.ts`) | No route yet | `pages/Dashboard.tsx`: `mockable` → `api` |
-| Test Call Lab | `/testlab` | `GET /api/testlab/personas`, `POST /api/testlab/run`, `GET /api/testlab/runs/{id}` | **Mock-first** (`mocks/testlab.ts`) | **Yes (`96ea79a`)**, waiting for your go | `pages/TestLab.tsx`: 3 × `mockable` → `api`. Check the result fields: the page also reads optional `median_latency_ms` and `name` per result |
+| Test Call Lab | `/testlab` | `GET /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run) | **Live only** (no mock, ignores `VITE_USE_MOCKS`). Needs the backend | Yes | Done. Checked with one text-mode run (p5 New COD order: 5/5 checks, Pass) |
 | SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop` | **Mock-first** (`mocks/sops.ts`, scripted SOP Manager) | No routes yet | `lib/sop.ts`: REST wrappers `mockable` → `api`; `connectSop()` drop the `USE_MOCKS` branch. The editor's test polling reads `/api/testlab/runs/{id}` via `mockable` in `pages/SOPs.tsx` |
 | Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Mock-first** (`mocks/insights.ts`); starts with the sample conversation | No routes yet | `pages/Insights.tsx`: 2 × `mockable` → `api`; drop the pre-filled sample turn |
 
 ## Fields the frontend reads that `docs/API.md` doesn't list yet (all optional)
-- Test Call Lab run results: `median_latency_ms`, `name`.
+- Test Call Lab run results: `call_id` while a **voice** persona is running (enables "Listen to the call"; the backend registers the call but doesn't return its id yet).
 - `POST /api/insights/ask`: `draft_topic`. `POST /api/insights/draft_sop`: `area`, `calls`.
 - Glossary entries: `slug` (else derived from `term`). `/ws/sop` query also sends `role`.
 
@@ -41,6 +41,11 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
 | Proof | Settings, Dashboard, (Gemini Enterprise app) | modes, AI resolution %, revenue saved, cost per call | Settings: backend or sample. Dashboard: sample. Insights in the Gemini Enterprise app is outside this frontend |
 
 ## Known gaps
-- Supervisor **Listen** (Console) and **Listen to the call** (Test Call Lab) are disabled; `/ws/listen` isn't wired in the UI yet.
+- **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).
+  Console: enabled on any live call; disabled on the scripted sample calls (no audio). Checked with a stubbed socket
+  (frames play, Stop closes the socket) and a 4404 for an unknown call through the dev proxy; not yet on a real voice call.
+  Test Call Lab: "Listen to the call" stays disabled for text runs (no audio) and until a running voice result carries `call_id`.
+- Dev proxy: the backend port comes from `BACKEND_PORT` (default 8080). A dev server started with another `BACKEND_PORT`
+  shows "Bad Gateway" on live pages if nothing listens there.
 - **+ New persona** (Test Call Lab) is disabled; personas are defined in `testlab/`.
 - Console's "Resolved by AI today" mini-stat shows "–" until a call in the list has ended.

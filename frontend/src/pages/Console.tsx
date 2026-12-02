@@ -2,6 +2,7 @@
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
 import { getName } from '../lib/sop'
 import type { Approval, ConsoleClientMsg } from '../lib/ws'
 
@@ -38,7 +39,7 @@ export default function Console() {
       {call ? (
         <>
           <Transcript call={call} />
-          <SupervisorPanel key={call.summary.call_id} call={call} state={state} send={send} />
+          <SupervisorPanel key={call.summary.call_id} call={call} state={state} send={send} mock={mock} />
         </>
       ) : (
         <section style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
@@ -230,8 +231,9 @@ function ToolChip({ c }: { c: Chip }) {
 }
 
 // ---------------------------------------------------------------- right: approval, customer, controls
-function SupervisorPanel({ call, state, send }: { call: CallView; state: ConsoleState; send: (m: ConsoleClientMsg) => Promise<{ ok: boolean; error?: string }> }) {
+function SupervisorPanel({ call, state, send, mock }: { call: CallView; state: ConsoleState; send: (m: ConsoleClientMsg) => Promise<{ ok: boolean; error?: string }>; mock: boolean }) {
   const s = call.summary
+  const listen = useListen(s.ended ? undefined : s.call_id)
   const approvals = Object.values(state.approvals).filter((a) => a.call_id === s.call_id).sort((a, b) => a.created_at - b.created_at)
   const shown = approvals.filter((a) => a.status === 'pending').concat(approvals.filter((a) => a.resolved).slice(-1))
   const [whisper, setWhisper] = useState('')
@@ -275,7 +277,9 @@ function SupervisorPanel({ call, state, send }: { call: CallView; state: Console
         <div style={card}>
           <h2 style={h2}>Supervisor controls</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
-            <button type="button" style={ctrlBtn} disabled title="Live audio monitor arrives with Copilot (build day 4)">Listen</button>
+            <button type="button" onClick={listen.toggle} disabled={mock || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
+              title={mock ? 'Sample calls have no audio' : 'Hear the caller and Saathi live'}
+              style={listen.status === 'on' ? { ...ctrlBtn, background: 'var(--navy)', color: '#fff' } : ctrlBtn}>{LISTEN_LABEL[listen.status]}</button>
             <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>
             <button type="button" onClick={takeOver} style={{ ...ctrlBtn, border: 0, background: s.copilot?.phase === 'waiting' ? 'var(--maroon)' : 'var(--navy)', color: '#fff' }}>Take over</button>
           </div>
@@ -283,7 +287,7 @@ function SupervisorPanel({ call, state, send }: { call: CallView; state: Console
           <input id="whisper" type="text" value={whisper} onChange={(e) => setWhisper(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doWhisper() }}
             placeholder="e.g. offer free express delivery"
             style={{ width: '100%', marginTop: 6, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
-          {note && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{note}</div>}
+          {(note || LISTEN_NOTE[listen.status]) && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{note ?? LISTEN_NOTE[listen.status]}</div>}
         </div>
       )}
 

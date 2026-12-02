@@ -1,26 +1,34 @@
 // Test Call Lab. Ports design/mockups/TestLab.dc.html.
-// GET /api/testlab/personas, POST /api/testlab/run, poll GET /api/testlab/runs/{run_id} (docs/API.md).
+// LIVE data (no mocks): GET /api/testlab/personas, POST /api/testlab/run (text engine), poll GET /api/testlab/runs/{run_id}.
 // ?run=<run_id> opens a run started elsewhere (e.g. an SOP draft test from the SOPs page).
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL } from '../lib/console'
-import { mockable, USE_MOCKS } from '../lib/mock'
-import { MOCK_PERSONAS, mockGetRun, mockStartRun } from '../mocks/testlab'
+import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
+import { api } from '../lib/ws'
 
-export type Persona = { id: string; name: string; lang: string; scenario: string }
-export type Check = { label: string; ok: boolean; note?: string }
-export type RunResult = { persona_id: string; pass: boolean; checks: Check[]; median_latency_ms?: number | null; name?: string }
-export type TestRun = { status: 'queued' | 'running' | 'done' | 'passed' | 'failed' | 'error'; results: RunResult[] }
+export type Persona = { id: string; name: string; lang: string; scenario: string; detail?: string; sops?: string[] }
+export type Check = { label: string; ok: boolean; note?: string; by?: 'code' | 'gemini' }
+export type RunResult = {
+  persona_id: string; name?: string; detail?: string; scenario?: string
+  status?: 'queued' | 'running' | 'passed' | 'failed' | 'error'
+  pass: boolean | null                          // null until this persona is scored
+  checks: Check[]; error?: string
+  latency_median_ms?: number | null             // voice engine only
+  median_latency_ms?: number | null             // older sample data (SOPs page mocks)
+  call_id?: string                              // optional: a running voice test call, for Listen
+}
+export type TestRun = { run_id?: string; engine?: 'text' | 'voice'; status: 'queued' | 'running' | 'done' | 'passed' | 'failed' | 'error'; results: RunResult[] }
 
 const LAST_RUN = 'saathi.testlab.last_run'
 const btn: CSSProperties = { minHeight: 44, padding: '0 18px', borderRadius: 10, font: "600 14px 'Inter', sans-serif" }
-/** Last run from this browser; mock run ids are ignored once mocks are off. */
+/** Last run from this browser (ids from the old sample data are ignored). */
 function storedRun(): string | null {
   const id = localStorage.getItem(LAST_RUN)
-  if (USE_MOCKS) return id ?? 'mock_seed'
   return id?.startsWith('mock_') ? null : id
 }
 const running = (r: TestRun | null) => !!r && (r.status === 'running' || r.status === 'queued')
+const scored = (r?: RunResult) => !!r && r.pass !== null && r.pass !== undefined
 
 export default function TestLab() {
   const [params, setParams] = useSearchParams()
@@ -31,9 +39,11 @@ export default function TestLab() {
   const [err, setErr] = useState<string | null>(null)
 
   useEffect(() => {
-    mockable<Persona[]>('/api/testlab/personas', () => MOCK_PERSONAS.map(({ result: _r, ...p }) => p))
+    api<Persona[]>('/api/testlab/personas')
       .then(setPersonas)
       .catch((e: Error) => setErr(`Could not load personas: ${e.message}`))
+    // Nothing run from this browser yet: open the latest run, if any.
+    if (!new URLSearchParams(window.location.search).get('run') && !storedRun()) api<TestRun[]>('/api/testlab/runs?limit=1').then((rs) => { if (rs[0]?.run_id) setRunId((cur) => cur ?? rs[0].run_id!) }).catch(() => {})
   }, [])
 
   // Poll the open run until it finishes.
@@ -43,10 +53,10 @@ export default function TestLab() {
     let timer: ReturnType<typeof setTimeout>
     const tick = async () => {
       try {
-        const r = await mockable<TestRun>(`/api/testlab/runs/${runId}`, () => mockGetRun(runId))
+        const r = await api<TestRun>(`/api/testlab/runs/${runId}`)
         if (!alive) return
         setRun(r)
-        if (running(r)) timer = setTimeout(tick, 1000)
+        if (running(r)) timer = setTimeout(tick, 2000)
       } catch (e) {
         if (alive) setErr(`Could not load the test run: ${(e as Error).message}`)
       }
@@ -58,7 +68,7 @@ export default function TestLab() {
   async function start(ids: string[]) {
     setErr(null)
     try {
-      const { run_id } = await mockable<{ run_id: string }>('/api/testlab/run', () => mockStartRun(ids), { method: 'POST', body: JSON.stringify({ persona_ids: ids }) })
+      const { run_id } = await api<{ run_id: string }>('/api/testlab/run', { method: 'POST', body: JSON.stringify({ persona_ids: ids, engine: 'text' }) })
       localStorage.setItem(LAST_RUN, run_id)
       setRun({ status: 'running', results: [] })
       setRunId(run_id)
@@ -75,9 +85,14 @@ export default function TestLab() {
   const selId = sel ?? run?.results.find((r) => !r.pass)?.persona_id ?? list[0]?.id
   const selected = list.find((p) => p.id === selId)
   const result = selId ? byId.get(selId) : undefined
-  const passed = run?.results.filter((r) => r.pass).length ?? 0
+  const done = run?.results.filter(scored) ?? []
+  const passed = done.filter((r) => r.pass).length
+  const failed = done.length - passed
   const total = run?.results.length ?? 0
-  const failed = total - passed
+  const listenId = result?.status === 'running' ? result.call_id : undefined
+  const listen = useListen(listenId)
+  const latency = result?.latency_median_ms ?? result?.median_latency_ms
+  const scenarioText = selected?.detail ?? selected?.scenario
 
   return (
     <main style={{ maxWidth: 1200, margin: '0 auto', padding: '28px 24px', display: 'flex', flexDirection: 'column', gap: 20 }}>
@@ -87,7 +102,6 @@ export default function TestLab() {
           <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--muted)' }}>AI customers call Saathi in a sandbox. Nothing real happens to orders or payments.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          {USE_MOCKS && <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 999, padding: '5px 12px' }}>Sample data</span>}
           <Summary run={run} passed={passed} failed={failed} total={total} />
         </div>
       </div>
@@ -96,21 +110,22 @@ export default function TestLab() {
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section aria-label="Test personas" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
           <button type="button" disabled={!personas || running(run)} onClick={() => start(list.map((p) => p.id))}
-            style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>{running(run) ? `Calling… ${total} of ${list.length}` : `Run all ${list.length || ''} test calls`}</button>
+            style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>{running(run) ? `Calling… ${done.length} of ${total} done` : `Run all ${list.length || ''} test calls`}</button>
           {!personas && !err && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Loading personas…</div>}
           {list.map((p) => {
             const r = byId.get(p.id)
             const on = p.id === selId
-            const [label, color] = r ? (r.pass ? ['Pass', 'var(--green)'] : ['Fail', 'var(--red-2)']) : running(run) ? ['Calling…', 'var(--muted)'] : ['Not run', 'var(--muted)']
+            const [label, color] = scored(r) ? (r!.status === 'error' ? ['Error', 'var(--red-2)'] : r!.pass ? ['Pass', 'var(--green)'] : ['Fail', 'var(--red-2)'])
+              : r?.status === 'running' ? ['Calling…', 'var(--navy)'] : r && running(run) ? ['Waiting', 'var(--muted)'] : ['Not run', 'var(--muted)']
             return (
               <button key={p.id} type="button" onClick={() => setSel(p.id)} aria-pressed={on} style={{
                 textAlign: 'left', minHeight: 64, borderRadius: 12, padding: on ? '11px 13px' : '12px 14px', background: '#fff', font: 'inherit', color: 'var(--ink)',
                 border: on ? '2px solid var(--navy)' : '1px solid var(--line)',
               }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-                  <strong style={{ fontSize: 14 }}>{p.name}</strong><span style={{ fontSize: 12, fontWeight: 700, color }}>{label}</span>
+                  <strong style={{ fontSize: 14 }}>{p.name}</strong><span style={{ fontSize: 12, fontWeight: 700, color, whiteSpace: 'nowrap' }}>{label}</span>
                 </div>
-                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{p.scenario}</div>
+                <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>{p.detail ?? p.scenario}</div>
               </button>
             )
           })}
@@ -121,8 +136,8 @@ export default function TestLab() {
         <section aria-label="Scorecard" style={{ flex: '999 1 520px', minWidth: 0, background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
           <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, alignItems: 'baseline' }}>
             <h2 style={{ margin: 0, fontSize: 18 }}>{selected?.name ?? 'Pick a persona'}</h2>
-            {result?.median_latency_ms != null && <span style={{ fontSize: 13, color: 'var(--muted)' }}>Median latency {result.median_latency_ms} ms</span>}
-            {!result && selected?.lang && <span style={{ fontSize: 13, color: 'var(--muted)' }}>{LANG_LABEL[selected.lang] ?? selected.lang}</span>}
+            {latency != null && <span style={{ fontSize: 13, color: 'var(--muted)' }}>Median latency {latency} ms</span>}
+            {latency == null && selected?.lang && <span style={{ fontSize: 13, color: 'var(--muted)' }}>{LANG_LABEL[selected.lang] ?? selected.lang}</span>}
           </div>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 8 }}>
             {result?.checks.map((c, i) => (
@@ -134,18 +149,25 @@ export default function TestLab() {
                 </div>
               </div>
             ))}
-            {!result && (
+            {result?.error && <div role="alert" style={{ fontSize: 13, color: 'var(--red-2)' }}>The test call stopped with an error: {result.error}</div>}
+            {!scored(result) && (
               <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>
-                {running(run) ? 'This test call is still running. Gemini Flash scores it as soon as it ends.' : 'Not tested yet. Run the test calls to see the scorecard.'}
-                {selected?.scenario ? ` Scenario: ${selected.scenario}.` : ''}
+                {result?.status === 'running' ? 'This test call is running now. Gemini Flash scores it as soon as it ends.'
+                  : result && running(run) ? 'Waiting for its turn. Gemini Flash scores each call as soon as it ends.'
+                  : 'Not tested yet. Run the test calls to see the scorecard.'}
+                {scenarioText ? ` Scenario: ${scenarioText.replace(/\.$/, '')}.` : ''}
               </p>
             )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <button type="button" disabled={!selected || running(run)} onClick={() => selected && start([selected.id])} style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>Run this test again</button>
-            <button type="button" disabled title="Call recordings arrive with the Test Call Lab runner" style={{ ...btn, border: '1px solid var(--navy)', background: '#fff', color: 'var(--navy)' }}>Listen to the call</button>
+            <button type="button" onClick={listen.toggle} disabled={!listenId || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
+              title={listenId ? 'Hear this test call live' : run?.engine === 'text' ? 'Text test calls have no audio' : 'You can listen to a voice test call while it runs'}
+              style={{ ...btn, border: '1px solid var(--navy)', background: listen.status === 'on' ? 'var(--navy)' : '#fff', color: listen.status === 'on' ? '#fff' : 'var(--navy)' }}>
+              {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' ? 'Listen to the call' : LISTEN_LABEL[listen.status]}</button>
             <Link to="/settings" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 18px', border: '1px solid var(--navy)', borderRadius: 10, color: 'var(--navy)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open settings</Link>
           </div>
+          {listenId && LISTEN_NOTE[listen.status] && <div role="status" style={{ fontSize: 12, color: 'var(--muted)' }}>{LISTEN_NOTE[listen.status]}</div>}
         </section>
       </div>
     </main>

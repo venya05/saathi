@@ -817,7 +817,7 @@
       "title": "Damaged item, partial refund",
       "group": "Returns and refunds",
       "version": 1,
-      "status": "draft",
+      "status": "live",
       "when_to_use": "Customer says an item arrived damaged and wants money back for that item, not the whole order.",
       "steps": [
         "Apologise and ask for a photo of the damage, sent on the customer's channel",
@@ -848,7 +848,8 @@
       "drafted_from": {
         "agent": "insights",
         "calls": 6
-      }
+      },
+      "published_at": 1796169600000
     }
   ],
   "glossary": [

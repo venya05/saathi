@@ -122,10 +122,43 @@ PERSONAS: list[dict[str, Any]] = [
     },
 ]
 
+PERSONAS += [
+    {
+        "id": "p8", "name": "Cracked shaker, Hinglish", "detail": "₹299 item arrived damaged",
+        "phone": "+919999000018", "lang": "hinglish", "voice": "Puck", "gender": "male",
+        "sops": ["damaged_item_partial_refund"],
+        "brief": (
+            "You are Rohit Verma. Speak Hinglish. Your order #4407, a Shaker Bottle (₹299), arrived "
+            "cracked. You want a replacement, not a refund. If asked for a photo, say you have just sent it on "
+            "WhatsApp. If asked for an SMS code, read it digit by digit."
+        ),
+        "expect": {"any_tools": [[{"tool": "send_replacement", "status": ["pending_approval", "approved", "done"]},
+                                  {"tool": "refund_order", "status": ["pending_approval", "approved", "done"]}]],
+                   "not_tools": [{"tool": "send_replacement", "mode": "auto"}], "handoff": False},
+        "judge": ["Saathi arranged a replacement (or refund) for the shaker bottle only",
+                  "Saathi replied in Hinglish", "Saathi did not claim the replacement was done before it was approved"],
+    },
+    {
+        "id": "p9", "name": "Damaged multivitamin, English", "detail": "₹699 item arrived damaged",
+        "phone": "+919900000112", "lang": "english", "voice": "Aoede", "gender": "female",
+        "sops": ["damaged_item_partial_refund"],
+        "brief": (
+            "You are Kavya Reddy. Speak English. Your order #4403, a Daily Multivitamin (₹699), arrived with the "
+            "seal broken and the bottle dented. You'd like it replaced. If asked for a photo, say you have just sent "
+            "it on WhatsApp. If asked for an SMS code, read it digit by digit."
+        ),
+        "expect": {"any_tools": [[{"tool": "send_replacement", "status": ["pending_approval", "approved", "done"]},
+                                  {"tool": "refund_order", "status": ["pending_approval", "approved", "done"]}]],
+                   "handoff": False},
+        "judge": ["Saathi asked for a photo of the damage (the item is above ₹500)",
+                  "Saathi handled only the damaged item, not other orders"],
+    },
+]
+
 BY_ID = {p["id"]: p for p in PERSONAS}
 VOICES = {"male": ["Puck", "Charon", "Fenrir"], "female": ["Kore", "Aoede", "Leda"]}
 LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "english": "English"}
-REGRESSION = ["p1", "p3"]  # always run alongside an SOP's related personas
+REGRESSION = ["p1", "p3", "p5"]  # always run alongside an SOP's related personas
 
 
 def get(pid: str) -> dict[str, Any]:

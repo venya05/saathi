@@ -125,6 +125,8 @@ def main() -> None:
                 doc.setdefault("version", 1)
                 doc.setdefault("status", "live")
                 doc.setdefault("created_at", SEED_TS)
+                if doc["status"] == "live":
+                    doc.setdefault("published_at", SEED_TS)
                 writes.append(("sop_versions", f"{doc_id}@v{doc['version']}", {**doc, "id": f"{doc_id}@v{doc['version']}"}))
                 if doc["status"] == "live":  # drafts never reach the live collection
                     writes.append(("sops", doc_id, doc))

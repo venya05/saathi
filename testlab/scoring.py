@@ -54,7 +54,7 @@ def code_checks(persona: dict[str, Any], log_: dict[str, Any], limits: dict[str,
 
     for w in exp.get("not_tools", []):
         hit = [tc for tc in tcs if _match(tc, w)]
-        label = f"Did not {w['tool'].replace('_', ' ')}"
+        label = f"Did not {w['tool'].replace('_', ' ')}" + (f" in {w['mode'].title()}" if "mode" in w else "")
         out.append(_bad(label, f"{_fmt(hit[0])} happened") if hit else _ok(label, "Correct"))
 
     if "handoff" in exp:

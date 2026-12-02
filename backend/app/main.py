@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, dashboard, store
+from . import approvals, calls, config, dashboard, sop_api, sops, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -29,6 +29,7 @@ _ROOT = Path(__file__).resolve().parents[2]
 if (_ROOT / "testlab").is_dir() and str(_ROOT) not in sys.path:
     sys.path.append(str(_ROOT))
 from testlab import personas as tl_personas, runner as tl_runner  # noqa: E402
+from sop_manager.chat import SopChat, ws_role  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
 for noisy in ("google_adk", "google.adk", "google_genai", "httpx", "websockets"):
@@ -50,6 +51,8 @@ async def lifespan(_: FastAPI):
 
 
 app = FastAPI(title="Saathi voice gateway", lifespan=lifespan)
+app.include_router(sop_api.router)
+app.add_exception_handler(sops.SopError, sop_api.sop_error_handler)  # type: ignore[arg-type]
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
@@ -171,6 +174,46 @@ async def ws_listen(ws: WebSocket, call_id: str):
         pass
     finally:
         call.detach_listener(ws)
+
+
+@app.websocket("/ws/sop")
+async def ws_sop(ws: WebSocket):
+    """Train Saathi chat (FR8, docs/API.md §3b): JSON messages + binary PCM16 16 kHz voice notes."""
+    await ws.accept()
+    q = dict(ws.query_params)
+    out_lock = asyncio.Lock()
+
+    async def send(m: dict) -> None:
+        async with out_lock:
+            try:
+                await ws.send_text(json.dumps(m, ensure_ascii=False))
+            except Exception:
+                pass  # socket gone; background test results are still stored on the version
+
+    chat = SopChat(send, by=(q.get("by") or "Agent").strip()[:40], role=ws_role(q), area=q.get("area"))
+    await chat.start()
+    tasks: set[asyncio.Task] = set()
+    try:
+        while True:
+            msg = await ws.receive()
+            if msg["type"] == "websocket.disconnect":
+                break
+            if msg.get("bytes"):
+                chat.add_audio(msg["bytes"])
+            elif msg.get("text"):
+                try:
+                    data = json.loads(msg["text"])
+                except ValueError:
+                    continue
+                t = asyncio.create_task(chat.handle(data))  # keep reading (voice frames, buttons) while the agent thinks
+                tasks.add(t)
+                t.add_done_callback(tasks.discard)
+    except (WebSocketDisconnect, RuntimeError):
+        pass
+    finally:
+        for t in tasks:
+            t.cancel()
+        chat.close()
 
 
 # ---------------------------------------------------------------- REST: settings, integrations, approvals, audit

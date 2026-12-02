@@ -226,7 +226,7 @@ persona's Live session). Close code 4404 = no such live call (or the test call h
 
 ---
 
-## 3b. SOP Manager chat socket — `GET /ws/sop` (FR8, planned)
+## 3b. SOP Manager chat socket — `GET /ws/sop` (FR8)
 
 "Train Saathi" panel on the SOPs page. One socket per open panel. The SOP Manager is an ADK agent
 (Gemini Flash) that reads SOPs/Settings/policies, asks when unclear, saves **drafts only**, runs Test
@@ -258,8 +258,24 @@ Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor
 { "type": "published", "area": "...", "version": 2, "published_at": 1796220000000, "note": "Saathi uses this from the next call" }
 { "type": "rolled_back", "area": "...", "live_version": 1, "discarded_version": 2 }
 { "type": "versions", "area": "...", "history": [SopVersionMeta] }     // after any change
-{ "type": "error", "req": "r4", "code": "tests_required" | "needs_manager" | "conflict" | "not_found", "message": "..." }
+{ "type": "error", "req": "r4", "code": "tests_required" | "needs_manager" | "conflict" | "not_found" | "no_draft" | "no_previous" | "no_audio" | "internal", "message": "..." }
 ```
+Behaviour (implemented in `sop_manager/`):
+- Typical flow, as in the demo: a rule in any language → one `reply` `kind: "clarify"` with `options` (e.g. keep
+  Approval mode) → `draft` + `versions` + `reply` `kind: "done"` ("Saved as Draft v2 … run the tests?") →
+  `test_run` (status `running`, then once per finished persona with the growing `results`, then `passed`/`failed`)
+  → a `reply` with `options: ["Publish"]` when all pass → `published` + `versions` + `reply` `kind: "done"`.
+- `kind`: `done` when this turn saved a draft, published or rolled back; `clarify` when it asks a question with
+  options; otherwise `info`. Replies are in the user's language.
+- `test_run.results[].note`: "All checks passed", or the first failed check ("No handoff needed: Handed off: …").
+- Tests use the text engine (6 personas for "damaged_item_partial_refund": the related ones + regression p1, p3, p5;
+  about a minute and $0.5–1). They run in the background; closing the socket does not stop them, and the result is
+  still stored on the version (`last_test`).
+- Button messages `run_tests` / `publish` / `undo` skip the agent (instant). `undo` discards the open draft if there
+  is one, else rolls back the last publish (`rolled_back`).
+- Voice: up to 60 s per voice note; transcribed by Gemini Flash (any language), echoed as `transcript`, then handled as `say`.
+- All rules are enforced in code (`backend/app/sops.py`), not by the agent: publish needs a passing run on that exact
+  version (any edit clears it), no blocking conflicts, and a manager when `limits.sop_publish_requires_manager`.
 
 ## 4. REST
 
@@ -288,16 +304,16 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | POST | `/api/testlab/run` | `{ "persona_ids": ["p1","p3"], "engine"?: "text"\|"voice", "sop"?: {"area": "refunds", "version": 2} }` | `{ run_id }` at once; the run continues in the background. `engine` default `text` (Flash plays both sides, ~$0.05–0.3 per persona); `voice` = second Gemini Live session plays the caller over audio (FR7). `sop` tests that draft version in place of the live one. Tools always dry-run; max 8 personas. |
 | GET | `/api/testlab/runs` | `?limit=10` | `[TestRun]` without transcripts |
 | GET | `/api/testlab/runs/{run_id}` | | `TestRun` (see below); poll every 2 s while `status == "running"` |
-| | **SOP Manager (FR8, planned)** | | Role for the prototype comes from header `X-Saathi-Role: agent \| manager` (no auth). |
+| | **SOP Manager (FR8)** | | Who is acting (prototype, no auth): header `X-Saathi-Role: agent \| manager` (default agent) and optional `X-Saathi-Name: Asha` (shown in history and audit). Errors here are `{ "error": "…", "code": "tests_required" \| "needs_manager" \| "conflict" \| "not_found" \| "exists" \| "invalid" \| "no_previous" \| "already_live" }`. |
 | GET | `/api/sops` | | `[{area, title, group, live_version, draft_version, status: "live"\|"draft", updated_at}]` (one row per SOP) |
 | GET | `/api/sops/{area}` | | `{ live: SopVersion \| null, draft: SopVersion \| null, history: [SopVersionMeta] }` |
 | GET | `/api/sops/{area}/versions/{v}` | | `SopVersion` |
 | GET | `/api/sops/{area}/diff` | `?from=live&to=draft` (or version numbers) | `SopDiff` |
 | POST | `/api/sops` | `SopInput` (new SOP) | `SopVersion` (v1, status draft) |
 | PUT | `/api/sops/{area}/draft` | `SopInput` (editor "Save draft"; creates the next draft version or updates the open one) | `{ draft: SopVersion, diff: SopDiff, conflicts: [Conflict] }` |
-| POST | `/api/sops/{area}/versions/{v}/test` | `{ "persona_ids"?: [...] }` (default: personas related to the SOP + regression set) | `{ run_id }`; poll `/api/testlab/runs/{run_id}`; runs against this draft only, tools in dry-run |
+| POST | `/api/sops/{area}/versions/{v}/test` | `{ "persona_ids"?: [...], "engine"?: "text"\|"voice" }` (default: personas related to the SOP + regression set p1, p3, p5; text engine) | `{ run_id }`; poll `/api/testlab/runs/{run_id}`; runs against this draft only, tools in dry-run |
 | POST | `/api/sops/{area}/versions/{v}/publish` | `{ "note"?: "..." }` | `SopVersion` (live). 409 `tests_required` unless the latest run on this version passed; 403 `needs_manager` when `limits.sop_publish_requires_manager` and role ≠ manager; 409 `conflict` if it grants more than Settings allow. Applies from the next call. |
-| POST | `/api/sops/{area}/rollback` | `{ "to_version"?: 1 }` (default: previous live) | `{ live: SopVersion }`; also "undo the last change" |
+| POST | `/api/sops/{area}/rollback` | `{ "to_version"?: 1 }` (default: previous live) | `{ live: SopVersion, discarded_version }`; 409 `no_previous` if the live version is the first one published |
 | DELETE | `/api/sops/{area}/draft` | | `{ discarded_version }` |
 | GET | `/api/sop_audit` | `?area=&limit=50` | `[SopAuditEntry]` |
 | GET | `/api/policies` | | `[{id, title, text, updated_at}]` |
@@ -337,13 +353,13 @@ type Conflict = {
 };
 type SopAuditEntry = {
   ts: number; area: string; version: number;
-  action: "draft_saved" | "tests_run" | "published" | "rolled_back" | "draft_discarded";
+  action: "draft_saved" | "tests_started" | "tests_run" | "published" | "rolled_back" | "draft_discarded" | "policy_updated";  // policy rows: area "policy:<id>"
   by: string; role: "agent" | "manager"; request_text?: string; diff?: SopDiff;
   test?: { run_id: string; passed: boolean }; via: "console" | "gemini_enterprise" | "insights_agent";
 };
 ```
-Rules enforced in code: `get_sop()` serves only the live version; a publish needs a passing test run on that
-exact version; an SOP can never grant more than Settings allow (e.g. it can't make an Approval action Auto);
+Rules enforced in code: `get_sop()` serves only the live version (a publish reaches new calls at once on the
+same server, within 60 s on another instance); a publish needs a passing test run on that exact version; an SOP can never grant more than Settings allow (e.g. it can't make an Approval action Auto);
 Insights-agent drafts enter the same draft flow.
 
 Dashboard response:

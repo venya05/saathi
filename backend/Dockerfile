@@ -8,4 +8,5 @@ COPY backend/app ./app
 COPY backend/scripts ./scripts
 COPY testlab ./testlab
 COPY sop_manager ./sop_manager
+COPY insights_agent ./insights_agent
 CMD exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --ws-ping-interval 20

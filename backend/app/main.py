@@ -30,6 +30,7 @@ if (_ROOT / "testlab").is_dir() and str(_ROOT) not in sys.path:
     sys.path.append(str(_ROOT))
 from testlab import personas as tl_personas, runner as tl_runner  # noqa: E402
 from sop_manager.chat import SopChat, ws_role  # noqa: E402
+from . import insights_api  # noqa: E402  (imports insights_agent/ from the repo root)
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
 for noisy in ("google_adk", "google.adk", "google_genai", "httpx", "websockets"):
@@ -52,6 +53,7 @@ async def lifespan(_: FastAPI):
 
 app = FastAPI(title="Saathi voice gateway", lifespan=lifespan)
 app.include_router(sop_api.router)
+app.include_router(insights_api.router)
 app.add_exception_handler(sops.SopError, sop_api.sop_error_handler)  # type: ignore[arg-type]
 app.add_middleware(
     CORSMiddleware,

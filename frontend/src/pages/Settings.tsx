@@ -22,6 +22,15 @@ const BLURB: Record<string, string> = {
   messaging: 'WhatsApp, SMS, email: whatever the customer uses',
   helpdesk: 'Tickets and customer records',
 }
+// Honesty labels: the prototype's connectors write to a demo store; these are the apps they stand in for.
+const IN_PRODUCTION: Record<string, string> = {
+  store: 'Shopify / WooCommerce',
+  subscriptions: 'Recharge / Appstle',
+  payments: 'Razorpay / Cashfree (UPI, COD links)',
+  shipping: 'Shiprocket / Delhivery',
+  messaging: 'WhatsApp Business, SMS (DLT), email',
+  helpdesk: 'Freshdesk / Zendesk / Gorgias',
+}
 const OTP_LABEL: Record<string, string> = { refund_order: 'Refunds', cancel_subscription: 'Cancellations', update_address: 'Address changes' }
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 16 }
@@ -122,6 +131,7 @@ export default function Settings() {
 
       <section aria-labelledby="int-h" style={{ display: 'flex', flexDirection: 'column', gap: 14 }}>
         <h2 id="int-h" style={h2}><Num n={1} />  Connected apps</h2>
+        <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Prototype: connectors write to a demo store with fictional data. Saathi's tools and permission modes stay the same when a real app is connected.</p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {integrations.map((i) => {
             const on = connected[i.connector]
@@ -135,13 +145,15 @@ export default function Settings() {
                     {on ? 'Connected' : 'Not connected'}
                   </button>
                 </div>
+                {IN_PRODUCTION[i.connector] && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>In production: {IN_PRODUCTION[i.connector]}</div>}
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{BLURB[i.connector] ?? i.tools.join(', ')}</div>
+                <span style={{ display: 'inline-block', marginTop: 10, fontSize: 11, fontWeight: 600, color: '#5A6275', background: 'var(--tint-grey)', borderRadius: 999, padding: '2px 8px' }}>Demo store (prototype)</span>
               </div>
             )
           })}
           <button type="button" onClick={() => setCustomNote(true)} style={{ background: '#fff', border: '1px dashed #9AA1B2', borderRadius: 14, padding: 16, minHeight: 80, color: 'var(--navy)', font: "600 15px 'Inter', sans-serif", textAlign: 'left' }}>
             + Add custom connector
-            <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{customNote ? 'Prototype: the six connectors above are mocks. A custom connector would register its API as new Saathi tools.' : 'Any app with an API'}</div>
+            <div style={{ fontWeight: 400, fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{customNote ? 'Prototype: the six connectors above write to a demo store. A custom connector would register its API as new Saathi tools.' : 'Any app with an API'}</div>
           </button>
         </div>
       </section>

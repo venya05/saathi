@@ -74,8 +74,14 @@ Barge-in contract: the frontend stops playback locally as soon as it receives `i
 (target < 300 ms from the caller starting to speak). The frontend also runs a cheap local energy
 VAD and ducks playback immediately while waiting for the server's `interrupted`, so the cut feels instant.
 
-Latency definition: end of caller speech (server-side, last caller audio before Gemini's turn starts)
-→ first AI audio byte sent to the client. Reported per AI turn in `turn_complete.latency_ms`.
+Latency definition: end of caller speech → first AI audio byte sent to the client, measured on the
+server. End of caller speech = last voiced 40 ms frame seen by the backend's energy endpointer, which
+also sends Gemini `audio_stream_end` after `ENDPOINT_SILENCE_MS` (300 ms) of silence ("hybrid VAD").
+Reported per AI turn in `turn_complete.latency_ms`; `null` for turns with no caller speech before them
+(the opening line). Network time browser↔server is not included.
+
+Session lifetime: the Gemini Live session is closed as soon as this socket closes (or `end` arrives,
+or `CALL_MAX_SECONDS` is reached; Saathi is asked to wrap up 20 s before the cap).
 
 ---
 
@@ -90,7 +96,8 @@ On connect the server sends a `snapshot`, then incremental events.
 
 { "type": "call_started", "call": CallSummary }
 { "type": "call_updated", "call": CallSummary }        // mode / mood / reason / timer changes
-{ "type": "call_ended", "call_id": "call_8f2c", "outcome": "resolved" | "handed_off" | "abandoned" }
+{ "type": "call_ended", "call_id": "call_8f2c", "outcome": "resolved" | "handed_off" | "abandoned",
+  "cost_usd": 0.0076, "duration_s": 29 }   // cost = Live audio minutes x pricing + translation tokens
 
 // one per turn; partial=true while streaming, final has translation
 { "type": "transcript", "call_id": "...", "turn_id": "t3",
@@ -126,7 +133,7 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "copilot_brief", "call_id": "...",
   "summary": "Priya wants a ₹4,000 refund for a damaged box ...",
   "suggested_reply": "I'm sorry about the damaged box ...", "suggested_policy": "POL-REF-02",
-  "prepared_action": { "tool": "refund_order", "args": { "order_id": "4409", "amount_inr": 4000 }, "label": "Approve refund ₹4,000" },
+  "prepared_action": { "tool": "refund_order", "args": { "order_id": "3982", "amount_inr": 4000 }, "label": "Approve refund ₹4,000" },
   "trigger": "refund_above_limit" | "negative_sentiment" | "dispute_words" | "no_sop" | "caller_request" | "supervisor" }
 
 { "type": "followup", "call_id": "...", "channel": "whatsapp", "text": "...", "ts": 1764660000000 }
@@ -193,7 +200,7 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
-| GET | `/healthz` | | `{ "ok": true, "model": "<live model id>" }` |
+| GET | `/healthz` | | `{ "ok": true, "model": "gemini-3.8-live", "location": "asia-south1", "vertex": true }` |
 | GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
 | GET | `/api/settings` | | `{ tools: [{tool, label, mode}], limits: {...} }` |
 | PUT | `/api/settings/tools/{tool}` | `{ "mode": "approval" }` | updated row; applies on the next tool call |

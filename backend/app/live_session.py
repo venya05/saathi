@@ -1,3 +1,400 @@
-"""One Gemini Live session per call (via ADK run_live): audio pump both ways, barge-in,
-per-turn latency (end of caller speech -> first audio byte), language tagging, English
-translation of each turn, 5-minute cap. Implemented in step 4."""
+"""One Gemini Live session per call, driven through ADK run_live.
+
+Browser (PCM16 16 kHz) --/ws/call--> LiveCall.upstream --LiveRequestQueue--> Gemini Live (native audio)
+Browser <--PCM16 24 kHz + captions-- LiveCall.downstream <--run_live events--
+
+- Hybrid end-of-speech: an energy detector on caller audio sends audio_stream_end after
+  ENDPOINT_SILENCE_MS of silence (Gemini's own VAD stays on as a backstop). Its timestamp is
+  "end of caller speech" for latency = end of caller speech -> first AI audio byte sent.
+- Barge-in: ADK event.interrupted -> {"type":"interrupted"} so the browser flushes playback;
+  the AI turn is marked interrupted in the transcript.
+- Every final turn is translated to English + language-tagged by Gemini Flash in the background.
+- The Live session ends the moment the browser disconnects, the caller hangs up, or the cap hits.
+- Cost is logged per call (audio minutes x CLAUDE.md pricing + translation tokens).
+"""
+from __future__ import annotations
+
+import array
+import asyncio
+import json
+import logging
+import math
+import statistics
+import time
+import uuid
+from typing import Any
+
+from fastapi import WebSocket, WebSocketDisconnect
+from google.adk.agents.live_request_queue import LiveRequestQueue
+from google.adk.agents.run_config import RunConfig
+from google.adk.runners import Runner
+from google.adk.sessions import InMemorySessionService
+from google.genai import types
+
+from . import config, flash, store
+from .agent import LANG_NAMES, render_customer_context, root_agent
+from .hub import hub
+from .privacy import mask_phone, mask_text
+
+log = logging.getLogger("saathi.live")
+
+APP_NAME = "saathi"
+_session_service = InMemorySessionService()  # day 4: Agent Runtime Sessions + Memory Bank
+_runner = Runner(app_name=APP_NAME, agent=root_agent, session_service=_session_service)
+
+IN_RATE, OUT_RATE = 16000, 24000
+WRAP_UP_LEAD_S = 20  # ask the AI to wrap up this long before the cap
+
+
+def _rms(pcm: bytes) -> float:
+    if len(pcm) < 2:
+        return 0.0
+    a = array.array("h")
+    a.frombytes(pcm[: len(pcm) // 2 * 2])
+    return math.sqrt(sum(v * v for v in a) / len(a))
+
+
+class Endpointer:
+    """Energy VAD with an adaptive noise floor. Tells us when the caller stopped talking."""
+
+    def __init__(self, silence_ms: int) -> None:
+        self.silence_s = silence_ms / 1000
+        self.noise = 200.0
+        self.speaking = False
+        self.speech_start = 0.0
+        self.last_voice = 0.0
+
+    def feed(self, pcm: bytes, now: float) -> str | None:
+        """-> 'start' | 'end' | None"""
+        level = _rms(pcm)
+        threshold = max(450.0, self.noise * 3.0)
+        if level > threshold:
+            self.last_voice = now
+            if not self.speaking:
+                self.speaking, self.speech_start = True, now
+                return "start"
+            return None
+        # quiet frame: track the noise floor (slowly up, faster down)
+        self.noise = self.noise * 0.95 + level * 0.05 if level < self.noise else self.noise * 0.995 + level * 0.005
+        if self.speaking and now - self.last_voice >= self.silence_s:
+            self.speaking = False
+            if self.last_voice - self.speech_start >= 0.2:  # ignore clicks / bumps
+                return "end"
+        return None
+
+
+class LiveCall:
+    def __init__(self, ws: WebSocket, phone: str, lang_hint: str | None = None, dry_run: bool = False) -> None:
+        self.ws, self.phone, self.lang_hint, self.dry_run = ws, phone, lang_hint, dry_run
+        self.call_id = "call_" + uuid.uuid4().hex[:8]
+        self.queue = LiveRequestQueue()
+        self.started = time.monotonic()
+        self.started_ms = int(time.time() * 1000)
+        self.end_reason = "error"
+        self.ws_open = True
+        # turn state
+        self._turn_seq = 0
+        self.agent_turn: dict[str, Any] | None = None
+        self.customer_partial: dict[str, Any] | None = None
+        self.speech_end_at: float | None = None
+        self.last_agent_end_at = 0.0
+        self.turns: list[dict[str, Any]] = []
+        self.latencies: list[int] = []
+        self.interruptions = 0
+        self.lang = lang_hint or "hinglish"
+        # cost accounting
+        self.out_audio_bytes = 0
+        self.in_audio_bytes = 0
+        self.flash_tok_in = 0
+        self.flash_tok_out = 0
+        self.live_usage: dict[str, int] = {}
+        self._bg: set[asyncio.Task] = set()
+
+    # ------------------------------------------------------------------ helpers
+    def _next_turn(self) -> str:
+        self._turn_seq += 1
+        return f"t{self._turn_seq}"
+
+    def _elapsed(self) -> float:
+        return time.monotonic() - self.started
+
+    async def _send(self, msg: dict[str, Any]) -> None:
+        if not self.ws_open:
+            return
+        try:
+            await self.ws.send_text(json.dumps(msg, ensure_ascii=False))
+        except Exception:
+            self.ws_open = False
+
+    async def _send_audio(self, data: bytes) -> None:
+        if not self.ws_open:
+            return
+        try:
+            await self.ws.send_bytes(data)
+        except Exception:
+            self.ws_open = False
+
+    def _console(self, event: dict[str, Any]) -> None:
+        hub.publish({"call_id": self.call_id, **event})
+
+    def _spawn(self, coro) -> None:
+        t = asyncio.create_task(coro)
+        self._bg.add(t)
+        t.add_done_callback(self._bg.discard)
+
+    def _summary(self, state: str = "autopilot") -> dict[str, Any]:
+        c = self.pre["customer"]
+        return {
+            "call_id": self.call_id, "customer_id": c["id"], "name": c["name"],
+            "phone_masked": mask_phone(c["phone"]), "lang": self.lang, "reason": None, "state": state,
+            "pending_approvals": 0, "otp_verified": False, "mood": "neutral", "dispute_risk": "low",
+            "started_at": self.started_ms,
+            "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None,
+            "customer": {"ltv_inr": c["ltv_inr"], "channel": c["channel"],
+                         "subscriptions": [s["id"] for s in self.pre["subscriptions"]]},
+        }
+
+    # ------------------------------------------------------------------ run
+    async def run(self) -> None:
+        self.pre = await store.preload(self.phone)
+        if not self.pre:
+            await self._send({"type": "error", "message": "Unknown caller number (demo uses seeded customers)."})
+            await self.ws.close()
+            return
+        cust = self.pre["customer"]
+        self.lang = self.lang_hint or cust["preferred_language"]
+        glossary = await store.glossary_terms()
+
+        session = await _session_service.create_session(
+            app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
+            state={"customer_context": render_customer_context(self.pre),
+                   "opening_language": LANG_NAMES.get(self.lang, "Hinglish")},
+        )
+        run_config = RunConfig(
+            response_modalities=["AUDIO"],
+            speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
+                prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=config.VOICE_NAME))),
+            input_audio_transcription=types.AudioTranscriptionConfig(custom_vocabulary=glossary[:100] or None),
+            output_audio_transcription=types.AudioTranscriptionConfig(),
+            realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
+                start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
+                end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
+                prefix_padding_ms=40, silence_duration_ms=300)),
+        )
+
+        log.info("[%s] call started: %s (%s) lang=%s model=%s@%s", self.call_id, cust["name"],
+                 mask_phone(cust["phone"]), self.lang, config.LIVE_MODEL, config.GEMINI_LOCATION)
+        await self._send({"type": "call_started", "call_id": self.call_id, "brand": "DesiFuel",
+                          "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS})
+        await self._send({"type": "language", "lang": self.lang, "label": flash.LANG_LABELS.get(self.lang, self.lang)})
+        summary = self._summary()
+        hub.calls[self.call_id] = summary
+        hub.publish({"type": "call_started", "call": summary})
+
+        # Make Saathi speak first (consent + greeting).
+        self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
+
+        tasks = {
+            asyncio.create_task(self.upstream(), name="upstream"),
+            asyncio.create_task(self.downstream(session.user_id, session.id, run_config), name="downstream"),
+            asyncio.create_task(self.cap_timer(), name="cap"),
+        }
+        try:
+            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            for t in done:
+                if t.exception() and not isinstance(t.exception(), (WebSocketDisconnect, asyncio.CancelledError)):
+                    log.error("[%s] %s failed: %r", self.call_id, t.get_name(), t.exception())
+        finally:
+            await self.close(tasks)
+
+    async def close(self, tasks: set[asyncio.Task]) -> None:
+        # End the Gemini Live session immediately: close the queue and cancel the event pump
+        # (cancelling run_live exits ADK's connect() context and closes the Live websocket).
+        self.queue.close()
+        for t in tasks:
+            t.cancel()
+        await asyncio.gather(*tasks, return_exceptions=True)
+        for t in list(self._bg):
+            t.cancel()
+        dur = self._elapsed()
+        log.info("[%s] Live session closed after %.1fs (reason=%s)", self.call_id, dur, self.end_reason)
+
+        cost = self.cost(dur)
+        log.info(
+            "[%s] COST $%.4f  | live in %.2f min ($%.4f) + out %.2f min ($%.4f) + translate %d/%d tok ($%.5f) "
+            "| caller audio received %.1fs | turns=%d median_latency=%s ms interruptions=%d | live tokens %s",
+            self.call_id, cost["total_usd"], cost["in_min"], cost["in_usd"], cost["out_min"], cost["out_usd"],
+            self.flash_tok_in, self.flash_tok_out, cost["flash_usd"], self.in_audio_bytes / (IN_RATE * 2), len(self.turns),
+            int(statistics.median(self.latencies)) if self.latencies else "-", self.interruptions, self.live_usage or "-",
+        )
+        await self._send({"type": "call_ended", "reason": self.end_reason})
+        hub.calls.pop(self.call_id, None)
+        self._console({"type": "call_ended", "outcome": "resolved" if self.end_reason != "error" else "abandoned",
+                       "cost_usd": round(cost["total_usd"], 4), "duration_s": round(dur)})
+        if self.ws_open:
+            try:
+                await self.ws.close()
+            except Exception:
+                pass
+
+    def cost(self, dur_s: float) -> dict[str, float]:
+        in_min = dur_s / 60  # we stream caller audio continuously for the whole call
+        out_min = self.out_audio_bytes / (OUT_RATE * 2) / 60
+        in_usd, out_usd = in_min * config.LIVE_USD_PER_MIN_IN, out_min * config.LIVE_USD_PER_MIN_OUT
+        flash_usd = (self.flash_tok_in * config.TRANSLATE_USD_PER_MTOK_IN + self.flash_tok_out * config.TRANSLATE_USD_PER_MTOK_OUT) / 1e6
+        return {"in_min": in_min, "out_min": out_min, "in_usd": in_usd, "out_usd": out_usd,
+                "flash_usd": flash_usd, "total_usd": in_usd + out_usd + flash_usd}
+
+    # ------------------------------------------------------------------ browser -> Gemini
+    async def upstream(self) -> None:
+        ep = Endpointer(config.ENDPOINT_SILENCE_MS)
+        mime = f"audio/pcm;rate={IN_RATE}"
+        while True:
+            try:
+                msg = await self.ws.receive()
+            except (WebSocketDisconnect, RuntimeError):
+                self.ws_open = False
+                self.end_reason = "caller_hangup"
+                return
+            if msg["type"] == "websocket.disconnect":
+                self.ws_open = False
+                self.end_reason = "caller_hangup"
+                return
+            if msg.get("bytes"):
+                data = msg["bytes"]
+                self.in_audio_bytes += len(data)
+                self.queue.send_realtime(types.Blob(data=data, mime_type=mime))
+                ev = ep.feed(data, time.monotonic())
+                if ev == "end":
+                    self.speech_end_at = ep.last_voice
+                    self.queue.send_audio_stream_end()  # hybrid VAD: reply now, don't wait for server VAD
+            elif msg.get("text"):
+                try:
+                    m = json.loads(msg["text"])
+                except ValueError:
+                    continue
+                if m.get("type") == "end":
+                    self.end_reason = "caller_hangup"
+                    return
+                if m.get("type") == "request_human":
+                    # Day 4 makes this a real Copilot handoff; for now Saathi acknowledges it.
+                    await self._send({"type": "status", "state": "human"})
+                    self.queue.send_content(types.Content(role="user", parts=[types.Part(
+                        text="[System: the caller pressed 'Talk to a person'. Tell them, in their language, that you are connecting a teammate now.]")]))
+
+    async def cap_timer(self) -> None:
+        cap = config.CALL_MAX_SECONDS
+        await asyncio.sleep(max(0, cap - WRAP_UP_LEAD_S))
+        self.queue.send_content(types.Content(role="user", parts=[types.Part(
+            text="[System: the call time limit is almost reached. In the caller's language, wrap up in one sentence and say goodbye.]")]))
+        await asyncio.sleep(min(WRAP_UP_LEAD_S, cap))
+        self.end_reason = "time_cap"
+
+    # ------------------------------------------------------------------ Gemini -> browser
+    async def downstream(self, user_id: str, session_id: str, run_config: RunConfig) -> None:
+        async for ev in _runner.run_live(user_id=user_id, session_id=session_id,
+                                         live_request_queue=self.queue, run_config=run_config):
+            now = time.monotonic()
+            if ev.error_code:
+                log.error("[%s] live error %s: %s", self.call_id, ev.error_code, ev.error_message)
+                await self._send({"type": "error", "message": f"{ev.error_code}: {ev.error_message}"})
+
+            if ev.input_transcription and ev.input_transcription.text:
+                await self.on_customer_text(ev.input_transcription.text, final=bool(ev.input_transcription.finished or not ev.partial))
+
+            if ev.content and ev.content.parts:
+                for p in ev.content.parts:
+                    if p.inline_data and p.inline_data.data and (p.inline_data.mime_type or "").startswith("audio"):
+                        if self.agent_turn is None:
+                            self.start_agent_turn(now, audio=True)
+                        elif self.agent_turn["latency_ms"] is None and not self.agent_turn["had_audio"]:
+                            self.agent_turn["latency_ms"] = self._latency(now)
+                        self.agent_turn["had_audio"] = True
+                        self.out_audio_bytes += len(p.inline_data.data)
+                        await self._send_audio(p.inline_data.data)
+
+            if ev.output_transcription and ev.output_transcription.text:
+                if self.agent_turn is None:
+                    self.start_agent_turn(now, audio=False)
+                t = self.agent_turn
+                if ev.output_transcription.finished or not ev.partial:
+                    t["text"] = ev.output_transcription.text
+                else:
+                    t["text"] += ev.output_transcription.text
+                await self._send({"type": "caption", "turn_id": t["turn_id"], "role": "agent",
+                                  "text": mask_text(t["text"]), "partial": True, "lang": self.lang})
+
+            if ev.interrupted:
+                if self.agent_turn is not None:
+                    self.interruptions += 1
+                    await self._send({"type": "interrupted", "turn_id": self.agent_turn["turn_id"]})
+                    await self.finish_agent_turn(now, interrupted=True)
+
+            if ev.turn_complete and self.agent_turn is not None:
+                await self.finish_agent_turn(now, interrupted=False)
+
+            if ev.usage_metadata:
+                u = ev.usage_metadata
+                self.live_usage = {"prompt": u.prompt_token_count or 0, "response": u.candidates_token_count or 0,
+                                   "total": u.total_token_count or 0}
+
+    def _latency(self, now: float) -> int | None:
+        # Only count when the caller spoke after the previous AI turn (not the opening line).
+        if self.speech_end_at and self.speech_end_at > self.last_agent_end_at:
+            return max(0, int((now - self.speech_end_at) * 1000))
+        return None
+
+    def start_agent_turn(self, now: float, audio: bool) -> None:
+        self.agent_turn = {"turn_id": self._next_turn(), "text": "", "started": now, "had_audio": audio,
+                           "latency_ms": self._latency(now) if audio else None}
+
+    async def finish_agent_turn(self, now: float, interrupted: bool) -> None:
+        t, self.agent_turn = self.agent_turn, None
+        self.last_agent_end_at = now
+        if t is None:
+            return
+        text = mask_text(t["text"].strip())
+        if t["latency_ms"] is not None:
+            self.latencies.append(t["latency_ms"])
+        await self._send({"type": "caption", "turn_id": t["turn_id"], "role": "agent", "text": text, "partial": False, "lang": self.lang})
+        if not interrupted:
+            await self._send({"type": "turn_complete", "turn_id": t["turn_id"], "latency_ms": t["latency_ms"]})
+        log.info("[%s] %s AI%s (%s ms): %s", self.call_id, t["turn_id"], " [interrupted]" if interrupted else "",
+                 t["latency_ms"] if t["latency_ms"] is not None else "-", text)
+        turn = {"turn_id": t["turn_id"], "role": "agent", "text": text, "latency_ms": t["latency_ms"],
+                "interrupted": interrupted, "ts": int(time.time() * 1000)}
+        self.turns.append(turn)
+        self._console({"type": "transcript", **turn, "lang": self.lang, "partial": False})
+        if self.call_id in hub.calls:
+            hub.calls[self.call_id]["median_latency_ms"] = int(statistics.median(self.latencies)) if self.latencies else None
+        if text:
+            self._spawn(self.translate(turn))
+
+    async def on_customer_text(self, text: str, final: bool) -> None:
+        if self.customer_partial is None:
+            self.customer_partial = {"turn_id": self._next_turn(), "text": ""}
+        cp = self.customer_partial
+        cp["text"] = text if final else cp["text"] + text
+        masked = mask_text(cp["text"].strip())
+        await self._send({"type": "caption", "turn_id": cp["turn_id"], "role": "customer", "text": masked, "partial": not final})
+        if not final:
+            return
+        self.customer_partial = None
+        log.info("[%s] %s CALLER: %s", self.call_id, cp["turn_id"], masked)
+        turn = {"turn_id": cp["turn_id"], "role": "customer", "text": masked, "ts": int(time.time() * 1000)}
+        self.turns.append(turn)
+        self._console({"type": "transcript", **turn, "partial": False})
+        self._spawn(self.translate(turn, update_language=True))
+
+    async def translate(self, turn: dict[str, Any], update_language: bool = False) -> None:
+        lang, en, ti, to = await flash.translate_turn(turn["text"])
+        self.flash_tok_in += ti
+        self.flash_tok_out += to
+        turn["lang"], turn["text_en"] = lang, en
+        self._console({"type": "transcript", **turn, "partial": False})
+        if update_language and lang not in ("other",) and lang != self.lang:
+            self.lang = lang
+            await self._send({"type": "language", "lang": lang, "label": flash.LANG_LABELS.get(lang, lang)})
+            if self.call_id in hub.calls:
+                hub.calls[self.call_id]["lang"] = lang
+                hub.publish({"type": "call_updated", "call": hub.calls[self.call_id]})

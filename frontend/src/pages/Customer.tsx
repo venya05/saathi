@@ -1,4 +1,254 @@
-// Ports design/mockups/Customer.dc.html. Placeholder until it is built.
+// Customer call page. Ports design/mockups/Customer.dc.html (390×844 phone) and runs the live call:
+// mic -> /ws/call (PCM16 16 kHz) -> Gemini Live -> 24 kHz playback, captions, barge-in.
+import { useEffect, useRef, useState } from 'react'
+import { MicCapture, Player } from '../lib/audio'
+import { api, wsUrl, type CallServerMsg } from '../lib/ws'
+
+type Phase = 'idle' | 'connecting' | 'live' | 'ended'
+type Caption = { turn_id: string; text: string; seq: number }
+type DemoCaller = { phone: string; name: string; lang: string }
+
+const LANG_LABEL: Record<string, string> = {
+  hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', english: 'English',
+}
+const BAR_SHAPE = [10, 22, 14, 28, 18, 8, 20] // mockup bar heights (px), scaled by live level
+const DUCK_LEVEL = 0.06 // mic RMS that counts as the caller talking over Saathi
+const DUCK_RELEASE_MS = 700
+
+const S = {
+  page: { minHeight: '100vh', background: '#0F1A3D', display: 'flex', justifyContent: 'center', alignItems: 'center' } as const,
+  phone: {
+    width: '100%', maxWidth: 390, height: '100vh', maxHeight: 844, boxSizing: 'border-box', background: 'var(--navy)',
+    color: '#fff', display: 'flex', flexDirection: 'column', padding: '28px 22px 24px', gap: 18, overflowY: 'auto',
+  } as const,
+  card: { background: 'var(--navy-2)', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 10 } as const,
+  btn: { minHeight: 52, borderRadius: 14, color: '#fff', font: "600 15px 'Inter', sans-serif" } as const,
+}
+
+function mmss(s: number) {
+  return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
+}
+
 export default function Customer() {
-  return <main style={{ maxWidth: 1280, margin: '0 auto', padding: 24 }}><p style={{ color: 'var(--muted)' }}>Customer call page — step 4</p></main>
+  const [phase, setPhase] = useState<Phase>('idle')
+  const [callers, setCallers] = useState<DemoCaller[]>([])
+  const [phone, setPhone] = useState(() => new URLSearchParams(window.location.search).get('phone') ?? '+919800000210')
+  const [lang, setLang] = useState('hinglish')
+  const [elapsed, setElapsed] = useState(0)
+  const [you, setYou] = useState<Caption | null>(null)
+  const [saathi, setSaathi] = useState<Caption | null>(null)
+  const [followup, setFollowup] = useState<{ text: string; ts: number } | null>(null)
+  const [speaking, setSpeaking] = useState(false)
+  const [status, setStatus] = useState<'ai' | 'checking' | 'human'>('ai')
+  const [level, setLevel] = useState(0)
+  const [latency, setLatency] = useState<number | null>(null)
+  const [error, setError] = useState<string | null>(null)
+  const [endReason, setEndReason] = useState<string | null>(null)
+
+  const ws = useRef<WebSocket | null>(null)
+  const mic = useRef<MicCapture | null>(null)
+  const player = useRef<Player | null>(null)
+  const seq = useRef(0)
+  const startedAt = useRef(0)
+  const duckTimer = useRef<number | undefined>(undefined)
+  const ducked = useRef(false)
+
+  useEffect(() => {
+    api<DemoCaller[]>('/api/customers/demo').then(setCallers).catch(() => setCallers([]))
+  }, [])
+
+  useEffect(() => {
+    if (phase !== 'live') return
+    const id = window.setInterval(() => setElapsed((Date.now() - startedAt.current) / 1000), 500)
+    return () => window.clearInterval(id)
+  }, [phase])
+
+  useEffect(() => () => teardown(), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  function teardown() {
+    mic.current?.stop(); mic.current = null
+    player.current?.stop(); player.current = null
+    if (ws.current && ws.current.readyState <= WebSocket.OPEN) ws.current.close()
+    ws.current = null
+    window.clearTimeout(duckTimer.current)
+  }
+
+  function onServer(m: CallServerMsg) {
+    switch (m.type) {
+      case 'call_started':
+        startedAt.current = Date.now(); setPhase('live'); break
+      case 'language':
+        setLang(m.lang); break
+      case 'caption': {
+        const c = { turn_id: m.turn_id, text: m.text, seq: ++seq.current }
+        if (m.role === 'customer') setYou(c)
+        else setSaathi(c)
+        break
+      }
+      case 'interrupted':
+        player.current?.flush(); ducked.current = false; break
+      case 'turn_complete':
+        if (m.latency_ms != null) setLatency(m.latency_ms); break
+      case 'followup':
+        setFollowup({ text: m.text, ts: m.ts }); break
+      case 'status':
+        setStatus(m.state); break
+      case 'call_ended':
+        setEndReason(m.reason); setPhase('ended'); teardown(); break
+      case 'error':
+        setError(m.message); break
+    }
+  }
+
+  async function startCall() {
+    setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setEndReason(null)
+    setElapsed(0); setStatus('ai'); setPhase('connecting')
+    try {
+      // Both AudioContexts are created synchronously here, inside the click (autoplay policy).
+      const p = new Player()
+      const m = new MicCapture()
+      mic.current = m
+      await p.start()
+      p.onPlaying = setSpeaking
+      p.onLevel = (v) => { if (p.playing) setLevel(v * 4) }
+      player.current = p
+
+      const sock = new WebSocket(wsUrl(`/ws/call?phone=${encodeURIComponent(phone)}`))
+      sock.binaryType = 'arraybuffer'
+      ws.current = sock
+      sock.onmessage = (e) => {
+        if (e.data instanceof ArrayBuffer) player.current?.push(e.data)
+        else onServer(JSON.parse(e.data) as CallServerMsg)
+      }
+      sock.onclose = () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() }
+      sock.onerror = () => setError('Could not reach Saathi. Is the backend running on :8080?')
+      await new Promise<void>((res, rej) => { sock.onopen = () => res(); setTimeout(() => rej(new Error('timeout')), 8000) })
+
+      await m.start(
+        (pcm) => { if (sock.readyState === WebSocket.OPEN) sock.send(pcm) },
+        (rms) => {
+          const pl = player.current
+          if (!pl?.playing) setLevel(rms * 6)
+          // Local barge-in: duck Saathi the instant the caller talks over her; the server's
+          // "interrupted" then flushes the queue. Restore if it was just a cough.
+          if (pl?.playing && rms > DUCK_LEVEL) {
+            if (!ducked.current) { pl.setGain(0.2); ducked.current = true }
+            window.clearTimeout(duckTimer.current)
+            duckTimer.current = window.setTimeout(() => { pl.setGain(1); ducked.current = false }, DUCK_RELEASE_MS)
+          }
+        },
+      )
+    } catch (e) {
+      setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Microphone permission is needed for the call.' : String(e))
+      setPhase('idle'); teardown()
+    }
+  }
+
+  function endCall() {
+    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: 'end' }))
+    setEndReason('caller_hangup'); setPhase('ended'); teardown()
+  }
+
+  function talkToPerson() {
+    if (ws.current?.readyState === WebSocket.OPEN) ws.current.send(JSON.stringify({ type: 'request_human' }))
+  }
+
+  const live = phase === 'live'
+  const langLabel = LANG_LABEL[lang] ?? lang
+  const statusText =
+    phase === 'connecting' ? 'Connecting to Saathi…'
+      : status === 'human' ? 'Connecting you to a teammate…'
+      : status === 'checking' ? 'Saathi is checking with the team…'
+      : speaking ? `Saathi is speaking · ${langLabel}`
+      : `Saathi is listening · ${langLabel}`
+  const lvl = Math.min(1, level)
+  const captions = [you && { who: 'You', ...you }, saathi && { who: 'Saathi', ...saathi }]
+    .filter(Boolean).sort((a, b) => a!.seq - b!.seq) as (Caption & { who: string })[]
+
+  return (
+    <div style={S.page}>
+      <div style={S.phone}>
+        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+          <div>
+            <div style={{ fontFamily: 'var(--font-head)', fontSize: 20, fontWeight: 700 }}>DesiFuel Help</div>
+            <div style={{ fontSize: 13, color: 'var(--on-navy)' }}>Talking to Saathi, AI assistant</div>
+          </div>
+          <span style={{ fontSize: 12, fontWeight: 600, background: 'var(--navy-2)', borderRadius: 999, padding: '5px 10px' }}>
+            {live || phase === 'ended' ? mmss(elapsed) : '00:00'}
+          </span>
+        </div>
+
+        <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '18px 0 6px' }}>
+          <div style={{ width: 136, height: 136, borderRadius: '50%', background: 'var(--navy-2)', display: 'flex', alignItems: 'center', justifyContent: 'center',
+            boxShadow: live ? `0 0 0 ${Math.round(lvl * 14)}px rgba(242,162,92,0.18)` : 'none', transition: 'box-shadow 120ms linear' }}>
+            <div style={{ width: 96, height: 96, borderRadius: '50%', background: 'var(--saffron)', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
+              <svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1B2A5C" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" aria-hidden="true">
+                <rect x="9" y="3" width="6" height="11" rx="3" /><path d="M5 11a7 7 0 0 0 14 0" /><path d="M12 18v3" />
+              </svg>
+            </div>
+          </div>
+          <div style={{ display: 'flex', alignItems: 'flex-end', gap: 4, height: 28 }} aria-hidden="true">
+            {BAR_SHAPE.map((h, i) => (
+              <span key={i} style={{ width: 5, borderRadius: 3, background: 'var(--saffron)', transition: 'height 90ms linear',
+                height: live ? Math.max(4, Math.round(h * (0.25 + lvl * 0.9))) : 4 }} />
+            ))}
+          </div>
+          <div style={{ fontSize: 14, color: 'var(--on-navy-2)' }} aria-live="polite">
+            {phase === 'idle' ? 'Tap “Call DesiFuel” to start' : phase === 'ended' ? 'Call ended' : statusText}
+          </div>
+          {latency != null && live && (
+            <div style={{ fontSize: 12, color: 'var(--on-navy)' }}>Last reply in {latency} ms</div>
+          )}
+        </div>
+
+        {phase === 'idle' || (phase === 'ended' && !captions.length) ? (
+          <div style={S.card}>
+            <label htmlFor="caller" style={{ fontSize: 12, color: 'var(--on-navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Demo caller (fictional)</label>
+            <select id="caller" value={phone} onChange={(e) => setPhone(e.target.value)}
+              style={{ minHeight: 44, borderRadius: 10, border: '1px solid #5A6C9E', background: 'var(--navy)', color: '#fff', font: "500 15px 'Inter', sans-serif", padding: '0 10px' }}>
+              {(callers.length ? callers : [{ phone: '+919800000210', name: 'Ramesh Kumar', lang: 'hinglish' }]).map((c) => (
+                <option key={c.phone} value={c.phone}>{c.name} · {LANG_LABEL[c.lang] ?? c.lang}</option>
+              ))}
+            </select>
+          </div>
+        ) : (
+          <div style={S.card} aria-live="polite">
+            <div style={{ fontSize: 12, color: 'var(--on-navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Live captions</div>
+            {captions.length === 0 && <div style={{ fontSize: 14, color: 'var(--on-navy)' }}>…</div>}
+            {captions.map((c) => (
+              <div key={c.who} style={{ fontSize: 14 }}>
+                <strong style={{ color: c.who === 'You' ? 'var(--saffron)' : '#fff' }}>{c.who}:</strong> {c.text}
+              </div>
+            ))}
+          </div>
+        )}
+
+        {followup && (
+          <div style={{ background: '#fff', color: 'var(--ink)', borderRadius: 16, padding: 14 }}>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Message from DesiFuel · just now</div>
+            <div style={{ fontSize: 14, marginTop: 6 }}>{followup.text}</div>
+          </div>
+        )}
+
+        {error && <div role="alert" style={{ background: '#F8E9EC', color: 'var(--maroon)', borderRadius: 12, padding: 12, fontSize: 14 }}>{error}</div>}
+        {phase === 'ended' && endReason === 'time_cap' && (
+          <div style={{ fontSize: 13, color: 'var(--on-navy)', textAlign: 'center' }}>Call reached the time limit.</div>
+        )}
+
+        <div style={{ marginTop: 'auto', display: 'flex', flexDirection: 'column', gap: 12 }}>
+          <div style={{ fontSize: 12, color: 'var(--on-navy)', textAlign: 'center' }}>This call is recorded. Say “agent” anytime to talk to a person.</div>
+          {live || phase === 'connecting' ? (
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 12 }}>
+              <button type="button" onClick={talkToPerson} disabled={!live} style={{ ...S.btn, border: '1px solid #5A6C9E', background: 'var(--navy)' }}>Talk to a person</button>
+              <button type="button" onClick={endCall} style={{ ...S.btn, border: 0, background: 'var(--red)' }}>End call</button>
+            </div>
+          ) : (
+            <button type="button" onClick={startCall} style={{ ...S.btn, border: 0, background: 'var(--green)' }}>
+              {phase === 'ended' ? 'Call again' : 'Call DesiFuel'}
+            </button>
+          )}
+        </div>
+      </div>
+    </div>
+  )
 }

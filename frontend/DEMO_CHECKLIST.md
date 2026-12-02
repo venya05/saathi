@@ -4,16 +4,15 @@ One switch controls all sample data: **`VITE_USE_MOCKS`** (default on). `VITE_US
 `.env.local`) makes every page talk only to the backend in `docs/API.md`. Sample data lives in `src/mocks/`; pages
 show a **"Sample data" / "Sample call"** pill whenever they are showing it.
 
-There are two kinds of mock:
-- **Mock-first (`mockable()`):** while mocks are on, the page uses sample data even if the backend is up.
-  Only Insights is still like this (its endpoints aren't built yet). To switch one page to live data, replace `mockable(...)` with `api(...)` in that page (or turn mocks off).
-- **Live-first (`liveOrMock()`, `useConsole()`):** the page always tries the backend first and uses sample data only if
-  the backend can't be reached and mocks are on. These need no change when the backend is running.
+Every page is now live. The only mocks left are **live-first** (`liveOrMock()`, `useConsole()`: Console, Copilot,
+Settings): the page always tries the backend first and uses sample data only if the backend can't be reached and mocks
+are on. They need no change when the backend is running. (`mockable()`, the mock-first helper, was removed with the
+last mock-first page, Insights.)
 
 Backend routes present as of `100f650`: `/healthz`, `/api/customers/demo`, `/api/settings*`, `/api/integrations*`,
 `/api/approvals`, `/api/calls`, `/api/audit`, `/api/dashboard`, `/api/testlab/*` (incl. personas POST/DELETE),
-`/ws/call`, `/ws/console`, `/ws/listen/{call_id}`, `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop`.
-Not built yet: `/api/insights/*` (Insights page stays on sample data).
+`/ws/call`, `/ws/console`, `/ws/listen/{call_id}`, `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop`,
+and (`105cb9b`) `/api/insights/ask`, `/api/insights/draft_sop`.
 
 **Dev server:** one server, from `frontend/`: `npm run dev -- --port 5174 --strictPort` (the proxy defaults to
 the backend on `:8080`; set `BACKEND_PORT` only to point elsewhere). The backend must be restarted after Session 1
@@ -28,7 +27,7 @@ pulls in new routes (uvicorn runs without `--reload`).
 | Dashboard | `/dashboard` | `GET /api/dashboard?range=today\|7d\|30d` | **Live only** (no mock; sample file removed). Opens on "Today"; if today has no calls yet it switches to "Last 30 days" on first load | Yes (`bfe4941`, 30 seeded calls `c1da563`) | Done. Checked: 30d shows 30 calls / 90% / ₹5,394 / $0.15; 7d shows 4 calls; today is empty so it opens on 30d |
 | Test Call Lab | `/testlab` | `GET/POST/DELETE /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run); **Listen to the call** → `/ws/listen/{call_id}` | **Live only** (no mock). Needs the backend | Yes (`c210059`) | Done. Checked with text runs only: p5 (5/5 Pass); a new persona made in the UI ("Late delivery, Hindi", 3/3 Pass), then deleted. "+ New persona" form: name, language, scenario; "Delete persona" on custom personas only |
 | SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*` (with `X-Saathi-Role` + `X-Saathi-Name`), `/ws/sop?by=&role=&area=`; editor tests poll `/api/testlab/runs/{id}` | **Live only** (no mock; `mocks/sops.ts` and `mocks/testlab.ts` removed). Needs the backend | Yes (`100f650`) | Done. See "Train Saathi" below for what was checked |
-| Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Mock-first** (`mocks/insights.ts`); starts with the sample conversation | No routes yet | `pages/Insights.tsx`: 2 × `mockable` → `api`; drop the pre-filled sample turn |
+| Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Live only** (no mock; `mocks/insights.ts` removed). Opens empty with three suggested questions | Yes (`105cb9b`) | Done. Checked: "Why did handoffs rise this week?" → answer (handoffs 3 → 7, damaged items on the Chennai route), 3 bullets, sources "call log (BigQuery)" + "SOPs", in ~10 s; "Draft an SOP for this" → *Damaged item, partial refund · v3*, 10 steps, "Drafted from 6 calls", 2 non-blocking conflicts shown; both buttons open `/sops?area=damaged_item_partial_refund`. The test draft was discarded (SOP back to Live v1, no draft) |
 
 ## Fields the frontend reads that `docs/API.md` doesn't list yet
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
@@ -94,6 +93,14 @@ integrations, POL-COD-01 and the glossary as seeded; no custom personas.
    after discarding a draft would roll back the last publish.
 7. Ops: the backend on `:8080` was still the process started on 2 Dec, without the SOP, dashboard, policy or glossary
    routes (404). Restart it before recording; this walkthrough used the same code on a temporary `:8081`.
+
+## Insights: notes for the demo
+- **Draft an SOP saves a real draft** on the SOP it matches (`damaged_item_partial_refund` for the handoffs question).
+  That is the same SOP the Train Saathi segment edits: if you show both, the second one finds the draft already open
+  (409 `draft_open` for Insights). Discard it (SOPs → Undo last change) between takes, or show Insights after Train Saathi.
+- Each discarded draft uses up a version number too (this test made v3), so reseed before recording (see above).
+- Backend (Session 1): `POST /api/insights/ask` with an empty question returns `{ "detail": … }`, not `{ "error": … }`
+  (same as issue 5 below; the frontend reads both).
 
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).

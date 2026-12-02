@@ -3,20 +3,20 @@
 // Gemini Enterprise app; this page mirrors it. Drafts enter the SOP draft flow (SOPs page).
 import { Fragment, useEffect, useRef, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link } from 'react-router-dom'
-import { mockable, USE_MOCKS } from '../lib/mock'
-import { SAMPLE_ANSWER, SAMPLE_QUESTION, mockAsk, mockDraftSop } from '../mocks/insights'
+import { api } from '../lib/ws'
 
 export type Source = string | { label?: string; title?: string; kind?: string; url?: string }
 export type Answer = { answer_md: string; bullets: string[]; sources: Source[]; draft_topic?: string }
-export type DraftSop = { title: string; steps: string[]; status: 'draft'; area?: string; calls?: number }
+type Conflict = { kind: string; message: string; blocking: boolean }
+export type DraftSop = { area: string; version: number; title: string; steps: string[]; status: 'draft'; calls?: number; conflicts?: Conflict[] }
 type Turn = { q: string; a?: Answer; err?: string; draft?: DraftSop | 'loading' | { err: string } }
 
 const btn: CSSProperties = { minHeight: 44, padding: '0 18px', borderRadius: 10, font: "600 14px 'Inter', sans-serif" }
 const linkBtn: CSSProperties = { display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 18px', borderRadius: 10, fontWeight: 600, fontSize: 14, textDecoration: 'none' }
-const SUGGESTIONS = [SAMPLE_QUESTION, 'How many cancellations did we save?', 'Which languages are callers using?']
+const SUGGESTIONS = ['Why did handoffs rise this week?', 'How many cancellations did we save?', 'Which languages are callers using?']
 
 export default function Insights() {
-  const [turns, setTurns] = useState<Turn[]>(() => (USE_MOCKS ? [{ q: SAMPLE_QUESTION, a: SAMPLE_ANSWER }] : []))
+  const [turns, setTurns] = useState<Turn[]>([])
   const [q, setQ] = useState('')
   const [busy, setBusy] = useState(false)
   const end = useRef<HTMLDivElement>(null)
@@ -30,7 +30,7 @@ export default function Insights() {
     const i = turns.length
     setTurns((ts) => [...ts, { q: question }]); setQ(''); setBusy(true)
     try {
-      patch(i, { a: await mockable<Answer>('/api/insights/ask', () => mockAsk(question), { method: 'POST', body: JSON.stringify({ question }) }) })
+      patch(i, { a: await api<Answer>('/api/insights/ask', { method: 'POST', body: JSON.stringify({ question }) }) })
     } catch (e) {
       patch(i, { err: (e as Error).message })
     } finally { setBusy(false) }
@@ -41,7 +41,7 @@ export default function Insights() {
     const topic = t.a?.draft_topic ?? t.q
     patch(i, { draft: 'loading' })
     try {
-      patch(i, { draft: await mockable<DraftSop>('/api/insights/draft_sop', () => mockDraftSop(topic), { method: 'POST', body: JSON.stringify({ topic }) }) })
+      patch(i, { draft: await api<DraftSop>('/api/insights/draft_sop', { method: 'POST', body: JSON.stringify({ topic }) }) })
     } catch (e) {
       patch(i, { draft: { err: (e as Error).message } })
     }
@@ -52,7 +52,7 @@ export default function Insights() {
       <div>
         <h1 style={{ margin: 0, fontFamily: 'var(--font-head)', fontSize: 28 }}>Saathi Insights agent</h1>
         <p style={{ margin: '6px 0 0', fontSize: 14, color: 'var(--muted)' }}>
-          Runs in your Gemini Enterprise app · reads the call log and your SOP folder{USE_MOCKS ? ' · sample conversation' : ''}
+          Runs in your Gemini Enterprise app · reads the call log and your SOP folder
         </p>
       </div>
 
@@ -105,18 +105,23 @@ function AnswerCard({ a, canDraft, onDraft }: { a: Answer; canDraft: boolean; on
 }
 
 function DraftCard({ d }: { d: DraftSop }) {
-  const area = d.area ?? d.title.toLowerCase().replace(/[^a-z0-9]+/g, '_').replace(/^_|_$/g, '')
+  const href = `/sops?area=${encodeURIComponent(d.area)}`
   return (
     <div style={{ background: '#fff', border: '2px solid var(--saffron-ink)', borderRadius: 16, padding: 18, display: 'flex', flexDirection: 'column', gap: 10 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 8, alignItems: 'center' }}>
-        <h2 style={{ margin: 0, fontSize: 17 }}>Draft SOP: {d.title}</h2>
+        <h2 style={{ margin: 0, fontSize: 17 }}>Draft SOP: {d.title} <span style={{ fontWeight: 500, color: 'var(--muted)' }}>· v{d.version}</span></h2>
         <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 999, padding: '4px 10px' }}>Draft · not live</span>
       </div>
       <ol style={{ margin: 0, paddingLeft: 20, fontSize: 14, lineHeight: 1.6 }}>{d.steps.map((s, i) => <li key={i}>{s}</li>)}</ol>
-      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{d.calls ? `Drafted from ${d.calls} calls people resolved this week.` : 'Drafted from calls people resolved.'} Saved as a draft in SOPs; nothing changes until it passes tests and is published.</div>
+      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{d.calls ? `Drafted from ${d.calls} call${d.calls === 1 ? '' : 's'} people resolved.` : 'Drafted from calls people resolved.'} Saved as a draft in SOPs; nothing changes until it passes tests and is published.</div>
+      {d.conflicts && d.conflicts.length > 0 && (
+        <ul style={{ margin: 0, paddingLeft: 20, fontSize: 13, lineHeight: 1.5, color: '#8A5A00' }}>
+          {d.conflicts.map((c, i) => <li key={i}>{c.blocking ? 'Blocks publishing: ' : 'Check: '}{c.message}</li>)}
+        </ul>
+      )}
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-        <Link to={`/sops?area=${encodeURIComponent(area)}`} style={{ ...linkBtn, background: 'var(--navy)', color: '#fff' }}>Test it in Test Call Lab</Link>
-        <Link to={`/sops?area=${encodeURIComponent(area)}`} style={{ ...linkBtn, border: '1px solid #9AA1B2', color: '#3A4152', background: '#fff' }}>Edit draft</Link>
+        <Link to={href} style={{ ...linkBtn, background: 'var(--navy)', color: '#fff' }}>Test it in Test Call Lab</Link>
+        <Link to={href} style={{ ...linkBtn, border: '1px solid #9AA1B2', color: '#3A4152', background: '#fff' }}>Edit draft</Link>
       </div>
     </div>
   )

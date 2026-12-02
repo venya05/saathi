@@ -1,0 +1,93 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi Insights agent</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 880px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 18px">
+<div>
+<h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px">Saathi Insights agent</h1>
+<p style="margin: 6px 0 0; font-size: 14px; color: #545B6E">Runs in your Gemini Enterprise app · reads the call log and your SOP folder · sample conversation</p>
+</div>
+
+<div style="align-self: flex-end; max-width: 80%; background: #1B2A5C; color: #FFFFFF; border-radius: 16px 16px 4px 16px; padding: 12px 16px; font-size: 15px">Why did handoffs rise this week?</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 12px">
+<p style="margin: 0; font-size: 15px; line-height: 1.55"><strong>Handoffs rose from 9% to 14% of calls this week.</strong> The main cause is damaged-item refunds above ₹1,500: 6 of the 14 handoffs, all from one courier route into Chennai.</p>
+<ul style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6; color: #3A4152">
+<li>No SOP covers “damaged item, partial refund”, so Saathi hands these to a person</li>
+<li>4 of the 6 callers spoke Tamil-English; average wait for a person was 2 min 10 s</li>
+<li>Dispute words appeared in 2 calls; both were resolved in Copilot</li>
+</ul>
+<div style="display: flex; flex-wrap: wrap; gap: 8px; font-size: 12px">
+<span style="color: #1B2A5C; background: #EEF1F8; border-radius: 8px; padding: 5px 10px">Source: call log (BigQuery)</span>
+<span style="color: #1B2A5C; background: #EEF1F8; border-radius: 8px; padding: 5px 10px">Source: Refunds SOP (Drive)</span>
+</div>
+<sc-if value="{{ noDraft }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ draft }}" style="align-self: flex-start; min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #B35A12; color: #FFFFFF; font: 600 14px 'Inter', sans-serif; cursor: pointer">Draft an SOP for this</button>
+</sc-if>
+</div>
+
+<sc-if value="{{ drafted }}" hint-placeholder-val="{{ false }}">
+<div style="background: #FFFFFF; border: 2px solid #B35A12; border-radius: 16px; padding: 18px; display: flex; flex-direction: column; gap: 10px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 8px; align-items: center"><h2 style="margin: 0; font-size: 17px">Draft SOP: Damaged item, partial refund</h2><span style="font-size: 12px; font-weight: 600; color: #9A4A0E; background: #FCEFE4; border-radius: 999px; padding: 4px 10px">Draft · not live</span></div>
+<ol style="margin: 0; padding-left: 20px; font-size: 14px; line-height: 1.6">
+<li>Apologise and ask for a photo of the damage (sent on the customer's channel)</li>
+<li>Verify the caller with an OTP</li>
+<li>Offer a replacement first; if declined, refund the damaged items' value</li>
+<li>Refunds up to ₹1,500: Auto. Above: Approval</li>
+<li>Tag the courier route for the weekly report</li>
+</ol>
+<div style="font-size: 13px; color: #545B6E">Drafted from 6 calls people resolved this week.</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<a href="TestLab.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border-radius: 10px; background: #1B2A5C; color: #FFFFFF; font-weight: 600; font-size: 14px; text-decoration: none">Test it in Test Call Lab</a>
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 1px solid #9AA1B2; border-radius: 10px; background: #FFFFFF; color: #3A4152; font: 600 14px 'Inter', sans-serif">Edit draft</button>
+</div>
+</div>
+</sc-if>
+
+<div style="display: flex; gap: 10px; align-items: center; background: #FFFFFF; border: 1px solid #C3CADB; border-radius: 14px; padding: 8px 8px 8px 16px">
+<label for="ask" style="position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0)">Ask the Insights agent</label>
+<input id="ask" type="text" placeholder="Ask about calls, cancellations, languages…" style="flex: 1; min-width: 0; min-height: 40px; border: 0; font: 15px 'Inter', sans-serif; outline: none">
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #1B2A5C; color: #FFFFFF; font: 600 14px 'Inter', sans-serif">Ask</button>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { drafted: false }; }
+  renderVals() {
+    return {
+      drafted: this.state.drafted,
+      noDraft: !this.state.drafted,
+      draft: () => this.setState({ drafted: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

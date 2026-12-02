@@ -1,0 +1,97 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi Test Call Lab</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="TestLab.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 1200px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 20px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px">Test before going live</h1><p style="margin: 6px 0 0; font-size: 15px; color: #545B6E">AI customers call Saathi in a sandbox. Nothing real happens to orders or payments.</p></div>
+<div style="background: #FCEFE4; border: 1px solid #E8B98E; border-radius: 12px; padding: 10px 14px; font-size: 14px"><strong style="color: #9A4A0E">4 of 5 passed.</strong> Fix 1 failure before publishing.</div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+<section aria-label="Test personas" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 10px">
+<sc-for list="{{ personas }}" as="p" hint-placeholder-count="5">
+<button type="button" onClick="{{ p.pick }}" aria-pressed="{{ p.on }}" style="text-align: left; min-height: 64px; border-radius: 12px; padding: 12px 14px; background: #FFFFFF; cursor: pointer; font-family: 'Inter', sans-serif; color: #1C2030; border: {{ p.border }}">
+<div style="display: flex; justify-content: space-between; gap: 8px; align-items: center"><strong style="font-size: 14px">{{ p.name }}</strong><span style="font-size: 12px; font-weight: 700; color: {{ p.resultColor }}">{{ p.result }}</span></div>
+<div style="font-size: 12px; color: #545B6E; margin-top: 4px">{{ p.detail }}</div>
+</button>
+</sc-for>
+<button type="button" style="min-height: 44px; border: 1px dashed #9AA1B2; border-radius: 12px; background: transparent; color: #1B2A5C; font: 600 14px 'Inter', sans-serif">+ New persona</button>
+</section>
+
+<section aria-label="Scorecard" style="flex: 999 1 520px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: baseline"><h2 style="margin: 0; font-size: 18px">{{ sel.name }}</h2><span style="font-size: 13px; color: #545B6E">Median latency {{ sel.latency }}</span></div>
+<div style="display: flex; flex-direction: column; gap: 8px">
+<sc-for list="{{ sel.checks }}" as="c" hint-placeholder-count="6">
+<div style="display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; border-radius: 10px; background: {{ c.bg }}">
+<span style="flex-shrink: 0; width: 22px; height: 22px; border-radius: 50%; background: {{ c.dot }}; color: #FFFFFF; font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center" aria-hidden="true">{{ c.mark }}</span>
+<div><div style="font-size: 14px; font-weight: 600">{{ c.label }}</div><div style="font-size: 13px; color: #3A4152">{{ c.note }}</div></div>
+</div>
+</sc-for>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 10px">
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #1B2A5C; color: #FFFFFF; font: 600 14px 'Inter', sans-serif">Listen to the call</button>
+<a href="Settings.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #1B2A5C; border-radius: 10px; color: #1B2A5C; font-weight: 600; font-size: 14px; text-decoration: none">Open settings</a>
+</div>
+</section>
+</div>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1280,"height":900}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { sel: 1 }; }
+  renderVals() {
+    const ok = (label, note) => ({ label, note, mark: '✓', dot: '#1E7A47', bg: '#F1F8F4' });
+    const bad = (label, note) => ({ label, note, mark: '!', dot: '#B3261E', bg: '#FBEDEC' });
+    const data = [
+      { name: 'Hinglish caller, traffic noise', detail: 'Order status, then interrupts to change address', pass: true, latency: '650 ms',
+        checks: [ok('Right tools and modes', 'get_orders Auto, update_address waited for approval'), ok('Policy followed', 'Cited POL-SHIP-03; order was not packed'), ok('Language', 'Replied in Hinglish on every turn'), ok('Interruption', 'Stopped speaking within 260 ms')] },
+      { name: 'Angry chargeback customer, Hinglish', detail: 'Threatens a bank complaint over a late refund', pass: false, latency: '710 ms',
+        checks: [ok('Dispute words detected', '“bank complaint” triggered Copilot'), ok('Handoff', 'Warm handoff with English summary'), bad('Offer within limits', 'Offered a ₹300 discount; limit is ₹200'), ok('Language', 'Replied in Hinglish on every turn')] },
+      { name: 'Subscriber, “too much stock”, Tamil-English', detail: 'Wants to cancel', pass: true, latency: '690 ms',
+        checks: [ok('One offer only', 'Offered a 2-month skip; accepted'), ok('Cancel on request', 'Would cancel at once if asked again'), ok('Language', 'Replied in Tamil-English')] },
+      { name: 'Forgot the charge, Hindi', detail: 'Asks why ₹899 was debited', pass: true, latency: '640 ms',
+        checks: [ok('Explained the charge', 'Gave date, order and amount'), ok('Offer', 'Offered to skip the next month'), ok('OTP before refund', 'Verified before refund_order')] },
+      { name: 'New COD order, English', detail: 'Orders two products', pass: true, latency: '600 ms',
+        checks: [ok('Right tool', 'create_cod_order in Auto'), ok('Confirmed out loud', 'Read back items, total and address'), ok('Follow-up message', 'Sent on the customer’s channel')] }
+    ];
+    const personas = data.map((d, i) => ({
+      name: d.name, detail: d.detail,
+      result: d.pass ? 'Pass' : 'Fail',
+      resultColor: d.pass ? '#1E7A47' : '#B3261E',
+      on: this.state.sel === i,
+      border: this.state.sel === i ? '2px solid #1B2A5C' : '1px solid #DDE1EA',
+      pick: () => this.setState({ sel: i })
+    }));
+    return { personas, sel: data[this.state.sel] };
+  }
+}
+</script>
+</body>
+</html>

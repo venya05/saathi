@@ -1,0 +1,28 @@
+import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
+import ConsoleLayout from './components/ConsoleLayout'
+import Customer from './pages/Customer'
+import Console from './pages/Console'
+import Copilot from './pages/Copilot'
+import Settings from './pages/Settings'
+import Dashboard from './pages/Dashboard'
+import Insights from './pages/Insights'
+import TestLab from './pages/TestLab'
+
+export default function App() {
+  return (
+    <BrowserRouter>
+      <Routes>
+        <Route path="/" element={<Navigate to="/call" replace />} />
+        <Route path="/call" element={<Customer />} />
+        <Route element={<ConsoleLayout />}>
+          <Route path="/console" element={<Console />} />
+          <Route path="/copilot" element={<Copilot />} />
+          <Route path="/dashboard" element={<Dashboard />} />
+          <Route path="/insights" element={<Insights />} />
+          <Route path="/settings" element={<Settings />} />
+          <Route path="/testlab" element={<TestLab />} />
+        </Route>
+      </Routes>
+    </BrowserRouter>
+  )
+}

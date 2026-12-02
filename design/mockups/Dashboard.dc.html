@@ -1,0 +1,107 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi dashboard</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 22px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 10px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px">Today</h1><p style="margin: 6px 0 0; font-size: 15px; color: #545B6E">Saathi resolved 7 in 10 calls on its own; people handled the rest.</p></div>
+<span style="font-size: 12px; font-weight: 600; color: #9A4A0E; background: #FCEFE4; border-radius: 999px; padding: 5px 12px">Sample data for the demo</span>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 12px">
+<div style="background: #1B2A5C; color: #FFFFFF; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #C9D2EA">Resolved by AI</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; color: #F2A25C">71%</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #545B6E">Calls</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">128</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #545B6E">Median latency</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">640 ms</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #545B6E">Approvals · Handoffs</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">9 · 14</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #545B6E">Revenue saved</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700; color: #1E7A47">₹38,400</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="font-size: 13px; color: #545B6E">Gemini cost per call</div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 34px; font-weight: 700">$0.14</div></div>
+</div>
+
+<div style="display: flex; flex-wrap: wrap; gap: 16px; align-items: stretch">
+<section aria-labelledby="why-h" style="flex: 1 1 380px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 18px">
+<h2 id="why-h" style="margin: 0 0 14px; font-size: 16px">Why customers called</h2>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 13px">
+<div><div style="display: flex; justify-content: space-between"><span>Where is my order</span><strong>34%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 34%; height: 10px; background: #1B2A5C; border-radius: 5px"></div></div></div>
+<div><div style="display: flex; justify-content: space-between"><span>Subscription skip or cancel</span><strong>18%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 18%; height: 10px; background: #1B2A5C; border-radius: 5px"></div></div></div>
+<div><div style="display: flex; justify-content: space-between"><span>Return or exchange</span><strong>15%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 15%; height: 10px; background: #1B2A5C; border-radius: 5px"></div></div></div>
+<div><div style="display: flex; justify-content: space-between"><span>Address change</span><strong>12%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 12%; height: 10px; background: #1B2A5C; border-radius: 5px"></div></div></div>
+<div><div style="display: flex; justify-content: space-between"><span>Refund</span><strong>11%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 11%; height: 10px; background: #1B2A5C; border-radius: 5px"></div></div></div>
+<div><div style="display: flex; justify-content: space-between"><span>Other</span><strong>10%</strong></div><div style="height: 10px; background: #EEF1F8; border-radius: 5px; margin-top: 4px"><div style="width: 10%; height: 10px; background: #9AA1B2; border-radius: 5px"></div></div></div>
+</div>
+</section>
+
+<section aria-labelledby="lang-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 18px">
+<h2 id="lang-h" style="margin: 0 0 14px; font-size: 16px">Languages spoken</h2>
+<div style="display: flex; height: 28px; border-radius: 8px; overflow: hidden">
+<div style="width: 46%; background: #1B2A5C"></div><div style="width: 21%; background: #4A63A8"></div><div style="width: 14%; background: #B35A12"></div><div style="width: 12%; background: #E8A86E"></div><div style="width: 7%; background: #C3CADB"></div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px; margin-top: 14px; font-size: 13px">
+<div><span style="display: inline-block; width: 10px; height: 10px; background: #1B2A5C; border-radius: 2px"></span> Hinglish 46%</div>
+<div><span style="display: inline-block; width: 10px; height: 10px; background: #4A63A8; border-radius: 2px"></span> Hindi 21%</div>
+<div><span style="display: inline-block; width: 10px; height: 10px; background: #B35A12; border-radius: 2px"></span> Tamil-English 14%</div>
+<div><span style="display: inline-block; width: 10px; height: 10px; background: #E8A86E; border-radius: 2px"></span> English 12%</div>
+<div><span style="display: inline-block; width: 10px; height: 10px; background: #C3CADB; border-radius: 2px"></span> Other 7%</div>
+</div>
+</section>
+
+<section aria-labelledby="ret-h" style="flex: 1 1 300px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 18px">
+<h2 id="ret-h" style="margin: 0 0 14px; font-size: 16px">Retention</h2>
+<div style="display: flex; flex-direction: column; gap: 10px; font-size: 14px">
+<div style="display: flex; justify-content: space-between"><span>Cancel requests</span><strong>22</strong></div>
+<div style="display: flex; justify-content: space-between"><span>Saved with one offer</span><strong style="color: #1E7A47">9 (41%)</strong></div>
+<div style="display: flex; justify-content: space-between"><span>Cancelled at once on request</span><strong>13</strong></div>
+<div style="font-size: 13px; color: #545B6E; border-top: 1px solid #EEF0F4; padding-top: 10px">Top reason: too much product. Most saves took a 1–2 month skip.</div>
+</div>
+</section>
+</div>
+
+<section aria-labelledby="recent-h" style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 18px">
+<h2 id="recent-h" style="margin: 0 0 12px; font-size: 16px">Recent calls</h2>
+<div style="overflow-x: auto">
+<table style="width: 100%; min-width: 640px; border-collapse: collapse; font-size: 14px">
+<thead><tr style="text-align: left; color: #545B6E; font-size: 12px; text-transform: uppercase; letter-spacing: 0.04em"><th style="padding: 8px; font-weight: 600">Customer</th><th style="padding: 8px; font-weight: 600">Language</th><th style="padding: 8px; font-weight: 600">Reason</th><th style="padding: 8px; font-weight: 600">Handled by</th><th style="padding: 8px; font-weight: 600">Outcome</th></tr></thead>
+<tbody>
+<tr style="border-top: 1px solid #EEF0F4"><td style="padding: 10px 8px">Priya Iyer</td><td style="padding: 10px 8px">Tamil-English</td><td style="padding: 10px 8px">Cancel + damaged item</td><td style="padding: 10px 8px">Copilot → AI</td><td style="padding: 10px 8px; color: #1E7A47; font-weight: 600">Saved ₹1,798 · refunded</td></tr>
+<tr style="border-top: 1px solid #EEF0F4"><td style="padding: 10px 8px">Ramesh Kumar</td><td style="padding: 10px 8px">Hinglish</td><td style="padding: 10px 8px">Address change</td><td style="padding: 10px 8px">AI + approval</td><td style="padding: 10px 8px">Resolved</td></tr>
+<tr style="border-top: 1px solid #EEF0F4"><td style="padding: 10px 8px">Arjun Mehta</td><td style="padding: 10px 8px">Hindi</td><td style="padding: 10px 8px">Subscription question</td><td style="padding: 10px 8px">AI</td><td style="padding: 10px 8px">Resolved</td></tr>
+<tr style="border-top: 1px solid #EEF0F4"><td style="padding: 10px 8px">Kavya Reddy</td><td style="padding: 10px 8px">English</td><td style="padding: 10px 8px">New COD order</td><td style="padding: 10px 8px">AI</td><td style="padding: 10px 8px; color: #1E7A47; font-weight: 600">Order placed</td></tr>
+<tr style="border-top: 1px solid #EEF0F4"><td style="padding: 10px 8px">Imran Shaikh</td><td style="padding: 10px 8px">Hinglish</td><td style="padding: 10px 8px">Chargeback threat</td><td style="padding: 10px 8px">Copilot</td><td style="padding: 10px 8px; color: #9A4A0E; font-weight: 600">Escalated</td></tr>
+</tbody>
+</table>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

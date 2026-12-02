@@ -1,0 +1,154 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi live call console</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 1400px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Live calls" style="flex: 1 1 260px; min-width: 0; display: flex; flex-direction: column; gap: 12px">
+<div style="display: flex; justify-content: space-between; align-items: center"><h2 style="margin: 0; font-size: 14px; font-weight: 600; color: #545B6E; letter-spacing: 0.04em; text-transform: uppercase">Live calls (3)</h2><span style="font-size: 12px; color: #545B6E">Sample data</span></div>
+<a href="Main.dc.html" style="display: block; text-decoration: none; color: #1C2030; background: #FFFFFF; border: 2px solid #1B2A5C; border-radius: 12px; padding: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Ramesh Kumar</strong><span style="font-size: 12px; color: #545B6E">02:14</span></div>
+<div style="font-size: 13px; color: #545B6E; margin-top: 4px">Hinglish · Order #4417</div>
+<div style="display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap"><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Autopilot</span><span style="font-size: 12px; font-weight: 600; color: #9A4A0E; background: #FCEFE4; border-radius: 999px; padding: 3px 10px">1 approval</span></div>
+</a>
+<a href="Copilot.dc.html" style="display: block; text-decoration: none; color: #1C2030; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 12px; padding: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Priya Iyer</strong><span style="font-size: 12px; color: #545B6E">03:40</span></div>
+<div style="font-size: 13px; color: #545B6E; margin-top: 4px">Tamil-English · Refund ₹4,000</div>
+<div style="display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap"><span style="font-size: 12px; font-weight: 600; color: #8C2232; background: #F8E9EC; border-radius: 999px; padding: 3px 10px">Copilot · needs you</span></div>
+</a>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 12px; padding: 14px">
+<div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Arjun Mehta</strong><span style="font-size: 12px; color: #545B6E">00:52</span></div>
+<div style="font-size: 13px; color: #545B6E; margin-top: 4px">Hindi · Subscription question</div>
+<div style="display: flex; gap: 6px; margin-top: 10px; flex-wrap: wrap"><span style="font-size: 12px; font-weight: 600; color: #1B2A5C; background: #EEF1F8; border-radius: 999px; padding: 3px 10px">Supervised</span></div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 12px; padding: 14px; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px">
+<div><div style="font-size: 12px; color: #545B6E">Resolved by AI today</div><div style="font-size: 20px; font-weight: 700; color: #1E7A47">71%</div></div>
+<div><div style="font-size: 12px; color: #545B6E">Median latency</div><div style="font-size: 20px; font-weight: 700; color: #1B2A5C">640 ms</div></div>
+</div>
+</section>
+
+<section aria-label="Call transcript" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: flex-start">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Ramesh Kumar</h1><div style="font-size: 13px; color: #545B6E; margin-top: 4px">+91 98XXX XX210 · identified by caller ID · OTP verified</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span style="font-size: 12px; font-weight: 600; color: #1B2A5C; background: #EEF1F8; border-radius: 999px; padding: 4px 10px">Hinglish</span><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 4px 10px">Autopilot</span><span style="font-size: 12px; font-weight: 600; color: #545B6E; background: #F0F1F4; border-radius: 999px; padding: 4px 10px">Traffic noise filtered</span></div>
+</div>
+<div style="font-size: 13px; color: #1B2A5C; background: #EEF1F8; border-radius: 10px; padding: 10px 12px"><strong>Memory:</strong> prefers Hinglish · 3 orders · last call 12 Nov about a late delivery</div>
+
+<div style="display: flex; flex-direction: column; gap: 12px">
+<div style="align-self: flex-end; max-width: 78%; background: #1B2A5C; color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 14px">
+<div style="font-size: 14px">Namaste Ramesh ji. Yeh call record ho rahi hai, aur main DesiFuel ki AI assistant Saathi hoon. Boliye, kya madad karun?</div>
+<div style="font-size: 12px; color: #C9D2EA; margin-top: 6px">Saathi · consent line · 590 ms</div>
+</div>
+<div style="align-self: flex-start; max-width: 78%; background: #F0F1F4; border-radius: 14px 14px 14px 4px; padding: 10px 14px">
+<div style="font-size: 14px">Mera order kab aayega?</div>
+<div style="font-size: 12px; color: #545B6E; margin-top: 6px">“When will my order arrive?” · Hinglish</div>
+</div>
+<div style="align-self: flex-end; max-width: 78%; background: #1B2A5C; color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 14px">
+<div style="font-size: 14px">Aapka order #4417 kal shaam tak deliver ho jayega, aur…</div>
+<div style="font-size: 12px; color: #FFD3AE; margin-top: 6px">Saathi · 610 ms · interrupted by caller</div>
+</div>
+<div style="align-self: flex-start; max-width: 78%; background: #F0F1F4; border-radius: 14px 14px 14px 4px; padding: 10px 14px">
+<div style="font-size: 14px">Wait, address change karna hai. Indiranagar shift ho gaya.</div>
+<div style="font-size: 12px; color: #545B6E; margin-top: 6px">“Wait, I need to change the address. I moved to Indiranagar.”</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="font-size: 12px; font-family: ui-monospace, monospace; color: #1B2A5C; background: #EEF1F8; border-radius: 8px; padding: 6px 10px">search_policy → POL-SHIP-03 · address changes allowed before packing</span>
+<span style="font-size: 12px; font-family: ui-monospace, monospace; color: #9A4A0E; background: #FCEFE4; border-radius: 8px; padding: 6px 10px">update_address → Approval mode · waiting</span>
+</div>
+<div style="align-self: flex-end; max-width: 78%; background: #1B2A5C; color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 14px">
+<div style="font-size: 14px">Theek hai. Naya address Indiranagar, pincode 560038. Sahi hai? Main abhi update karwa rahi hoon.</div>
+<div style="font-size: 12px; color: #C9D2EA; margin-top: 6px">Saathi · 580 ms</div>
+</div>
+<sc-if value="{{ approved }}" hint-placeholder-val="{{ false }}">
+<div style="align-self: flex-end; max-width: 78%; background: #1B2A5C; color: #FFFFFF; border-radius: 14px 14px 4px 14px; padding: 10px 14px">
+<div style="font-size: 14px">Ho gaya, Ramesh ji. Order #4417 ab Indiranagar jayega. Confirmation message bhej diya hai.</div>
+<div style="font-size: 12px; color: #C9D2EA; margin-top: 6px">Saathi · resumed 1.2 s after approval</div>
+</div>
+</sc-if>
+</div>
+</section>
+
+<aside aria-label="Supervisor panel" style="flex: 1 1 300px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="background: #FFFFFF; border: 2px solid #D9822B; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 4px; font-size: 13px; font-weight: 600; color: #9A4A0E; letter-spacing: 0.04em; text-transform: uppercase">Needs your approval</h2>
+<div style="font-size: 17px; font-weight: 600">Update address · Order #4417</div>
+<dl style="margin: 10px 0 0; display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 6px 12px; font-size: 13px">
+<dt style="color: #545B6E">From</dt><dd style="margin: 0">Koramangala 560034</dd>
+<dt style="color: #545B6E">To</dt><dd style="margin: 0; font-weight: 600">Indiranagar 560038</dd>
+<dt style="color: #545B6E">Order status</dt><dd style="margin: 0">Not packed</dd>
+<dt style="color: #545B6E">Checks</dt><dd style="margin: 0">OTP ✓ · POL-SHIP-03 ✓</dd>
+</dl>
+<sc-if value="{{ pending }}" hint-placeholder-val="{{ true }}">
+<div style="display: flex; gap: 10px; margin-top: 14px">
+<button type="button" onClick="{{ approve }}" style="flex: 1; min-height: 44px; border: 0; border-radius: 10px; background: #1E7A47; color: #FFFFFF; font: 600 15px 'Inter', sans-serif; cursor: pointer">Approve</button>
+<button type="button" style="flex: 1; min-height: 44px; border: 1px solid #9AA1B2; border-radius: 10px; background: #FFFFFF; color: #3A4152; font: 600 15px 'Inter', sans-serif; cursor: pointer">Reject</button>
+</div>
+</sc-if>
+<sc-if value="{{ approved }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 14px; font-size: 14px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 10px; padding: 12px">Approved. Saathi is confirming with Ramesh.</div>
+</sc-if>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #545B6E; letter-spacing: 0.04em; text-transform: uppercase">Customer</h2>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 10px; font-size: 13px">
+<div><div style="color: #545B6E">Mood</div><div style="font-weight: 600; color: #1E7A47">Calm</div></div>
+<div><div style="color: #545B6E">Dispute risk</div><div style="font-weight: 600; color: #1E7A47">Low</div></div>
+<div><div style="color: #545B6E">Lifetime value</div><div style="font-weight: 600">₹12,800</div></div>
+<div><div style="color: #545B6E">Subscriptions</div><div style="font-weight: 600">1 active</div></div>
+</div>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 10px; font-size: 13px; font-weight: 600; color: #545B6E; letter-spacing: 0.04em; text-transform: uppercase">Supervisor controls</h2>
+<div style="display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); gap: 8px">
+<button type="button" style="min-height: 44px; border: 1px solid #C3CADB; border-radius: 10px; background: #EEF1F8; color: #1B2A5C; font: 600 14px 'Inter', sans-serif; cursor: pointer">Listen</button>
+<button type="button" style="min-height: 44px; border: 1px solid #C3CADB; border-radius: 10px; background: #EEF1F8; color: #1B2A5C; font: 600 14px 'Inter', sans-serif; cursor: pointer">Whisper</button>
+<a href="Copilot.dc.html" style="display: flex; align-items: center; justify-content: center; min-height: 44px; border-radius: 10px; background: #1B2A5C; color: #FFFFFF; font: 600 14px 'Inter', sans-serif; text-decoration: none">Take over</a>
+</div>
+<label for="whisper" style="display: block; font-size: 12px; color: #545B6E; margin-top: 12px">Whisper to Saathi (only the AI hears it)</label>
+<input id="whisper" type="text" placeholder="e.g. offer free express delivery" style="box-sizing: border-box; width: 100%; margin-top: 6px; min-height: 44px; border: 1px solid #C3CADB; border-radius: 10px; padding: 0 12px; font: 14px 'Inter', sans-serif">
+</div>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { approved: false }; }
+  renderVals() {
+    return {
+      approved: this.state.approved,
+      pending: !this.state.approved,
+      approve: () => this.setState({ approved: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

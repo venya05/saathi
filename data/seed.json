@@ -1,0 +1,1366 @@
+{
+  "_note": "Fictional demo data for the DesiFuel brand. Not real customers.",
+  "customers": [
+    {
+      "id": "c01",
+      "name": "Ramesh Kumar",
+      "phone": "+919800000210",
+      "email": "ramesh@example.com",
+      "preferred_language": "hinglish",
+      "channel": "whatsapp",
+      "ltv_inr": 12800
+    },
+    {
+      "id": "c02",
+      "name": "Priya Iyer",
+      "phone": "+919400000031",
+      "email": "priya@example.com",
+      "preferred_language": "tamil-english",
+      "channel": "whatsapp",
+      "ltv_inr": 18400
+    },
+    {
+      "id": "c03",
+      "name": "Arjun Mehta",
+      "phone": "+919811100045",
+      "email": "arjun@example.com",
+      "preferred_language": "hindi",
+      "channel": "sms",
+      "ltv_inr": 6200
+    },
+    {
+      "id": "c04",
+      "name": "Kavya Reddy",
+      "phone": "+919900000112",
+      "email": "kavya@example.com",
+      "preferred_language": "english",
+      "channel": "email",
+      "ltv_inr": 4300
+    },
+    {
+      "id": "c05",
+      "name": "Imran Shaikh",
+      "phone": "+919820000077",
+      "email": "imran@example.com",
+      "preferred_language": "hinglish",
+      "channel": "whatsapp",
+      "ltv_inr": 9100
+    },
+    {
+      "id": "c06",
+      "name": "Lakshmi Narayanan",
+      "phone": "+919840000056",
+      "email": "lakshmi@example.com",
+      "preferred_language": "tamil-english",
+      "channel": "whatsapp",
+      "ltv_inr": 7600
+    },
+    {
+      "id": "c07",
+      "name": "Pooja Sharma",
+      "phone": "+919711100023",
+      "email": "pooja@example.com",
+      "preferred_language": "hindi",
+      "channel": "whatsapp",
+      "ltv_inr": 3900
+    },
+    {
+      "id": "c08",
+      "name": "Rohit Verma",
+      "phone": "+919999000018",
+      "email": "rohit@example.com",
+      "preferred_language": "hinglish",
+      "channel": "sms",
+      "ltv_inr": 5400
+    },
+    {
+      "id": "c09",
+      "name": "Ananya Das",
+      "phone": "+919830000064",
+      "email": "ananya@example.com",
+      "preferred_language": "english",
+      "channel": "email",
+      "ltv_inr": 8800
+    },
+    {
+      "id": "c10",
+      "name": "Suresh Pillai",
+      "phone": "+919895000039",
+      "email": "suresh@example.com",
+      "preferred_language": "english",
+      "channel": "whatsapp",
+      "ltv_inr": 2600
+    }
+  ],
+  "products": [
+    {
+      "id": "p01",
+      "name": "Whey Protein Chocolate 1 kg",
+      "price_inr": 2499,
+      "upsell_for": null
+    },
+    {
+      "id": "p02",
+      "name": "Whey Protein Mango 1 kg",
+      "price_inr": 2499,
+      "upsell_for": "p01"
+    },
+    {
+      "id": "p03",
+      "name": "Plant Protein Kesar Pista 1 kg",
+      "price_inr": 2300,
+      "upsell_for": null
+    },
+    {
+      "id": "p04",
+      "name": "Daily Multivitamin 60 tabs",
+      "price_inr": 699,
+      "upsell_for": null
+    },
+    {
+      "id": "p05",
+      "name": "Electrolyte Mix Nimbu 20 sachets",
+      "price_inr": 549,
+      "upsell_for": "p01"
+    },
+    {
+      "id": "p06",
+      "name": "Peanut Butter Crunchy 1 kg",
+      "price_inr": 499,
+      "upsell_for": null
+    },
+    {
+      "id": "p07",
+      "name": "Protein Bar Box of 6",
+      "price_inr": 850,
+      "upsell_for": "p03"
+    },
+    {
+      "id": "p08",
+      "name": "Shaker Bottle",
+      "price_inr": 299,
+      "upsell_for": "p01"
+    }
+  ],
+  "orders": [
+    {
+      "id": "4400",
+      "customer_id": "c01",
+      "items": [
+        {
+          "product_id": "p01",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "placed",
+      "address": "Koramangala, Bengaluru",
+      "pincode": "560034",
+      "payment": "COD",
+      "courier": "Delhivery",
+      "return_status": null
+    },
+    {
+      "id": "4401",
+      "customer_id": "c02",
+      "items": [
+        {
+          "product_id": "p02",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "packed",
+      "address": "Indiranagar, Bengaluru",
+      "pincode": "560038",
+      "payment": "UPI",
+      "courier": "Blue Dart",
+      "return_status": null
+    },
+    {
+      "id": "4402",
+      "customer_id": "c03",
+      "items": [
+        {
+          "product_id": "p03",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2300,
+      "status": "shipped",
+      "address": "Adyar, Chennai",
+      "pincode": "600020",
+      "payment": "UPI",
+      "courier": "Ecom Express",
+      "return_status": null
+    },
+    {
+      "id": "4403",
+      "customer_id": "c04",
+      "items": [
+        {
+          "product_id": "p04",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 699,
+      "status": "delivered",
+      "address": "Andheri West, Mumbai",
+      "pincode": "400053",
+      "payment": "COD",
+      "courier": "Shadowfax",
+      "return_status": null
+    },
+    {
+      "id": "4404",
+      "customer_id": "c05",
+      "items": [
+        {
+          "product_id": "p05",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 549,
+      "status": "placed",
+      "address": "Saket, New Delhi",
+      "pincode": "110017",
+      "payment": "UPI",
+      "courier": "Delhivery",
+      "return_status": null
+    },
+    {
+      "id": "4405",
+      "customer_id": "c06",
+      "items": [
+        {
+          "product_id": "p06",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 499,
+      "status": "packed",
+      "address": "Salt Lake, Kolkata",
+      "pincode": "700091",
+      "payment": "UPI",
+      "courier": "Blue Dart",
+      "return_status": null
+    },
+    {
+      "id": "4406",
+      "customer_id": "c07",
+      "items": [
+        {
+          "product_id": "p07",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 850,
+      "status": "shipped",
+      "address": "Gachibowli, Hyderabad",
+      "pincode": "500032",
+      "payment": "COD",
+      "courier": "Ecom Express",
+      "return_status": null
+    },
+    {
+      "id": "4407",
+      "customer_id": "c08",
+      "items": [
+        {
+          "product_id": "p08",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 299,
+      "status": "delivered",
+      "address": "Velachery, Chennai",
+      "pincode": "600042",
+      "payment": "UPI",
+      "courier": "Shadowfax",
+      "return_status": null
+    },
+    {
+      "id": "4408",
+      "customer_id": "c09",
+      "items": [
+        {
+          "product_id": "p01",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "placed",
+      "address": "Koramangala, Bengaluru",
+      "pincode": "560034",
+      "payment": "UPI",
+      "courier": "Delhivery",
+      "return_status": null
+    },
+    {
+      "id": "4409",
+      "customer_id": "c10",
+      "items": [
+        {
+          "product_id": "p02",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "packed",
+      "address": "Indiranagar, Bengaluru",
+      "pincode": "560038",
+      "payment": "COD",
+      "courier": "Blue Dart",
+      "return_status": null
+    },
+    {
+      "id": "4410",
+      "customer_id": "c01",
+      "items": [
+        {
+          "product_id": "p03",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2300,
+      "status": "shipped",
+      "address": "Adyar, Chennai",
+      "pincode": "600020",
+      "payment": "UPI",
+      "courier": "Ecom Express",
+      "return_status": null
+    },
+    {
+      "id": "4411",
+      "customer_id": "c02",
+      "items": [
+        {
+          "product_id": "p04",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 699,
+      "status": "delivered",
+      "address": "Andheri West, Mumbai",
+      "pincode": "400053",
+      "payment": "UPI",
+      "courier": "Shadowfax",
+      "return_status": null
+    },
+    {
+      "id": "4412",
+      "customer_id": "c03",
+      "items": [
+        {
+          "product_id": "p05",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 549,
+      "status": "placed",
+      "address": "Saket, New Delhi",
+      "pincode": "110017",
+      "payment": "COD",
+      "courier": "Delhivery",
+      "return_status": null
+    },
+    {
+      "id": "4413",
+      "customer_id": "c04",
+      "items": [
+        {
+          "product_id": "p06",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 499,
+      "status": "packed",
+      "address": "Salt Lake, Kolkata",
+      "pincode": "700091",
+      "payment": "UPI",
+      "courier": "Blue Dart",
+      "return_status": null
+    },
+    {
+      "id": "4414",
+      "customer_id": "c05",
+      "items": [
+        {
+          "product_id": "p07",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 850,
+      "status": "shipped",
+      "address": "Gachibowli, Hyderabad",
+      "pincode": "500032",
+      "payment": "UPI",
+      "courier": "Ecom Express",
+      "return_status": null
+    },
+    {
+      "id": "4415",
+      "customer_id": "c06",
+      "items": [
+        {
+          "product_id": "p08",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 299,
+      "status": "delivered",
+      "address": "Velachery, Chennai",
+      "pincode": "600042",
+      "payment": "COD",
+      "courier": "Shadowfax",
+      "return_status": null
+    },
+    {
+      "id": "4416",
+      "customer_id": "c07",
+      "items": [
+        {
+          "product_id": "p01",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "placed",
+      "address": "Koramangala, Bengaluru",
+      "pincode": "560034",
+      "payment": "UPI",
+      "courier": "Delhivery",
+      "return_status": null
+    },
+    {
+      "id": "4417",
+      "customer_id": "c01",
+      "items": [
+        {
+          "product_id": "p01",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "placed",
+      "address": "Koramangala, Bengaluru",
+      "pincode": "560034",
+      "payment": "UPI",
+      "courier": "Blue Dart",
+      "return_status": null
+    },
+    {
+      "id": "4418",
+      "customer_id": "c09",
+      "items": [
+        {
+          "product_id": "p03",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2300,
+      "status": "shipped",
+      "address": "Adyar, Chennai",
+      "pincode": "600020",
+      "payment": "COD",
+      "courier": "Ecom Express",
+      "return_status": null
+    },
+    {
+      "id": "4419",
+      "customer_id": "c10",
+      "items": [
+        {
+          "product_id": "p04",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 699,
+      "status": "delivered",
+      "address": "Andheri West, Mumbai",
+      "pincode": "400053",
+      "payment": "UPI",
+      "courier": "Shadowfax",
+      "return_status": null
+    },
+    {
+      "id": "3982",
+      "customer_id": "c02",
+      "items": [
+        {
+          "product_id": "p03",
+          "qty": 1
+        },
+        {
+          "product_id": "p07",
+          "qty": 2
+        }
+      ],
+      "amount_inr": 4000,
+      "status": "delivered",
+      "address": "Adyar, Chennai",
+      "pincode": "600020",
+      "payment": "UPI",
+      "courier": "Ecom Express",
+      "return_status": null,
+      "note": "box arrived damaged"
+    }
+  ],
+  "subscriptions": [
+    {
+      "id": "s01",
+      "customer_id": "c02",
+      "product_id": "p03",
+      "price_inr": 899,
+      "frequency": "monthly",
+      "next_charge": "2026-12-10",
+      "status": "active",
+      "next_box_addons": []
+    },
+    {
+      "id": "s02",
+      "customer_id": "c01",
+      "product_id": "p04",
+      "price_inr": 699,
+      "frequency": "monthly",
+      "next_charge": "2026-12-15",
+      "status": "active",
+      "next_box_addons": []
+    },
+    {
+      "id": "s03",
+      "customer_id": "c03",
+      "product_id": "p01",
+      "price_inr": 2299,
+      "frequency": "every_2_months",
+      "next_charge": "2026-12-20",
+      "status": "active",
+      "next_box_addons": []
+    },
+    {
+      "id": "s04",
+      "customer_id": "c06",
+      "product_id": "p05",
+      "price_inr": 549,
+      "frequency": "monthly",
+      "next_charge": "2026-12-05",
+      "status": "paused",
+      "next_box_addons": []
+    }
+  ],
+  "policies": [
+    {
+      "id": "POL-SHIP-01",
+      "title": "Delivery times",
+      "text": "Metro cities 2–4 days, other cities 4–7 days after dispatch."
+    },
+    {
+      "id": "POL-SHIP-02",
+      "title": "Tracking",
+      "text": "Tracking is shared on the customer's channel once the order is shipped."
+    },
+    {
+      "id": "POL-SHIP-03",
+      "title": "Address change",
+      "text": "Address can be changed free of charge until the order is packed. After packing, offer a delivery reattempt or a return after delivery."
+    },
+    {
+      "id": "POL-RET-01",
+      "title": "Return window",
+      "text": "Unopened products can be returned within 7 days of delivery."
+    },
+    {
+      "id": "POL-RET-02",
+      "title": "Exchange",
+      "text": "Flavour or size exchange within 7 days if unopened; pickup is free."
+    },
+    {
+      "id": "POL-REF-01",
+      "title": "Refund timing",
+      "text": "Refunds go to the original payment method; UPI refunds in 2–3 working days, COD refunds by bank transfer."
+    },
+    {
+      "id": "POL-REF-02",
+      "title": "Damaged items",
+      "text": "Damaged or tampered items are refunded in full or replaced, with a photo of the damage."
+    },
+    {
+      "id": "POL-SUB-01",
+      "title": "Skip and pause",
+      "text": "Subscribers can skip 1–3 months or pause at any time; it resumes automatically."
+    },
+    {
+      "id": "POL-SUB-02",
+      "title": "Cancellation",
+      "text": "Subscribers can cancel at any time with no fee; cancellation is immediate on request."
+    },
+    {
+      "id": "POL-SUB-03",
+      "title": "Charges",
+      "text": "Subscriptions are charged on the next_charge date; the bank sends a pre-debit notice at least 24 hours before."
+    },
+    {
+      "id": "POL-PAY-01",
+      "title": "Payments",
+      "text": "Orders can be paid by UPI link or cash on delivery. Never ask for card numbers or UPI PINs."
+    },
+    {
+      "id": "POL-COD-01",
+      "title": "COD limit",
+      "text": "Cash on delivery is available for orders up to ₹5,000."
+    }
+  ],
+  "sops": [
+    {
+      "area": "orders",
+      "steps": [
+        "Identify the order (ask only if more than one is open)",
+        "Give status and expected date from get_orders",
+        "Offer to send tracking on the customer's channel"
+      ],
+      "allowed_tools": [
+        "get_orders",
+        "send_followup",
+        "search_policy"
+      ],
+      "handoff_rules": [
+        "order not found after two tries"
+      ]
+    },
+    {
+      "area": "address",
+      "steps": [
+        "Confirm the order",
+        "Check POL-SHIP-03: allowed only before packing",
+        "Send and verify OTP",
+        "Read the new pincode back digit by digit",
+        "Call update_address",
+        "If already packed, offer a reattempt or return after delivery"
+      ],
+      "allowed_tools": [
+        "get_orders",
+        "send_otp",
+        "verify_otp",
+        "update_address",
+        "search_policy",
+        "send_followup"
+      ],
+      "handoff_rules": []
+    },
+    {
+      "area": "subscriptions",
+      "steps": [
+        "Ask the cancel reason once",
+        "Make ONE matched offer: too much product→skip/frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
+        "If declined or the customer insists, verify OTP and cancel immediately",
+        "Log reason and outcome",
+        "Optional single upsell only if mood is positive"
+      ],
+      "allowed_tools": [
+        "skip_subscription",
+        "cancel_subscription",
+        "add_to_next_box",
+        "send_otp",
+        "verify_otp",
+        "send_followup"
+      ],
+      "handoff_rules": [
+        "medical or hardship reason: cancel without offer and tag for follow-up"
+      ]
+    },
+    {
+      "area": "returns",
+      "steps": [
+        "Check POL-RET-01/02",
+        "Create the return or exchange",
+        "Share the pickup slot and send a follow-up message"
+      ],
+      "allowed_tools": [
+        "get_orders",
+        "create_return",
+        "search_policy",
+        "send_followup"
+      ],
+      "handoff_rules": [
+        "outside window"
+      ]
+    },
+    {
+      "area": "refunds",
+      "steps": [
+        "Apologise; for damage ask for a photo on the customer's channel",
+        "Verify OTP",
+        "Refund ≤ limit in Auto; above limit goes to Approval",
+        "Damaged item above limit → Copilot"
+      ],
+      "allowed_tools": [
+        "get_orders",
+        "send_otp",
+        "verify_otp",
+        "refund_order",
+        "search_policy",
+        "send_followup",
+        "handoff_to_human"
+      ],
+      "handoff_rules": [
+        "dispute words",
+        "refund above limit with damage"
+      ]
+    },
+    {
+      "area": "new_orders",
+      "steps": [
+        "Recommend from the catalogue",
+        "Read back items, total and address",
+        "Place COD order or send a UPI payment link",
+        "Send confirmation"
+      ],
+      "allowed_tools": [
+        "create_cod_order",
+        "send_payment_link",
+        "send_followup"
+      ],
+      "handoff_rules": [
+        "order above COD limit and customer refuses UPI"
+      ]
+    }
+  ],
+  "glossary": [
+    {
+      "term": "Koramangala",
+      "type": "place"
+    },
+    {
+      "term": "Indiranagar",
+      "type": "place"
+    },
+    {
+      "term": "Adyar",
+      "type": "place"
+    },
+    {
+      "term": "Velachery",
+      "type": "place"
+    },
+    {
+      "term": "Andheri",
+      "type": "place"
+    },
+    {
+      "term": "Saket",
+      "type": "place"
+    },
+    {
+      "term": "Salt Lake",
+      "type": "place"
+    },
+    {
+      "term": "Gachibowli",
+      "type": "place"
+    },
+    {
+      "term": "Bengaluru",
+      "type": "place"
+    },
+    {
+      "term": "Chennai",
+      "type": "place"
+    },
+    {
+      "term": "Mumbai",
+      "type": "place"
+    },
+    {
+      "term": "Hyderabad",
+      "type": "place"
+    },
+    {
+      "term": "Kolkata",
+      "type": "place"
+    },
+    {
+      "term": "New Delhi",
+      "type": "place"
+    },
+    {
+      "term": "Delhivery",
+      "type": "courier"
+    },
+    {
+      "term": "Blue Dart",
+      "type": "courier"
+    },
+    {
+      "term": "Ecom Express",
+      "type": "courier"
+    },
+    {
+      "term": "Shadowfax",
+      "type": "courier"
+    },
+    {
+      "term": "DesiFuel",
+      "type": "brand"
+    },
+    {
+      "term": "Whey Protein",
+      "type": "product"
+    },
+    {
+      "term": "Kesar Pista",
+      "type": "product"
+    },
+    {
+      "term": "Nimbu",
+      "type": "product"
+    },
+    {
+      "term": "Multivitamin",
+      "type": "product"
+    },
+    {
+      "term": "pincode",
+      "type": "term"
+    },
+    {
+      "term": "COD",
+      "type": "term"
+    },
+    {
+      "term": "UPI",
+      "type": "term"
+    }
+  ],
+  "settings": [
+    {
+      "tool": "get_orders",
+      "mode": "auto"
+    },
+    {
+      "tool": "search_policy",
+      "mode": "auto"
+    },
+    {
+      "tool": "update_address",
+      "mode": "approval"
+    },
+    {
+      "tool": "create_return",
+      "mode": "auto"
+    },
+    {
+      "tool": "skip_subscription",
+      "mode": "auto"
+    },
+    {
+      "tool": "cancel_subscription",
+      "mode": "auto"
+    },
+    {
+      "tool": "add_to_next_box",
+      "mode": "auto"
+    },
+    {
+      "tool": "refund_order",
+      "mode": "rule"
+    },
+    {
+      "tool": "create_cod_order",
+      "mode": "auto"
+    },
+    {
+      "tool": "send_payment_link",
+      "mode": "auto"
+    },
+    {
+      "tool": "send_otp",
+      "mode": "auto"
+    },
+    {
+      "tool": "verify_otp",
+      "mode": "auto"
+    },
+    {
+      "tool": "send_followup",
+      "mode": "auto"
+    },
+    {
+      "tool": "create_ticket",
+      "mode": "auto"
+    },
+    {
+      "tool": "handoff_to_human",
+      "mode": "auto"
+    },
+    {
+      "tool": "change_payment_details",
+      "mode": "off"
+    }
+  ],
+  "limits": {
+    "refund_auto_max_inr": 1500,
+    "retention_discount_max_inr": 200,
+    "cod_max_inr": 5000,
+    "call_max_minutes": 5,
+    "otp_required_for": [
+      "refund_order",
+      "cancel_subscription",
+      "update_address"
+    ],
+    "dispute_words": [
+      "chargeback",
+      "bank complaint",
+      "consumer court",
+      "consumer forum",
+      "police complaint"
+    ]
+  },
+  "integrations": [
+    {
+      "connector": "store",
+      "name": "Store + orders",
+      "connected": true,
+      "tools": [
+        "get_orders",
+        "update_address",
+        "create_cod_order"
+      ]
+    },
+    {
+      "connector": "subscriptions",
+      "name": "Subscriptions + loyalty",
+      "connected": true,
+      "tools": [
+        "skip_subscription",
+        "cancel_subscription",
+        "add_to_next_box"
+      ]
+    },
+    {
+      "connector": "payments",
+      "name": "Payments",
+      "connected": true,
+      "tools": [
+        "send_payment_link",
+        "refund_order"
+      ]
+    },
+    {
+      "connector": "shipping",
+      "name": "Shipping + returns",
+      "connected": true,
+      "tools": [
+        "create_return"
+      ]
+    },
+    {
+      "connector": "messaging",
+      "name": "Messaging",
+      "connected": true,
+      "tools": [
+        "send_followup",
+        "send_otp"
+      ]
+    },
+    {
+      "connector": "helpdesk",
+      "name": "Helpdesk / CRM",
+      "connected": false,
+      "tools": [
+        "create_ticket"
+      ]
+    }
+  ],
+  "calls": [
+    {
+      "id": "call001",
+      "customer_id": "c01",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 725,
+      "duration_s": 108,
+      "cost_usd": 0.127,
+      "date": "2026-11-20"
+    },
+    {
+      "id": "call002",
+      "customer_id": "c02",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 584,
+      "duration_s": 88,
+      "cost_usd": 0.179,
+      "date": "2026-11-21"
+    },
+    {
+      "id": "call003",
+      "customer_id": "c03",
+      "language": "hindi",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 608,
+      "duration_s": 163,
+      "cost_usd": 0.15,
+      "date": "2026-11-22"
+    },
+    {
+      "id": "call004",
+      "customer_id": "c04",
+      "language": "tamil-english",
+      "reason": "where_is_my_order",
+      "handled_by": "ai+approval",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 579,
+      "duration_s": 92,
+      "cost_usd": 0.132,
+      "date": "2026-11-23"
+    },
+    {
+      "id": "call005",
+      "customer_id": "c05",
+      "language": "bengali-english",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 595,
+      "duration_s": 131,
+      "cost_usd": 0.091,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "call006",
+      "customer_id": "c06",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 777,
+      "duration_s": 85,
+      "cost_usd": 0.179,
+      "date": "2026-11-25"
+    },
+    {
+      "id": "call007",
+      "customer_id": "c07",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 623,
+      "duration_s": 127,
+      "cost_usd": 0.156,
+      "date": "2026-11-26"
+    },
+    {
+      "id": "call008",
+      "customer_id": "c08",
+      "language": "hindi",
+      "reason": "where_is_my_order",
+      "handled_by": "ai+approval",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 763,
+      "duration_s": 82,
+      "cost_usd": 0.197,
+      "date": "2026-11-20"
+    },
+    {
+      "id": "call009",
+      "customer_id": "c09",
+      "language": "english",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 583,
+      "duration_s": 212,
+      "cost_usd": 0.183,
+      "date": "2026-11-21"
+    },
+    {
+      "id": "call010",
+      "customer_id": "c10",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "copilot",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 774,
+      "duration_s": 106,
+      "cost_usd": 0.145,
+      "date": "2026-11-22"
+    },
+    {
+      "id": "call011",
+      "customer_id": "c01",
+      "language": "hinglish",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 717,
+      "duration_s": 213,
+      "cost_usd": 0.178,
+      "date": "2026-11-23"
+    },
+    {
+      "id": "call012",
+      "customer_id": "c02",
+      "language": "hindi",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "cancelled",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 652,
+      "duration_s": 96,
+      "cost_usd": 0.15,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "call013",
+      "customer_id": "c03",
+      "language": "english",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "saved",
+      "revenue_saved_inr": 1798,
+      "median_latency_ms": 656,
+      "duration_s": 165,
+      "cost_usd": 0.092,
+      "date": "2026-11-25"
+    },
+    {
+      "id": "call014",
+      "customer_id": "c04",
+      "language": "hinglish",
+      "reason": "subscription",
+      "handled_by": "ai+approval",
+      "outcome": "cancelled",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 590,
+      "duration_s": 228,
+      "cost_usd": 0.105,
+      "date": "2026-11-26"
+    },
+    {
+      "id": "call015",
+      "customer_id": "c05",
+      "language": "hinglish",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "saved",
+      "revenue_saved_inr": 1798,
+      "median_latency_ms": 778,
+      "duration_s": 150,
+      "cost_usd": 0.136,
+      "date": "2026-11-20"
+    },
+    {
+      "id": "call016",
+      "customer_id": "c06",
+      "language": "hindi",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "cancelled",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 792,
+      "duration_s": 162,
+      "cost_usd": 0.116,
+      "date": "2026-11-21"
+    },
+    {
+      "id": "call017",
+      "customer_id": "c07",
+      "language": "tamil-english",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "saved",
+      "revenue_saved_inr": 1798,
+      "median_latency_ms": 652,
+      "duration_s": 248,
+      "cost_usd": 0.174,
+      "date": "2026-11-22"
+    },
+    {
+      "id": "call018",
+      "customer_id": "c08",
+      "language": "bengali-english",
+      "reason": "return",
+      "handled_by": "ai+approval",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 713,
+      "duration_s": 204,
+      "cost_usd": 0.139,
+      "date": "2026-11-23"
+    },
+    {
+      "id": "call019",
+      "customer_id": "c09",
+      "language": "hinglish",
+      "reason": "return",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 735,
+      "duration_s": 256,
+      "cost_usd": 0.134,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "call020",
+      "customer_id": "c10",
+      "language": "hinglish",
+      "reason": "return",
+      "handled_by": "ai+approval",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 620,
+      "duration_s": 201,
+      "cost_usd": 0.13,
+      "date": "2026-11-25"
+    },
+    {
+      "id": "call021",
+      "customer_id": "c01",
+      "language": "tamil-english",
+      "reason": "return",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 735,
+      "duration_s": 108,
+      "cost_usd": 0.192,
+      "date": "2026-11-26"
+    },
+    {
+      "id": "call022",
+      "customer_id": "c02",
+      "language": "english",
+      "reason": "return",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 775,
+      "duration_s": 80,
+      "cost_usd": 0.195,
+      "date": "2026-11-20"
+    },
+    {
+      "id": "call023",
+      "customer_id": "c03",
+      "language": "hinglish",
+      "reason": "address_change",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 599,
+      "duration_s": 212,
+      "cost_usd": 0.149,
+      "date": "2026-11-21"
+    },
+    {
+      "id": "call024",
+      "customer_id": "c04",
+      "language": "hinglish",
+      "reason": "address_change",
+      "handled_by": "copilot",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 734,
+      "duration_s": 247,
+      "cost_usd": 0.122,
+      "date": "2026-11-22"
+    },
+    {
+      "id": "call025",
+      "customer_id": "c05",
+      "language": "hindi",
+      "reason": "address_change",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 814,
+      "duration_s": 218,
+      "cost_usd": 0.176,
+      "date": "2026-11-23"
+    },
+    {
+      "id": "call026",
+      "customer_id": "c06",
+      "language": "english",
+      "reason": "address_change",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 595,
+      "duration_s": 93,
+      "cost_usd": 0.193,
+      "date": "2026-11-24"
+    },
+    {
+      "id": "call027",
+      "customer_id": "c07",
+      "language": "hinglish",
+      "reason": "refund",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 802,
+      "duration_s": 248,
+      "cost_usd": 0.16,
+      "date": "2026-11-25"
+    },
+    {
+      "id": "call028",
+      "customer_id": "c08",
+      "language": "hinglish",
+      "reason": "refund",
+      "handled_by": "ai+approval",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 718,
+      "duration_s": 235,
+      "cost_usd": 0.149,
+      "date": "2026-11-26"
+    },
+    {
+      "id": "call029",
+      "customer_id": "c09",
+      "language": "hindi",
+      "reason": "refund",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 788,
+      "duration_s": 142,
+      "cost_usd": 0.166,
+      "date": "2026-11-20"
+    },
+    {
+      "id": "call030",
+      "customer_id": "c10",
+      "language": "tamil-english",
+      "reason": "other",
+      "handled_by": "copilot",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 571,
+      "duration_s": 188,
+      "cost_usd": 0.123,
+      "date": "2026-11-21"
+    }
+  ]
+}

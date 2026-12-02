@@ -1,0 +1,61 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Customer call screen</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="width: 390px; height: 844px; box-sizing: border-box; background: #1B2A5C; color: #FFFFFF; font-family: 'Inter', system-ui, sans-serif; display: flex; flex-direction: column; padding: 28px 22px 24px; gap: 18px">
+<div style="display: flex; justify-content: space-between; align-items: center">
+<div><div style="font-family: 'Space Grotesk', sans-serif; font-size: 20px; font-weight: 700">DesiFuel Help</div><div style="font-size: 13px; color: #C9D2EA">Talking to Saathi, AI assistant</div></div>
+<span style="font-size: 12px; font-weight: 600; background: #2B3D78; border-radius: 999px; padding: 5px 10px">02:14</span>
+</div>
+
+<div style="display: flex; flex-direction: column; align-items: center; gap: 14px; padding: 18px 0 6px">
+<div style="width: 136px; height: 136px; border-radius: 50%; background: #2B3D78; display: flex; align-items: center; justify-content: center">
+<div style="width: 96px; height: 96px; border-radius: 50%; background: #F2A25C; display: flex; align-items: center; justify-content: center">
+<svg width="40" height="40" viewBox="0 0 24 24" fill="none" stroke="#1B2A5C" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><rect x="9" y="3" width="6" height="11" rx="3"></rect><path d="M5 11a7 7 0 0 0 14 0"></path><path d="M12 18v3"></path></svg>
+</div>
+</div>
+<div style="display: flex; align-items: flex-end; gap: 4px; height: 28px" aria-hidden="true">
+<span style="width: 5px; height: 10px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 22px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 14px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 28px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 18px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 8px; background: #F2A25C; border-radius: 3px"></span><span style="width: 5px; height: 20px; background: #F2A25C; border-radius: 3px"></span>
+</div>
+<div style="font-size: 14px; color: #DCE2F2">Saathi is listening · Hinglish</div>
+</div>
+
+<div style="background: #2B3D78; border-radius: 16px; padding: 14px; display: flex; flex-direction: column; gap: 10px">
+<div style="font-size: 12px; color: #C9D2EA; text-transform: uppercase; letter-spacing: 0.05em">Live captions</div>
+<div style="font-size: 14px"><strong style="color: #F2A25C">You:</strong> Wait, address change karna hai. Indiranagar shift ho gaya.</div>
+<div style="font-size: 14px"><strong style="color: #FFFFFF">Saathi:</strong> Theek hai. Naya address Indiranagar, pincode 560038. Sahi hai?</div>
+</div>
+
+<div style="background: #FFFFFF; color: #1C2030; border-radius: 16px; padding: 14px">
+<div style="font-size: 12px; color: #545B6E">Message from DesiFuel · just now</div>
+<div style="font-size: 14px; margin-top: 6px">Address updated for order #4417: Indiranagar, Bengaluru 560038. Delivery tomorrow evening.</div>
+</div>
+
+<div style="margin-top: auto; display: flex; flex-direction: column; gap: 12px">
+<div style="font-size: 12px; color: #C9D2EA; text-align: center">This call is recorded. Say “agent” anytime to talk to a person.</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 12px">
+<button type="button" style="min-height: 52px; border: 1px solid #5A6C9E; border-radius: 14px; background: #1B2A5C; color: #FFFFFF; font: 600 15px 'Inter', sans-serif">Talk to a person</button>
+<button type="button" style="min-height: 52px; border: 0; border-radius: 14px; background: #C23A3A; color: #FFFFFF; font: 600 15px 'Inter', sans-serif">End call</button>
+</div>
+</div>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":390,"height":844}}'>
+class Component extends DCLogic {
+  renderVals() { return {}; }
+}
+</script>
+</body>
+</html>

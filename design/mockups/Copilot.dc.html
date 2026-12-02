@@ -1,0 +1,122 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi Copilot and hand-back</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Settings</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<sc-if value="{{ leading }}" hint-placeholder-val="{{ true }}">
+<div style="background: #8C2232; color: #FFFFFF; padding: 12px 32px; font-size: 14px; font-weight: 500">You are leading this call. Saathi is listening, translating and preparing actions.</div>
+</sc-if>
+<sc-if value="{{ handedBack }}" hint-placeholder-val="{{ false }}">
+<div style="background: #1E7A47; color: #FFFFFF; padding: 12px 32px; font-size: 14px; font-weight: 500">Handed back. Saathi is confirming the refund with Priya in Tamil-English and will close the ticket.</div>
+</sc-if>
+
+<main style="max-width: 1400px; margin: 0 auto; padding: 24px; display: flex; flex-wrap: wrap; gap: 20px; align-items: flex-start">
+
+<section aria-label="Call transcript" style="flex: 999 1 560px; min-width: 0; background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 20px; display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: flex-start">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 22px">Priya Iyer</h1><div style="font-size: 13px; color: #545B6E; margin-top: 4px">+91 94XXX XX031 · OTP verified · Protein subscription ₹899/month</div></div>
+<div style="display: flex; flex-wrap: wrap; gap: 6px"><span style="font-size: 12px; font-weight: 600; color: #1B2A5C; background: #EEF1F8; border-radius: 999px; padding: 4px 10px">Tamil-English</span><span style="font-size: 12px; font-weight: 600; color: #8C2232; background: #F8E9EC; border-radius: 999px; padding: 4px 10px">Copilot</span></div>
+</div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 8px 16px; font-size: 12px; font-weight: 600; color: #545B6E; text-transform: uppercase; letter-spacing: 0.04em"><div>What was said</div><div>English</div></div>
+
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; background: #F0F1F4; border-radius: 12px; padding: 12px 14px; font-size: 14px">
+<div><strong>Priya:</strong> Subscription cancel pannunga, too much stock irukku.</div><div style="color: #3A4152">Please cancel my subscription, I have too much stock.</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; background: #EEF1F8; border-radius: 12px; padding: 12px 14px; font-size: 14px">
+<div><strong>Saathi:</strong> Cancel panna vendam, 2 months skip pannalaama? Stock mudinjathum automatic-aa resume aagum.</div><div style="color: #3A4152">Instead of cancelling, shall I skip 2 months? It resumes automatically after.</div>
+</div>
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; background: #F0F1F4; border-radius: 12px; padding: 12px 14px; font-size: 14px">
+<div><strong>Priya:</strong> Okay, skip pannunga. Also, last box damaged-aa vandhuchu, ₹4,000 refund venum.</div><div style="color: #3A4152">Okay, skip it. Also my last box arrived damaged, I want a ₹4,000 refund.</div>
+</div>
+<div style="display: flex; flex-wrap: wrap; gap: 8px">
+<span style="font-size: 12px; font-family: ui-monospace, monospace; color: #1E7A47; background: #E6F4EC; border-radius: 8px; padding: 6px 10px">skip_subscription → Auto · done · ₹1,798 saved</span>
+<span style="font-size: 12px; font-family: ui-monospace, monospace; color: #1B2A5C; background: #EEF1F8; border-radius: 8px; padding: 6px 10px">verify_otp → passed</span>
+<span style="font-size: 12px; font-family: ui-monospace, monospace; color: #8C2232; background: #F8E9EC; border-radius: 8px; padding: 6px 10px">refund ₹4,000 above ₹1,500 + damaged item → Copilot</span>
+</div>
+<sc-if value="{{ handedBack }}" hint-placeholder-val="{{ false }}">
+<div style="display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 16px; background: #EEF1F8; border-radius: 12px; padding: 12px 14px; font-size: 14px">
+<div><strong>Saathi:</strong> Priya, unga ₹4,000 refund approve aayiduchu. Confirmation message anuppirukken.</div><div style="color: #3A4152">Priya, your ₹4,000 refund is approved. I have sent you a confirmation message.</div>
+</div>
+</sc-if>
+</section>
+
+<aside aria-label="Copilot panel" style="flex: 1 1 340px; min-width: 0; display: flex; flex-direction: column; gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #545B6E; letter-spacing: 0.04em; text-transform: uppercase">Summary for you</h2>
+<ul style="margin: 0; padding-left: 18px; font-size: 14px; line-height: 1.5">
+<li>Wanted to cancel; accepted a 2-month skip instead</li>
+<li>Last box (order #3982) arrived damaged; asks for ₹4,000</li>
+<li>Mood: upset but polite · Dispute risk: medium</li>
+</ul>
+</div>
+
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #545B6E; letter-spacing: 0.04em; text-transform: uppercase">Suggested reply</h2>
+<p style="margin: 0; font-size: 14px; line-height: 1.5">“I'm sorry about the damaged box, Priya. I'm approving a full refund of ₹4,000 to your original payment method now.”</p>
+<div style="font-size: 12px; color: #545B6E; margin-top: 8px">Based on POL-REF-02 · damaged items refunded in full</div>
+</div>
+
+<div style="background: #FFFFFF; border: 2px solid #8C2232; border-radius: 16px; padding: 16px">
+<h2 style="margin: 0 0 8px; font-size: 13px; font-weight: 600; color: #8C2232; letter-spacing: 0.04em; text-transform: uppercase">Prepared action</h2>
+<div style="font-size: 17px; font-weight: 600">Refund ₹4,000 · Order #3982</div>
+<div style="font-size: 13px; color: #545B6E; margin-top: 4px">To original UPI payment · OTP verified</div>
+<sc-if value="{{ notApproved }}" hint-placeholder-val="{{ true }}">
+<button type="button" onClick="{{ approve }}" style="width: 100%; margin-top: 14px; min-height: 44px; border: 0; border-radius: 10px; background: #1E7A47; color: #FFFFFF; font: 600 15px 'Inter', sans-serif; cursor: pointer">Approve refund</button>
+</sc-if>
+<sc-if value="{{ approved }}" hint-placeholder-val="{{ false }}">
+<div style="margin-top: 14px; font-size: 14px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 10px; padding: 12px">Refund approved</div>
+</sc-if>
+</div>
+
+<sc-if value="{{ canHandBack }}" hint-placeholder-val="{{ false }}">
+<button type="button" onClick="{{ handBack }}" style="min-height: 52px; border: 0; border-radius: 12px; background: #1B2A5C; color: #FFFFFF; font: 600 16px 'Inter', sans-serif; cursor: pointer">Hand back to Saathi</button>
+</sc-if>
+<div style="font-size: 12px; color: #545B6E">After hand-back, Saathi confirms in the caller's language, sends the follow-up message and fills in the wrap-up.</div>
+</aside>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":960}}'>
+class Component extends DCLogic {
+  constructor(props) { super(props); this.state = { approved: false, handedBack: false }; }
+  renderVals() {
+    const s = this.state;
+    return {
+      approved: s.approved,
+      notApproved: !s.approved,
+      canHandBack: s.approved && !s.handedBack,
+      handedBack: s.handedBack,
+      leading: !s.handedBack,
+      approve: () => this.setState({ approved: true }),
+      handBack: () => this.setState({ handedBack: true })
+    };
+  }
+}
+</script>
+</body>
+</html>

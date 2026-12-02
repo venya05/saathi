@@ -1,0 +1,226 @@
+# Saathi backend ↔ frontend API
+
+Version 1 · source of truth for `backend/app/main.py` and `frontend/src/lib/ws.ts`.
+Change this file first, then the code.
+
+Base URL (local): `http://localhost:8080` · WebSockets use `ws://` (local) / `wss://` (Cloud Run).
+All JSON messages are UTF-8 text frames with a `type` field. Audio is raw binary frames.
+Timestamps are epoch milliseconds (`ts`). Money is integer rupees (`*_inr`).
+
+## Privacy rules applied by the backend before anything leaves it
+- Phone numbers are always masked: `+91 98XXX XX210` (first 2 digits + last 3 visible).
+- OTP digits inside transcripts are replaced with `••••••`. The real code appears **only** in the
+  console `otp_sent` event (mock delivery, so the demo supervisor can read it out).
+- Card numbers / UPI PINs are never requested; any 12–19 digit run in a caller turn is masked `[redacted]`.
+
+---
+
+## 1. Customer call socket — `GET /ws/call`
+
+Query params:
+
+| Param | Required | Example | Notes |
+|---|---|---|---|
+| `phone` | yes | `+919800000210` | Caller ID. Used for preload, **not** as verification. |
+| `lang` | no | `hinglish` | Hint only. Saathi follows the caller's latest turn. |
+| `dry_run` | no | `1` | Test Call Lab: tools are simulated, nothing written. |
+
+### Audio
+| Direction | Format |
+|---|---|
+| client → server | binary frames, PCM16 little-endian, mono, **16 kHz**, 20–100 ms per frame |
+| server → client | binary frames, PCM16 little-endian, mono, **24 kHz** (Gemini native audio, or the human's voice during Take over) |
+
+The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancellation:true, autoGainControl:true}})`.
+
+### client → server (JSON)
+```jsonc
+{ "type": "end" }                                   // caller pressed End call
+{ "type": "request_human" }                         // "Talk to a person" button → handoff_to_human
+{ "type": "playback_state", "playing": false }      // optional; lets the server close latency timers accurately
+```
+
+### server → client (JSON)
+```jsonc
+// once, right after the socket opens and preload finishes
+{ "type": "call_started", "call_id": "call_8f2c", "brand": "DesiFuel",
+  "customer": { "first_name": "Ramesh" },            // first name only on the customer page
+  "max_seconds": 300 }
+
+// live captions; partial=true updates replace the previous text for the same turn_id
+{ "type": "caption", "turn_id": "t3", "role": "customer" | "agent" | "human",
+  "text": "Mera order kab aayega?", "partial": false, "lang": "hinglish" }
+
+// AI audio for turn t4 was cut by the caller: stop playback NOW and flush the queue
+{ "type": "interrupted", "turn_id": "t4" }
+
+// AI finished speaking a turn
+{ "type": "turn_complete", "turn_id": "t4", "latency_ms": 640 }
+
+// "Saathi is listening · <language>" label
+{ "type": "language", "lang": "hinglish", "label": "Hinglish" }
+
+// follow-up message the customer would get on their channel (mock), shown as the white card
+{ "type": "followup", "channel": "whatsapp", "text": "Address updated for order #4417 ...", "ts": 1764660000000 }
+
+// mode of the call from the customer's point of view
+{ "type": "status", "state": "ai" | "checking" | "human" }   // checking = waiting on an Approval
+
+{ "type": "call_ended", "reason": "caller_hangup" | "agent_closed" | "time_cap" | "error" }
+{ "type": "error", "message": "..." }
+```
+
+Barge-in contract: the frontend stops playback locally as soon as it receives `interrupted`
+(target < 300 ms from the caller starting to speak). The frontend also runs a cheap local energy
+VAD and ducks playback immediately while waiting for the server's `interrupted`, so the cut feels instant.
+
+Latency definition: end of caller speech (server-side, last caller audio before Gemini's turn starts)
+→ first AI audio byte sent to the client. Reported per AI turn in `turn_complete.latency_ms`.
+
+---
+
+## 2. Supervisor console socket — `GET /ws/console`
+
+One socket per console tab. Receives events for **all** live calls; every event carries `call_id`.
+On connect the server sends a `snapshot`, then incremental events.
+
+### server → console
+```jsonc
+{ "type": "snapshot", "calls": [CallSummary], "approvals": [Approval] }
+
+{ "type": "call_started", "call": CallSummary }
+{ "type": "call_updated", "call": CallSummary }        // mode / mood / reason / timer changes
+{ "type": "call_ended", "call_id": "call_8f2c", "outcome": "resolved" | "handed_off" | "abandoned" }
+
+// one per turn; partial=true while streaming, final has translation
+{ "type": "transcript", "call_id": "...", "turn_id": "t3",
+  "role": "customer" | "agent" | "human" | "system",
+  "text": "Mera order kab aayega?", "text_en": "When will my order arrive?",
+  "lang": "hinglish", "partial": false,
+  "latency_ms": 640,            // agent turns only
+  "interrupted": false,         // agent turns only
+  "ts": 1764660000000 }
+
+{ "type": "tool_call", "call_id": "...", "id": "tc_12", "turn_id": "t5",
+  "tool": "update_address", "args": { "order_id": "4417", "pincode": "560038" },
+  "mode": "auto" | "approval" | "copilot" | "off",
+  "status": "running" | "done" | "pending_approval" | "approved" | "rejected" | "blocked" | "handed_off" | "error",
+  "policy_id": "POL-SHIP-03",   // when the tool cites a policy
+  "summary": "Address change queued for approval",
+  "value_inr": 1798,            // saves / upsells / refunds, feeds revenue saved
+  "agent_identity": "saathi-voice@desifuel",   // identity used at the gateway / audit log
+  "ts": 1764660000000 }
+
+{ "type": "approval_requested", "approval": Approval }
+{ "type": "approval_resolved", "approval_id": "ap_3", "decision": "approved" | "rejected", "by": "supervisor" }
+
+{ "type": "otp_sent", "call_id": "...", "code": "482913", "channel": "sms", "expires_s": 300 }
+{ "type": "otp_status", "call_id": "...", "verified": true }
+
+{ "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"] }
+
+{ "type": "signals", "call_id": "...", "mood": "positive" | "neutral" | "negative",
+  "negative_streak": 1, "dispute_risk": "low" | "medium" | "high", "dispute_words": [] }
+
+// Copilot: produced by Gemini Flash when a call enters copilot mode
+{ "type": "copilot_brief", "call_id": "...",
+  "summary": "Priya wants a ₹4,000 refund for a damaged box ...",
+  "suggested_reply": "I'm sorry about the damaged box ...", "suggested_policy": "POL-REF-02",
+  "prepared_action": { "tool": "refund_order", "args": { "order_id": "4409", "amount_inr": 4000 }, "label": "Approve refund ₹4,000" },
+  "trigger": "refund_above_limit" | "negative_sentiment" | "dispute_words" | "no_sop" | "caller_request" | "supervisor" }
+
+{ "type": "followup", "call_id": "...", "channel": "whatsapp", "text": "...", "ts": 1764660000000 }
+{ "type": "audit", "entry": AuditEntry }                // live feed of the permission audit log
+```
+
+### console → server (JSON)
+Console actions are sent on the socket; each gets an `ack`.
+```jsonc
+{ "type": "approve", "approval_id": "ap_3", "req": "r1" }
+{ "type": "reject",  "approval_id": "ap_3", "reason": "Order already packed", "req": "r2" }
+{ "type": "whisper", "call_id": "...", "text": "Offer free shipping instead", "req": "r3" }   // private hint to the AI
+{ "type": "take_over", "call_id": "...", "req": "r4" }                                       // → copilot mode
+{ "type": "run_prepared", "call_id": "...", "req": "r5" }      // execute copilot_brief.prepared_action as the human
+{ "type": "hand_back", "call_id": "...", "note": "Refund ₹4,000 approved as one-time exception", "req": "r6" }
+{ "type": "end_call", "call_id": "...", "req": "r7" }
+```
+```jsonc
+{ "type": "ack", "req": "r1", "ok": true }
+{ "type": "ack", "req": "r2", "ok": false, "error": "approval already resolved" }
+```
+
+### Shapes
+```ts
+type Mode = "auto" | "approval" | "copilot" | "off";
+type CallSummary = {
+  call_id: string; customer_id: string; name: string; phone_masked: string;
+  lang: string; reason: string | null;              // "Order #4417", "Refund ₹4,000"
+  state: "autopilot" | "supervised" | "copilot";
+  pending_approvals: number; otp_verified: boolean;
+  mood: "positive" | "neutral" | "negative"; dispute_risk: "low" | "medium" | "high";
+  started_at: number; median_latency_ms: number | null;
+  customer: { ltv_inr: number; channel: string; subscriptions: string[] };
+};
+type Approval = {
+  approval_id: string; call_id: string; tool: string; args: Record<string, unknown>;
+  title: string;                  // "Change delivery address"
+  from?: string; to?: string;     // before / after for the card
+  facts: string[];                // "Order #4417 · Not packed yet"
+  checks: { label: string; ok: boolean }[];   // "OTP verified", "POL-SHIP-03 allows change"
+  created_at: number; status: "pending" | "approved" | "rejected";
+};
+type AuditEntry = {
+  ts: number; call_id: string; tool: string; mode: Mode;
+  decision: "allowed" | "queued" | "blocked" | "handed_off";
+  reason: string; agent_identity: string; args_hash: string;
+};
+```
+
+---
+
+## 3. Listen / talk socket — `GET /ws/listen/{call_id}`
+
+For the supervisor's Listen and Take over controls.
+- server → console: binary frames, both sides of the call mixed, PCM16 mono 24 kHz.
+- console → server (only while the call is in copilot mode): binary PCM16 mono 24 kHz from the
+  supervisor's mic; relayed to the caller unchanged. Ignored otherwise.
+
+---
+
+## 4. REST
+
+All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
+
+| Method | Path | Body / query | Returns |
+|---|---|---|---|
+| GET | `/healthz` | | `{ "ok": true, "model": "<live model id>" }` |
+| GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
+| GET | `/api/settings` | | `{ tools: [{tool, label, mode}], limits: {...} }` |
+| PUT | `/api/settings/tools/{tool}` | `{ "mode": "approval" }` | updated row; applies on the next tool call |
+| PUT | `/api/settings/limits` | partial `limits` object | full limits |
+| POST | `/api/settings/publish` | | `{ published_at }` (Settings "Publish changes") |
+| GET | `/api/integrations` | | `[{connector, name, connected, tools}]` |
+| PUT | `/api/integrations/{connector}` | `{ "connected": false }` | updated; its tools disappear from the agent on the next call |
+| GET | `/api/calls` | `?status=live\|recent&limit=20` | `[CallSummary \| CallRecord]` |
+| GET | `/api/calls/{call_id}` | | full transcript + tool calls |
+| GET | `/api/approvals` | `?status=pending` | `[Approval]` |
+| GET | `/api/audit` | `?call_id=&limit=50` | `[AuditEntry]` |
+| GET | `/api/dashboard` | `?range=today\|7d\|30d` | tiles + panels (see below) |
+| POST | `/api/insights/ask` | `{ "question": "Why did handoffs rise?" }` | `{ answer_md, bullets[], sources[] }` |
+| POST | `/api/insights/draft_sop` | `{ "topic": "damaged item partial refund" }` | `{ title, steps[], status: "draft" }` |
+| GET | `/api/testlab/personas` | | `[{id, name, lang, scenario}]` |
+| POST | `/api/testlab/run` | `{ "persona_ids": ["p1"] }` | `{ run_id }` |
+| GET | `/api/testlab/runs/{run_id}` | | `{ status, results: [{persona_id, pass, checks:[{label, ok, note}]}] }` |
+
+Dashboard response:
+```jsonc
+{
+  "headline": "Saathi resolved 71% of today's calls on its own ...",
+  "tiles": { "resolved_by_ai_pct": 71, "calls": 48, "median_latency_ms": 640,
+             "approvals": 6, "handoffs": 9, "revenue_saved_inr": 18400, "cost_per_call_usd": 0.12 },
+  "reasons":   [{ "reason": "where_is_my_order", "label": "Where is my order", "count": 14 }],
+  "languages": [{ "lang": "hinglish", "label": "Hinglish", "count": 20 }],
+  "retention": { "requests": 8, "saved": 5, "cancelled": 3, "top_reason": "Too much product" },
+  "recent":    [{ "call_id": "...", "name": "...", "lang": "...", "reason": "...", "handled_by": "ai", "outcome": "resolved", "duration_s": 108, "date": "2026-11-20" }]
+}
+```

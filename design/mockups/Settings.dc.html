@@ -1,0 +1,139 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Saathi settings: integrations and action modes</title>
+<script src="./support.js"></script>
+</head>
+<body>
+<x-dc>
+<helmet>
+<link rel="stylesheet" href="https://fonts.googleapis.com/css2?family=Inter:wght@400;500;600;700&amp;family=Space+Grotesk:wght@600;700&amp;display=swap">
+<style>
+body{margin:0;font-family:'Inter',system-ui,sans-serif;color:#1C2030;background:#F5F6FA}
+a{color:#1B2A5C}a:hover{color:#0F1A3D}
+</style>
+</helmet>
+<div style="min-height: 100vh; background: #F5F6FA; font-family: 'Inter', system-ui, sans-serif; color: #1C2030">
+<header style="display: flex; flex-wrap: wrap; align-items: center; justify-content: space-between; gap: 12px 28px; padding: 14px 32px; background: #1B2A5C; color: #FFFFFF">
+<div style="display: flex; align-items: baseline; gap: 10px"><span style="font-family: 'Space Grotesk', sans-serif; font-size: 22px; font-weight: 700">Saathi</span><span style="font-size: 13px; color: #C9D2EA">DesiFuel support</span></div>
+<nav aria-label="Main" style="display: flex; flex-wrap: wrap; gap: 4px 22px; font-size: 14px; font-weight: 500">
+<a href="Main.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Live calls</a>
+<a href="Copilot.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Copilot</a>
+<a href="Dashboard.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Dashboard</a>
+<a href="Insights.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Insights</a>
+<a href="Settings.dc.html" style="color: #FFFFFF; text-decoration: none; padding: 8px 0; border-bottom: 2px solid #F2A25C">Settings</a>
+<a href="TestLab.dc.html" style="color: #DCE2F2; text-decoration: none; padding: 8px 0">Test Call Lab</a>
+</nav>
+</header>
+
+<main style="max-width: 1280px; margin: 0 auto; padding: 28px 24px; display: flex; flex-direction: column; gap: 28px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; align-items: flex-end; gap: 12px">
+<div><h1 style="margin: 0; font-family: 'Space Grotesk', sans-serif; font-size: 28px">Your apps, your rules</h1><p style="margin: 6px 0 0; font-size: 15px; color: #545B6E">Connect your apps, then choose what Saathi may do on its own.</p></div>
+<div style="display: flex; gap: 10px; flex-wrap: wrap">
+<a href="TestLab.dc.html" style="display: inline-flex; align-items: center; min-height: 44px; padding: 0 18px; border: 1px solid #1B2A5C; border-radius: 10px; color: #1B2A5C; font-weight: 600; font-size: 14px; text-decoration: none">Test changes first</a>
+<button type="button" style="min-height: 44px; padding: 0 18px; border: 0; border-radius: 10px; background: #1B2A5C; color: #FFFFFF; font: 600 14px 'Inter', sans-serif">Publish changes</button>
+</div>
+</div>
+
+<section aria-labelledby="int-h" style="display: flex; flex-direction: column; gap: 14px">
+<h2 id="int-h" style="margin: 0; font-size: 18px"><span style="color: #B35A12">1</span>  Connected apps</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(260px, 1fr)); gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Store + orders</strong><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">Order lookup, address change, COD orders</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Subscriptions + loyalty</strong><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">Skip, pause, swap, add to next box, cancel</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Payments</strong><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">UPI payment links, refunds</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Shipping + returns</strong><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">Tracking, returns, pickup slots</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Messaging</strong><span style="font-size: 12px; font-weight: 600; color: #1E7A47; background: #E6F4EC; border-radius: 999px; padding: 3px 10px">Connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">WhatsApp, SMS, email: whatever the customer uses</div></div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px"><div style="display: flex; justify-content: space-between; align-items: center"><strong style="font-size: 15px">Helpdesk / CRM</strong><span style="font-size: 12px; font-weight: 600; color: #545B6E; background: #F0F1F4; border-radius: 999px; padding: 3px 10px">Not connected</span></div><div style="font-size: 13px; color: #545B6E; margin-top: 6px">Tickets and customer records</div></div>
+<button type="button" style="background: #FFFFFF; border: 1px dashed #9AA1B2; border-radius: 14px; padding: 16px; min-height: 80px; color: #1B2A5C; font: 600 15px 'Inter', sans-serif; text-align: left; cursor: pointer">+ Add custom connector<div style="font-weight: 400; font-size: 13px; color: #545B6E; margin-top: 6px">Any app with an API</div></button>
+</div>
+</section>
+
+<section aria-labelledby="modes-h" style="display: flex; flex-direction: column; gap: 14px">
+<div style="display: flex; flex-wrap: wrap; justify-content: space-between; gap: 10px; align-items: baseline">
+<h2 id="modes-h" style="margin: 0; font-size: 18px"><span style="color: #B35A12">2</span>  What Saathi may do</h2>
+<div style="display: flex; flex-wrap: wrap; gap: 14px; font-size: 13px; color: #545B6E"><span><strong style="color: #1E7A47">Auto</strong> AI does it</span><span><strong style="color: #9A4A0E">Approval</strong> a person approves</span><span><strong style="color: #8C2232">Copilot</strong> a person leads, AI helps</span><span><strong style="color: #3A4152">Off</strong> never</span></div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; overflow-x: auto">
+<div style="min-width: 720px">
+<sc-for list="{{ rows }}" as="row" hint-placeholder-count="13">
+<div style="display: flex; align-items: center; justify-content: space-between; gap: 16px; padding: 10px 16px; border-bottom: 1px solid #EEF0F4">
+<div style="min-width: 0"><div style="font-size: 14px; font-weight: 600">{{ row.label }}</div><div style="font-size: 12px; color: #545B6E; font-family: ui-monospace, monospace">{{ row.tool }}</div></div>
+<div role="group" aria-label="{{ row.label }}" style="display: flex; gap: 6px; flex-shrink: 0">
+<sc-for list="{{ row.modes }}" as="m" hint-placeholder-count="4">
+<button type="button" onClick="{{ m.pick }}" aria-pressed="{{ m.on }}" style="min-height: 36px; min-width: 84px; padding: 0 12px; border-radius: 8px; font: 600 13px Inter, sans-serif; cursor: pointer; border: {{ m.border }}; background: {{ m.bg }}; color: {{ m.fg }}">{{ m.name }}</button>
+</sc-for>
+</div>
+</div>
+</sc-for>
+</div>
+</div>
+</section>
+
+<section aria-labelledby="safe-h" style="display: flex; flex-direction: column; gap: 14px">
+<h2 id="safe-h" style="margin: 0; font-size: 18px"><span style="color: #B35A12">3</span>  Safety limits</h2>
+<div style="display: grid; grid-template-columns: repeat(auto-fill, minmax(280px, 1fr)); gap: 14px">
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px">
+<label for="limit" style="font-size: 14px; font-weight: 600">Refunds Saathi may do alone, up to</label>
+<input id="limit" type="text" placeholder="₹1,500" style="box-sizing: border-box; width: 100%; margin-top: 8px; min-height: 44px; border: 1px solid #C3CADB; border-radius: 10px; padding: 0 12px; font: 15px 'Inter', sans-serif">
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px; font-size: 14px">
+<div style="font-weight: 600">OTP required before</div>
+<div style="margin-top: 8px; color: #3A4152">Refunds · Cancellations · Address changes</div>
+</div>
+<div style="background: #FFFFFF; border: 1px solid #DDE1EA; border-radius: 14px; padding: 16px; font-size: 14px">
+<div style="font-weight: 600">Hand to a person when</div>
+<div style="margin-top: 8px; color: #3A4152">Upset twice · dispute words · no SOP for the request</div>
+</div>
+</div>
+</section>
+</main>
+</div>
+</x-dc>
+<script type="text/x-dc" data-dc-script data-props='{"$preview":{"width":1440,"height":1000}}'>
+class Component extends DCLogic {
+  constructor(props) {
+    super(props);
+    this.state = { modes: {
+      get_orders: 'Auto', search_policy: 'Auto', update_address: 'Approval', create_return: 'Auto',
+      skip_subscription: 'Auto', cancel_subscription: 'Auto', add_to_next_box: 'Auto',
+      refund_small: 'Auto', refund_large: 'Approval', damaged_item: 'Copilot',
+      create_cod_order: 'Auto', send_payment_link: 'Auto', change_payment: 'Off'
+    } };
+  }
+  renderVals() {
+    const defs = [
+      ['get_orders', 'Track an order', 'get_orders'],
+      ['search_policy', 'Answer from your policies', 'search_policy'],
+      ['update_address', 'Change delivery address', 'update_address'],
+      ['create_return', 'Start a return or exchange', 'create_return'],
+      ['skip_subscription', 'Skip or pause a subscription', 'skip_subscription'],
+      ['cancel_subscription', 'Cancel a subscription (after one offer)', 'cancel_subscription'],
+      ['add_to_next_box', 'Add an item to the next box (upsell)', 'add_to_next_box'],
+      ['refund_small', 'Refund up to the limit', 'refund_order'],
+      ['refund_large', 'Refund above the limit', 'refund_order'],
+      ['damaged_item', 'Damaged-item complaint', 'handoff_to_human'],
+      ['create_cod_order', 'Place a new COD order', 'create_cod_order'],
+      ['send_payment_link', 'Send a UPI payment link', 'send_payment_link'],
+      ['change_payment', 'Change payment details', 'none']
+    ];
+    const colors = { Auto: '#1E7A47', Approval: '#9A4A0E', Copilot: '#8C2232', Off: '#3A4152' };
+    const rows = defs.map(([key, label, tool]) => ({
+      label, tool,
+      modes: ['Auto', 'Approval', 'Copilot', 'Off'].map((name) => {
+        const on = this.state.modes[key] === name;
+        return {
+          name, on,
+          border: on ? '1px solid ' + colors[name] : '1px solid #C3CADB',
+          bg: on ? colors[name] : '#FFFFFF',
+          fg: on ? '#FFFFFF' : '#3A4152',
+          pick: () => this.setState({ modes: { ...this.state.modes, [key]: name } })
+        };
+      })
+    }));
+    return { rows };
+  }
+}
+</script>
+</body>
+</html>

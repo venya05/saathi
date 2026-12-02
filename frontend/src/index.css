@@ -1,0 +1,31 @@
+/* Design tokens — docs/UI_SPEC.md */
+:root {
+  --navy: #1B2A5C;
+  --navy-2: #2B3D78;
+  --saffron: #F2A25C;
+  --saffron-ink: #B35A12;
+  --saffron-ink-2: #9A4A0E;
+  --maroon: #8C2232;
+  --green: #1E7A47;
+  --red: #C23A3A;
+  --red-2: #B3261E;
+  --ink: #1C2030;
+  --muted: #545B6E;
+  --line: #DDE1EA;
+  --bg: #F5F6FA;
+  --tint-navy: #EEF1F8;
+  --tint-saffron: #FCEFE4;
+  --tint-maroon: #F8E9EC;
+  --tint-green: #E6F4EC;
+  --tint-grey: #F0F1F4;
+  --on-navy: #C9D2EA;
+  --on-navy-2: #DCE2F2;
+  --font-body: 'Inter', system-ui, sans-serif;
+  --font-head: 'Space Grotesk', sans-serif;
+}
+* { box-sizing: border-box; }
+body { margin: 0; font-family: var(--font-body); color: var(--ink); background: var(--bg); }
+a { color: var(--navy); }
+a:hover { color: #0F1A3D; }
+button { cursor: pointer; }
+button:disabled { cursor: not-allowed; opacity: 0.6; }

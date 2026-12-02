@@ -6,13 +6,14 @@ show a **"Sample data" / "Sample call"** pill whenever they are showing it.
 
 There are two kinds of mock:
 - **Mock-first (`mockable()`):** while mocks are on, the page uses sample data even if the backend is up.
-  These are the endpoints that weren't built yet. To switch one page to live data, replace `mockable(...)` with `api(...)` in that page (or turn mocks off).
+  Only Insights is still like this (its endpoints aren't built yet). To switch one page to live data, replace `mockable(...)` with `api(...)` in that page (or turn mocks off).
 - **Live-first (`liveOrMock()`, `useConsole()`):** the page always tries the backend first and uses sample data only if
   the backend can't be reached and mocks are on. These need no change when the backend is running.
 
 Backend routes present as of `100f650`: `/healthz`, `/api/customers/demo`, `/api/settings*`, `/api/integrations*`,
 `/api/approvals`, `/api/calls`, `/api/audit`, `/api/dashboard`, `/api/testlab/*` (incl. personas POST/DELETE),
-`/ws/call`, `/ws/console`, `/ws/listen/{call_id}`, and the first cut of `/api/sops*` + `/ws/sop` (Session 1 still building).
+`/ws/call`, `/ws/console`, `/ws/listen/{call_id}`, `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop`.
+Not built yet: `/api/insights/*` (Insights page stays on sample data).
 
 **Dev server:** one server, from `frontend/`: `npm run dev -- --port 5174 --strictPort` (the proxy defaults to
 the backend on `:8080`; set `BACKEND_PORT` only to point elsewhere). The backend must be restarted after Session 1
@@ -26,7 +27,7 @@ pulls in new routes (uvicorn runs without `--reload`).
 | Settings | `/settings` | `/api/settings*`, `/api/integrations*` | **Live-first** (`liveOrMock`). Sample: Publish applies in the tab only | Yes | Nothing to change |
 | Dashboard | `/dashboard` | `GET /api/dashboard?range=today\|7d\|30d` | **Live only** (no mock; sample file removed). Opens on "Today"; if today has no calls yet it switches to "Last 30 days" on first load | Yes (`bfe4941`, 30 seeded calls `c1da563`) | Done. Checked: 30d shows 30 calls / 90% / ₹5,394 / $0.15; 7d shows 4 calls; today is empty so it opens on 30d |
 | Test Call Lab | `/testlab` | `GET/POST/DELETE /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run); **Listen to the call** → `/ws/listen/{call_id}` | **Live only** (no mock). Needs the backend | Yes (`c210059`) | Done. Checked with text runs only: p5 (5/5 Pass); a new persona made in the UI ("Late delivery, Hindi", 3/3 Pass), then deleted. "+ New persona" form: name, language, scenario; "Delete persona" on custom personas only |
-| SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop` | **Mock-first** (`mocks/sops.ts`, scripted SOP Manager) | First cut landed (`100f650`); **not switched**: Session 1 is still building it | `lib/sop.ts`: REST wrappers `mockable` → `api`; `connectSop()` drop the `USE_MOCKS` branch. The editor's test polling reads `/api/testlab/runs/{id}` via `mockable` in `pages/SOPs.tsx` |
+| SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*` (with `X-Saathi-Role` + `X-Saathi-Name`), `/ws/sop?by=&role=&area=`; editor tests poll `/api/testlab/runs/{id}` | **Live only** (no mock; `mocks/sops.ts` and `mocks/testlab.ts` removed). Needs the backend | Yes (`100f650`) | Done. See "Train Saathi" below for what was checked |
 | Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Mock-first** (`mocks/insights.ts`); starts with the sample conversation | No routes yet | `pages/Insights.tsx`: 2 × `mockable` → `api`; drop the pre-filled sample turn |
 
 ## Fields the frontend reads that `docs/API.md` doesn't list yet
@@ -41,8 +42,24 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
 | Hook | Customer | "Answered in N ms" for the opening line, then "Last reply in N ms" | **Yes**: real voice + latency |
 | Call 1 Ramesh | Customer + Console | consent line, interruption tag, POL-SHIP-03 chip, OTP code, approval card → Approve → "Ho gaya" + WhatsApp follow-up, Memory Bank strip, permission log with `saathi-voice@desifuel` | **Yes** for the real call; the script covers the console |
 | Call 2 Priya | Customer + Console + Copilot | skip `₹1,798 saved`, `add_to_next_box +₹899 upsell`, OTP verified, refund → Copilot, Take over → summary / suggested reply (POL-REF-02) / prepared refund → Approve refund → Hand back → Tamil-English confirmation, follow-up, ticket closed | **Yes** for the real call |
-| Train Saathi | SOPs | spoken/typed rule → clarifying question → Live v1 → Draft v2 diff → 6/6 tests → Publish → Live v2 | No (scripted). Mic needs permission; with mocks the mic's "audio" always transcribes to the demo sentence |
+| Train Saathi | SOPs | typed rule → clarifying question (Hinglish, with quick replies) → Live v1 → Draft v2 diff (+ non-blocking conflicts) → 6/6 tests → Publish → Live v2 | **Yes** (real SOP Manager, Gemini Flash; a test run takes ~1.5–2 min and ~$0.5–1). **Reset before recording**, see below |
 | Proof | Settings, Dashboard, (Gemini Enterprise app) | modes, AI resolution %, revenue saved, cost per call | Settings: backend or sample. Dashboard: **backend** (seeded calls). Insights in the Gemini Enterprise app is outside this frontend |
+
+## Train Saathi: checked live (typed text only, `damaged_item_partial_refund`)
+- Run 1: the demo sentence → clarifying question in Hinglish with options ("Haan, bina photo ke (Approval mode)" /
+  "Nahi, photo zaroori rakhein") → option tapped → "Live v1 → Draft v2" diff (1 step added, 2 changed) with 3
+  non-blocking conflicts → tests 6 of 6 passed (~2 min) → chat offered "Publish" → published as Live v2 (via the
+  editor's Publish button) → **Undo last change** rolled back to Live v1.
+- Run 2 (re-test): Draft **v3** this time; 5 of 6 passed, 1 failed on a Gemini `504 DEADLINE_EXCEEDED` (infra, not a
+  check). Draft v3 was discarded with Undo. Not re-run, so **Publish from the chat's quick reply was not checked
+  end to end** (the editor's Publish button was).
+- End state: Live v1, no draft; v2 remains in history as *retired*.
+- **The demo will say "Draft v3", not "Draft v2"**: a rollback keeps version numbers, so the next draft is v3. For a
+  clean "Live v1 → Draft v2" take, reseed before recording (backend, Session 1 / you):
+  `cd backend && .venv/bin/python -m scripts.seed --reset`, then restart the backend. That also wipes approvals,
+  audit, OTPs, live calls, follow-ups, tickets and `sop_audit`, and reseeds the 30 past calls.
+- Audit rows show the acting name (`X-Saathi-Name`; the name is `localStorage["saathi.name"]`, default "Asha"); the one publish before that fix shows "Agent".
+- Typical failure to expect on camera: a Gemini 504 on one test persona fails the run; "Run tests" again.
 
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).

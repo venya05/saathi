@@ -1,7 +1,6 @@
 // SOP Manager (FR8) client: shapes, REST and the /ws/sop chat socket. Mirrors docs/API.md sections 3b and 4.
-import { mockable, USE_MOCKS } from './mock'
-import { wsUrl } from './ws'
-import * as M from '../mocks/sops'
+// LIVE data (no mocks): every call goes to the backend.
+import { api, wsUrl } from './ws'
 
 export type SopInput = {
   area?: string; title: string; group: string
@@ -52,33 +51,33 @@ export const getName = (): string => localStorage.getItem('saathi.name') || 'Ash
 
 const j = (method: string, body?: unknown): RequestInit => ({
   method, body: body === undefined ? undefined : JSON.stringify(body),
-  headers: { 'Content-Type': 'application/json', 'X-Saathi-Role': getRole() },
+  // X-Saathi-Name may only carry Latin-1 (fetch rejects other header bytes), so encode anything else.
+  headers: { 'Content-Type': 'application/json', 'X-Saathi-Role': getRole(), 'X-Saathi-Name': /^[\x20-\x7e]*$/.test(getName()) ? getName() : encodeURIComponent(getName()) },
 })
 const enc = encodeURIComponent
 
 // ---- REST ----
-export const listSops = () => mockable<SopRow[]>('/api/sops', M.listSops)
-export const getSop = (area: string) => mockable<SopDetail>(`/api/sops/${enc(area)}`, () => M.getSop(area))
-export const createSop = (s: SopInput) => mockable<SopVersion>('/api/sops', () => M.createSop(s), j('POST', s))
+export const listSops = () => api<SopRow[]>('/api/sops')
+export const getSop = (area: string) => api<SopDetail>(`/api/sops/${enc(area)}`)
+export const createSop = (s: SopInput) => api<SopVersion>('/api/sops', j('POST', s))
 export const saveDraft = (area: string, s: SopInput) =>
-  mockable<{ draft: SopVersion; diff: SopDiff; conflicts: Conflict[] }>(`/api/sops/${enc(area)}/draft`, () => M.saveDraft(area, s, 'editor'), j('PUT', s))
-export const testVersion = (area: string, v: number) => mockable<{ run_id: string }>(`/api/sops/${enc(area)}/versions/${v}/test`, () => M.testVersion(area, v), j('POST', {}))
-export const publishVersion = (area: string, v: number) => mockable<SopVersion>(`/api/sops/${enc(area)}/versions/${v}/publish`, () => M.publishVersion(area, v), j('POST', {}))
-export const rollback = (area: string) => mockable<{ live: SopVersion }>(`/api/sops/${enc(area)}/rollback`, () => M.rollback(area), j('POST', {}))
-export const listPolicies = () => mockable<Policy[]>('/api/policies', M.listPolicies)
-export const updatePolicy = (id: string, p: Partial<Policy>) => mockable<Policy>(`/api/policies/${enc(id)}`, () => M.updatePolicy(id, p), j('PUT', p))
-export const listGlossary = () => mockable<GlossaryEntry[]>('/api/glossary', M.listGlossary)
-export const addGlossary = (g: GlossaryEntry) => mockable<GlossaryEntry>('/api/glossary', () => M.addGlossary(g), j('POST', g))
-export const deleteGlossary = (slug: string) => mockable<{ deleted: string }>(`/api/glossary/${enc(slug)}`, () => M.deleteGlossary(slug), j('DELETE'))
+  api<{ draft: SopVersion; diff: SopDiff; conflicts: Conflict[] }>(`/api/sops/${enc(area)}/draft`, j('PUT', s))
+export const testVersion = (area: string, v: number) => api<{ run_id: string }>(`/api/sops/${enc(area)}/versions/${v}/test`, j('POST', {}))
+export const publishVersion = (area: string, v: number) => api<SopVersion>(`/api/sops/${enc(area)}/versions/${v}/publish`, j('POST', {}))
+export const rollback = (area: string) => api<{ live: SopVersion }>(`/api/sops/${enc(area)}/rollback`, j('POST', {}))
+export const listPolicies = () => api<Policy[]>('/api/policies')
+export const updatePolicy = (id: string, p: Partial<Policy>) => api<Policy>(`/api/policies/${enc(id)}`, j('PUT', p))
+export const listGlossary = () => api<GlossaryEntry[]>('/api/glossary')
+export const addGlossary = (g: GlossaryEntry) => api<GlossaryEntry>('/api/glossary', j('POST', g))
+export const deleteGlossary = (slug: string) => api<{ deleted: string }>(`/api/glossary/${enc(slug)}`, j('DELETE'))
 export const slugify = (g: GlossaryEntry) => g.slug ?? g.term.toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-|-$/g, '')
 
 // ---- chat socket ----
 export type SopSocket = { send: (m: SopClientMsg) => void; sendAudio: (pcm: ArrayBuffer) => void; close: () => void }
 export type SopSocketHandlers = { onMessage: (m: SopServerMsg) => void; onState: (s: 'connecting' | 'open' | 'closed') => void }
 
-/** Opens /ws/sop (or the scripted mock). Reconnects are left to the caller (re-mount). */
+/** Opens /ws/sop. Reconnects are left to the caller (re-mount). */
 export function connectSop(area: string | null, h: SopSocketHandlers): SopSocket {
-  if (USE_MOCKS) return M.mockSopSocket(area, h)
   const q = new URLSearchParams({ by: getName(), role: getRole() })
   if (area) q.set('area', area)
   h.onState('connecting')

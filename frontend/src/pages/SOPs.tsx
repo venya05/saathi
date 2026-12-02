@@ -3,13 +3,12 @@
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import TrainSaathi from '../components/TrainSaathi'
-import { USE_MOCKS, mockable } from '../lib/mock'
 import {
   ALL_TOOLS, GROUPS, addGlossary, createSop, deleteGlossary, getRole, getSop, listGlossary, listPolicies, listSops, publishVersion, saveDraft, setRole, slugify, testVersion, updatePolicy,
   type GlossaryEntry, type Policy, type SopDetail, type SopInput, type SopRole, type SopRow, type SopVersion,
 } from '../lib/sop'
-import { mockGetRun } from '../mocks/testlab'
 import type { TestRun } from './TestLab'
+import { api } from '../lib/ws'
 
 type Tab = 'sops' | 'policies' | 'glossary'
 type Run = { area: string; run_id: string; version: number; r: TestRun }
@@ -34,7 +33,6 @@ export default function SOPs() {
           <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--muted)' }}>Saathi follows only live SOPs. Write steps in plain words, test them, then publish.</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 12, alignItems: 'center' }}>
-          {USE_MOCKS && <span style={badge(false)}>Sample data</span>}
           <label style={{ fontSize: 13, color: 'var(--muted)', display: 'flex', alignItems: 'center', gap: 6 }}>
             Acting as
             <select value={role} onChange={(e) => { setRole(e.target.value as SopRole); setRoleState(e.target.value as SopRole) }}
@@ -179,7 +177,7 @@ function Editor({ v, d, onSaved, run, setRun }: { v: SopVersion; d: SopDetail; o
     if (!run || run.r.status === 'done' || run.r.status === 'passed' || run.r.status === 'failed' || run.r.status === 'error') return
     const t = setTimeout(async () => {
       try {
-        const r = await mockable<TestRun>(`/api/testlab/runs/${run.run_id}`, () => mockGetRun(run.run_id))
+        const r = await api<TestRun>(`/api/testlab/runs/${run.run_id}`)
         setRun((x) => (x && x.run_id === run.run_id ? { ...x, r } : x))
         if (r.status !== 'running' && r.status !== 'queued') onSaved()
       } catch (e) { setMsg({ ok: false, text: `Could not read the test run: ${(e as Error).message}` }) }
@@ -346,7 +344,7 @@ function TestBanner({ run, v, dirty }: { run: Run | null; v: SopVersion; dirty: 
     const { results, status } = run.r
     const passed = results.filter((r) => r.pass).length
     if (status === 'running' || status === 'queued') {
-      return <div role="status" style={{ fontSize: 14, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: 12 }}>Test Call Lab is calling Saathi with the draft… {results.length} done so far.</div>
+      return <div role="status" style={{ fontSize: 14, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: 12 }}>Test Call Lab is calling Saathi with the draft… {results.filter((r) => r.pass != null).length} of {results.length || "the"} test calls done.</div>
     }
     const ok = results.length > 0 && passed === results.length
     const names = results.map((r) => r.name ?? r.persona_id).join('; ')

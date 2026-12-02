@@ -82,6 +82,7 @@ app.add_middleware(
 )
 
 
+@app.get("/api/health")  # Cloud Run's front end reserves /healthz (Google 404 page), so the deployed page uses this
 @app.get("/healthz")
 async def healthz():
     return {"ok": True, "model": config.LIVE_MODEL, "location": config.GEMINI_LOCATION, "vertex": config.USE_VERTEX}

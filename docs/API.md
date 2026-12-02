@@ -318,7 +318,7 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
-| GET | `/healthz` | | `{ "ok": true, "model": "gemini-3.8-live", "location": "asia-south1", "vertex": true }` |
+| GET | `/api/health` (same as `/healthz`; **use this one**: on Cloud Run `/healthz` is reserved by Google's front end and returns a Google 404 page) | | `{ "ok": true, "model": "gemini-3.8-live", "location": "asia-south1", "vertex": true }` |
 | GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
 | GET | `/api/settings` | | `{ tools: [{key, label, tool, mode}], limits: {...} }`; one row per action (e.g. `refund_small`, `refund_large`, `damaged_item` all use `refund_order`) |
 | PUT | `/api/settings/tools/{key}` | `{ "mode": "approval" }` | updated row (by action key); applies on the next tool call |

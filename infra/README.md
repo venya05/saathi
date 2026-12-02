@@ -41,3 +41,7 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 | Created | Resource | How to delete |
 |---|---|---|
 | 3 Dec | Agent Runtime instance `saathi-memory` (Memory Bank + Sessions), `projects/600330135806/locations/asia-south1/reasoningEngines/2883403273144893440` | `teardown.sh` (force delete, includes memories + sessions) |
+| 3 Dec | Cloud Run service `saathi-backend` (asia-south1), https://saathi-backend-600330135806.asia-south1.run.app, min 0 / max 1 | `teardown.sh` |
+| 3 Dec | Artifact Registry repo `saathi` (asia-south1) | `teardown.sh` |
+| 3 Dec | Secret Manager secret `demo-access-code` | `gcloud secrets delete demo-access-code` |
+| 3 Dec | Service accounts `saathi-backend@`, `saathi-build@` (+ project IAM bindings) | `gcloud iam service-accounts delete ...` |

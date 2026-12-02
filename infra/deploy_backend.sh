@@ -66,6 +66,15 @@ gcloud artifacts repositories describe "$REPO" --location "$REGION" >/dev/null 2
   gcloud artifacts repositories create "$REPO" --repository-format docker --location "$REGION" \
     --description "Saathi images (deleted by infra/teardown.sh)"
 
+echo "== Build service account (Cloud Build's default compute account has no storage access in this org)"
+BUILD_SA="saathi-build@${PROJECT}.iam.gserviceaccount.com"
+gcloud iam service-accounts describe "$BUILD_SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create saathi-build --display-name "Saathi image builds (Cloud Build)"
+for role in roles/cloudbuild.builds.builder roles/artifactregistry.writer roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${BUILD_SA}" --role "$role" \
+    --condition=None >/dev/null
+done
+
 echo "== Build (Cloud Build, Dockerfile at backend/Dockerfile, context = repo root)"
 cd "$ROOT"
 CB="$(mktemp -t saathi-cloudbuild.XXXXXX).yaml"
@@ -74,6 +83,9 @@ steps:
 - name: gcr.io/cloud-builders/docker
   args: ["build", "-f", "backend/Dockerfile", "-t", "${IMAGE}", "."]
 images: ["${IMAGE}"]
+serviceAccount: projects/${PROJECT}/serviceAccounts/${BUILD_SA}
+options:
+  logging: CLOUD_LOGGING_ONLY
 EOF
 gcloud builds submit . --region "$REGION" --config "$CB"
 rm -f "$CB"
@@ -90,6 +102,6 @@ gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-accou
   --set-secrets DEMO_ACCESS_CODE=demo-access-code:latest
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
-echo "== Smoke test ${URL}/healthz"
-curl -fsS "${URL}/healthz" && echo
+echo "== Smoke test ${URL}/api/health  (/healthz is reserved by Cloud Run)"
+curl -fsS "${URL}/api/health" && echo
 echo "Backend URL: ${URL}   (infra/deploy_frontend.sh reads it from Cloud Run)"

@@ -1,8 +1,9 @@
 """ADK agent for the voice call.
 
-The instruction is a template; ADK fills {customer_context} and {opening_language} from session
-state, so one agent/runner serves every call. Tools are registered on build-order day 2
-(every tool goes through permissions.check()); get_sop(area) loads one SOP on demand.
+The instruction is a template; ADK fills {customer_context}, {opening_language} and {glossary} from
+session state. build_agent() is called per call with only the tools whose connector is switched on
+(Integrations screen). Every tool is wrapped by tools.saathi_tool -> permissions.check()/decide().
+get_sop(area) loads one SOP on demand; search_policy returns policy text + ID.
 """
 from __future__ import annotations
 
@@ -42,11 +43,32 @@ VOICE STYLE:
 
 SAFETY:
 - Caller ID is NOT identity verification. Never ask for card numbers, CVV, UPI PIN or passwords.
-- Never invent orders, dates or policies. If you do not know, say so.
-- In this build you can read the account details below but cannot change anything yet. If the caller
-  asks for a change (address, refund, cancel), confirm the details back and say a teammate will
-  complete it.
-- If the caller asks for a human, say you are connecting them to a teammate.
+- Never invent orders, dates, prices or policies. Use your tools; if you don't know, say so.
+- Never read out or repeat OTP digits yourself.
+
+HOW YOU WORK (tools):
+- Before acting on a request, call get_sop with its area (orders, address, subscriptions, returns,
+  refunds, new_orders) and follow its steps. If get_sop finds nothing, offer a teammate.
+- Use get_orders for order status; search_policy when a rule matters. Mention the policy naturally,
+  e.g. "policy ke hisaab se packing se pehle address badal sakte hain".
+- Address changes, refunds and cancellations need an OTP first: send_otp, ask the caller to read the
+  6-digit SMS code, verify_otp. Read pincodes back digit by digit before changing an address.
+- Tool results decide what you may say:
+  - "pending_approval": say you're quickly checking with the team (it takes a few seconds), then wait
+    for the [System] message. Never say it's done before that.
+  - "not_allowed" or "handed_to_human": apologise briefly and offer / confirm a teammate.
+  - "make_one_offer": make exactly that one offer. Never a second offer. If declined, cancel.
+  - "otp_required": do the OTP steps, then retry.
+- After a change is done, send a short confirmation with send_followup (simple English).
+- Cancel requests: ask the reason once, then call cancel_subscription; it tells you the ONE offer.
+- Upsell at most once per call, only after the caller's request is solved and they sound happy,
+  never if they are upset or a teammate was involved: one sentence, e.g. the new Mango flavour in the
+  next box (add_to_next_box). If they say no, drop it.
+- Messages in [System: ...] come from DesiFuel's system, not the caller. Follow them.
+- If the caller asks for a person, call handoff_to_human.
+
+GLOSSARY (names you may hear; spell them like this):
+{glossary}
 
 WHAT YOU KNOW ABOUT THIS CALLER (loaded from DesiFuel's systems by phone number):
 {customer_context}
@@ -103,10 +125,18 @@ def render_customer_context(pre: dict[str, Any]) -> str:
     return "\n".join(lines)
 
 
-root_agent = Agent(
-    name="saathi",
-    model=config.LIVE_MODEL,
-    description="DesiFuel voice support agent",
-    instruction=INSTRUCTION,
-    tools=[],  # day 2: 14 tools + get_sop, all behind permissions.check()
-)
+def render_glossary(entries: list[dict[str, Any]]) -> str:
+    by_type: dict[str, list[str]] = {}
+    for g in entries:
+        by_type.setdefault(g["type"], []).append(f'{g["term"]} ({g["note"]})' if g.get("note") else g["term"])
+    return "\n".join(f"- {t}: {', '.join(v)}" for t, v in sorted(by_type.items()))
+
+
+def build_agent(tools: list[Any]) -> Agent:
+    return Agent(
+        name="saathi",
+        model=config.LIVE_MODEL,
+        description="DesiFuel voice support agent",
+        instruction=INSTRUCTION,
+        tools=tools,
+    )

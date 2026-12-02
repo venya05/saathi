@@ -36,7 +36,7 @@ LISTS = {
     "policies": ("policies", "id"),
     "sops": ("sops", "area"),
     "glossary": ("glossary", "term"),
-    "settings": ("settings", "tool"),
+    "settings": ("settings", "key"),
     "integrations": ("integrations", "connector"),
     "calls": ("calls", "id"),
 }

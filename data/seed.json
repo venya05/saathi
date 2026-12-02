@@ -158,7 +158,8 @@
       "pincode": "560034",
       "payment": "COD",
       "courier": "Delhivery",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-12"
     },
     {
       "id": "4401",
@@ -175,7 +176,8 @@
       "pincode": "560038",
       "payment": "UPI",
       "courier": "Blue Dart",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-04"
     },
     {
       "id": "4402",
@@ -192,7 +194,8 @@
       "pincode": "600020",
       "payment": "UPI",
       "courier": "Ecom Express",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-03"
     },
     {
       "id": "4403",
@@ -209,7 +212,8 @@
       "pincode": "400053",
       "payment": "COD",
       "courier": "Shadowfax",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-29"
     },
     {
       "id": "4404",
@@ -226,7 +230,8 @@
       "pincode": "110017",
       "payment": "UPI",
       "courier": "Delhivery",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-05"
     },
     {
       "id": "4405",
@@ -243,7 +248,8 @@
       "pincode": "700091",
       "payment": "UPI",
       "courier": "Blue Dart",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-04"
     },
     {
       "id": "4406",
@@ -260,7 +266,8 @@
       "pincode": "500032",
       "payment": "COD",
       "courier": "Ecom Express",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-03"
     },
     {
       "id": "4407",
@@ -277,7 +284,8 @@
       "pincode": "600042",
       "payment": "UPI",
       "courier": "Shadowfax",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-21"
     },
     {
       "id": "4408",
@@ -294,7 +302,8 @@
       "pincode": "560034",
       "payment": "UPI",
       "courier": "Delhivery",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-06"
     },
     {
       "id": "4409",
@@ -311,7 +320,8 @@
       "pincode": "560038",
       "payment": "COD",
       "courier": "Blue Dart",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-05"
     },
     {
       "id": "4410",
@@ -328,7 +338,8 @@
       "pincode": "600020",
       "payment": "UPI",
       "courier": "Ecom Express",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-24"
     },
     {
       "id": "4411",
@@ -345,7 +356,8 @@
       "pincode": "400053",
       "payment": "UPI",
       "courier": "Shadowfax",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-27"
     },
     {
       "id": "4412",
@@ -362,7 +374,8 @@
       "pincode": "110017",
       "payment": "COD",
       "courier": "Delhivery",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-06"
     },
     {
       "id": "4413",
@@ -379,7 +392,8 @@
       "pincode": "700091",
       "payment": "UPI",
       "courier": "Blue Dart",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-04"
     },
     {
       "id": "4414",
@@ -396,7 +410,8 @@
       "pincode": "500032",
       "payment": "UPI",
       "courier": "Ecom Express",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-03"
     },
     {
       "id": "4415",
@@ -413,7 +428,8 @@
       "pincode": "600042",
       "payment": "COD",
       "courier": "Shadowfax",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-30"
     },
     {
       "id": "4416",
@@ -430,7 +446,8 @@
       "pincode": "560034",
       "payment": "UPI",
       "courier": "Delhivery",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-06"
     },
     {
       "id": "4417",
@@ -447,7 +464,9 @@
       "pincode": "560034",
       "payment": "UPI",
       "courier": "Blue Dart",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-03",
+      "eta_note": "tomorrow evening"
     },
     {
       "id": "4418",
@@ -464,7 +483,8 @@
       "pincode": "600020",
       "payment": "COD",
       "courier": "Ecom Express",
-      "return_status": null
+      "return_status": null,
+      "eta": "2026-12-04"
     },
     {
       "id": "4419",
@@ -481,7 +501,8 @@
       "pincode": "400053",
       "payment": "UPI",
       "courier": "Shadowfax",
-      "return_status": null
+      "return_status": null,
+      "delivered_on": "2026-11-18"
     },
     {
       "id": "3982",
@@ -503,7 +524,8 @@
       "payment": "UPI",
       "courier": "Ecom Express",
       "return_status": null,
-      "note": "box arrived damaged"
+      "note": "box arrived damaged",
+      "delivered_on": "2026-11-30"
     }
   ],
   "subscriptions": [
@@ -829,72 +851,263 @@
     {
       "term": "UPI",
       "type": "term"
+    },
+    {
+      "term": "560038",
+      "type": "pincode",
+      "note": "Indiranagar, Bengaluru"
+    },
+    {
+      "term": "560034",
+      "type": "pincode",
+      "note": "Koramangala, Bengaluru"
+    },
+    {
+      "term": "600020",
+      "type": "pincode",
+      "note": "Adyar, Chennai"
+    },
+    {
+      "term": "600042",
+      "type": "pincode",
+      "note": "Velachery, Chennai"
+    },
+    {
+      "term": "400053",
+      "type": "pincode",
+      "note": "Andheri West, Mumbai"
+    },
+    {
+      "term": "110017",
+      "type": "pincode",
+      "note": "Saket, New Delhi"
+    },
+    {
+      "term": "700091",
+      "type": "pincode",
+      "note": "Salt Lake, Kolkata"
+    },
+    {
+      "term": "500032",
+      "type": "pincode",
+      "note": "Gachibowli, Hyderabad"
+    },
+    {
+      "term": "Whitefield",
+      "type": "place"
+    },
+    {
+      "term": "HSR Layout",
+      "type": "place"
+    },
+    {
+      "term": "Jayanagar",
+      "type": "place"
+    },
+    {
+      "term": "T. Nagar",
+      "type": "place"
+    },
+    {
+      "term": "Anna Nagar",
+      "type": "place"
+    },
+    {
+      "term": "Powai",
+      "type": "place"
+    },
+    {
+      "term": "Bandra",
+      "type": "place"
+    },
+    {
+      "term": "Pune",
+      "type": "place"
+    },
+    {
+      "term": "Xpressbees",
+      "type": "courier"
+    },
+    {
+      "term": "India Post",
+      "type": "courier"
+    },
+    {
+      "term": "Mango",
+      "type": "product",
+      "note": "Whey Protein Mango flavour, new"
+    },
+    {
+      "term": "Chocolate",
+      "type": "product"
+    },
+    {
+      "term": "Plant Protein",
+      "type": "product"
+    },
+    {
+      "term": "Electrolyte Mix",
+      "type": "product"
+    },
+    {
+      "term": "Peanut Butter",
+      "type": "product"
+    },
+    {
+      "term": "Protein Bar",
+      "type": "product"
+    },
+    {
+      "term": "Shaker Bottle",
+      "type": "product"
+    },
+    {
+      "term": "OTP",
+      "type": "term"
+    },
+    {
+      "term": "AWB",
+      "type": "term",
+      "note": "air waybill / tracking number"
+    },
+    {
+      "term": "pickup",
+      "type": "term"
     }
   ],
   "settings": [
     {
+      "key": "get_orders",
+      "label": "Track an order",
       "tool": "get_orders",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "search_policy",
+      "label": "Answer from your policies",
       "tool": "search_policy",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "update_address",
+      "label": "Change delivery address",
       "tool": "update_address",
-      "mode": "approval"
+      "mode": "approval",
+      "visible": true
     },
     {
+      "key": "create_return",
+      "label": "Start a return or exchange",
       "tool": "create_return",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "skip_subscription",
+      "label": "Skip or pause a subscription",
       "tool": "skip_subscription",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "cancel_subscription",
+      "label": "Cancel a subscription (after one offer)",
       "tool": "cancel_subscription",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "add_to_next_box",
+      "label": "Add an item to the next box (upsell)",
       "tool": "add_to_next_box",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "refund_small",
+      "label": "Refund up to the limit",
       "tool": "refund_order",
-      "mode": "rule"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "refund_large",
+      "label": "Refund above the limit",
+      "tool": "refund_order",
+      "mode": "approval",
+      "visible": true
+    },
+    {
+      "key": "damaged_item",
+      "label": "Damaged-item complaint",
+      "tool": "refund_order",
+      "mode": "copilot",
+      "visible": true
+    },
+    {
+      "key": "create_cod_order",
+      "label": "Place a new COD order",
       "tool": "create_cod_order",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
+      "key": "send_payment_link",
+      "label": "Send a UPI payment link",
       "tool": "send_payment_link",
-      "mode": "auto"
+      "mode": "auto",
+      "visible": true
     },
     {
-      "tool": "send_otp",
-      "mode": "auto"
-    },
-    {
-      "tool": "verify_otp",
-      "mode": "auto"
-    },
-    {
-      "tool": "send_followup",
-      "mode": "auto"
-    },
-    {
-      "tool": "create_ticket",
-      "mode": "auto"
-    },
-    {
-      "tool": "handoff_to_human",
-      "mode": "auto"
-    },
-    {
+      "key": "change_payment",
+      "label": "Change payment details",
       "tool": "change_payment_details",
-      "mode": "off"
+      "mode": "off",
+      "visible": true
+    },
+    {
+      "key": "get_sop",
+      "label": "Load an SOP",
+      "tool": "get_sop",
+      "mode": "auto",
+      "visible": false
+    },
+    {
+      "key": "send_otp",
+      "label": "Send an OTP",
+      "tool": "send_otp",
+      "mode": "auto",
+      "visible": false
+    },
+    {
+      "key": "verify_otp",
+      "label": "Verify an OTP",
+      "tool": "verify_otp",
+      "mode": "auto",
+      "visible": false
+    },
+    {
+      "key": "send_followup",
+      "label": "Send a follow-up message",
+      "tool": "send_followup",
+      "mode": "auto",
+      "visible": false
+    },
+    {
+      "key": "create_ticket",
+      "label": "Create a ticket",
+      "tool": "create_ticket",
+      "mode": "auto",
+      "visible": false
+    },
+    {
+      "key": "handoff_to_human",
+      "label": "Hand the call to a person",
+      "tool": "handoff_to_human",
+      "mode": "auto",
+      "visible": false
     }
   ],
   "limits": {
@@ -913,7 +1126,8 @@
       "consumer court",
       "consumer forum",
       "police complaint"
-    ]
+    ],
+    "damaged_item_note": "Damaged items above refund_auto_max_inr use the damaged_item mode."
   },
   "integrations": [
     {

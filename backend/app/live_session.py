@@ -31,8 +31,8 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import config, flash, store
-from .agent import LANG_NAMES, render_customer_context, root_agent
+from . import calls, config, flash, permissions, store, tools
+from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary
 from .hub import hub
 from .privacy import mask_phone, mask_text
 
@@ -40,7 +40,7 @@ log = logging.getLogger("saathi.live")
 
 APP_NAME = "saathi"
 _session_service = InMemorySessionService()  # day 4: Agent Runtime Sessions + Memory Bank
-_runner = Runner(app_name=APP_NAME, agent=root_agent, session_service=_session_service)
+TOOLS = tools.load_all()  # every entry is wrapped by saathi_tool -> permissions
 
 IN_RATE, OUT_RATE = 16000, 24000
 WRAP_UP_LEAD_S = 20  # ask the AI to wrap up this long before the cap
@@ -117,6 +117,26 @@ class LiveCall:
         self.latencies: list[int] = []
         self.interruptions = 0
         self.lang = lang_hint or "hinglish"
+        # permission / retention state (read by permissions.py, retention.py and the tools)
+        self.customer_id = ""
+        self.otp: dict[str, Any] | None = None
+        self.otp_codes: list[str] = []  # in memory only, so transcripts can mask them
+        self._pending_inject: list[str] = []
+        self.otp_verified = False
+        self.offers_made = 0
+        self.upsell_done = False
+        self.escalated = False
+        self.mood = "neutral"
+        self.cancel_intent = False
+        self.cancel_reason: str | None = None
+        self.actions_done = 0
+        self.pending_approvals = 0
+        self.no_sop_hits = 0
+        self.sops_loaded: set[str] = set()
+        self.outcomes: list[dict[str, Any]] = []
+        self.tool_calls: dict[str, dict[str, Any]] = {}
+        self.followups: list[dict[str, Any]] = []
+        self.state = "autopilot"
         # cost accounting
         self.out_audio_bytes = 0
         self.in_audio_bytes = 0
@@ -157,39 +177,121 @@ class LiveCall:
         self._bg.add(t)
         t.add_done_callback(self._bg.discard)
 
-    def _summary(self, state: str = "autopilot") -> dict[str, Any]:
+    def _summary(self) -> dict[str, Any]:
         c = self.pre["customer"]
         return {
             "call_id": self.call_id, "customer_id": c["id"], "name": c["name"],
-            "phone_masked": mask_phone(c["phone"]), "lang": self.lang, "reason": None, "state": state,
-            "pending_approvals": 0, "otp_verified": False, "mood": "neutral", "dispute_risk": "low",
+            "phone_masked": mask_phone(c["phone"]), "lang": self.lang, "reason": self.reason(), "state": self.state,
+            "pending_approvals": self.pending_approvals, "otp_verified": self.otp_verified, "mood": self.mood,
+            "dispute_risk": "low",
             "started_at": self.started_ms,
             "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None,
             "customer": {"ltv_inr": c["ltv_inr"], "channel": c["channel"],
                          "subscriptions": [s["id"] for s in self.pre["subscriptions"]]},
         }
 
+    # ------------------------------------------------------------------ hooks for tools / approvals
+    def reason(self) -> str | None:
+        for tc in reversed(list(self.tool_calls.values())):
+            if tc["tool"] not in ("get_sop", "search_policy", "send_otp", "verify_otp", "send_followup"):
+                return tc.get("summary") or tc["tool"]
+        return None
+
+    def publish_summary(self) -> None:
+        if self.call_id in hub.calls:
+            hub.calls[self.call_id] = self._summary()
+            hub.publish({"type": "call_updated", "call": hub.calls[self.call_id]})
+
+    def emit_tool(self, tc: dict[str, Any]) -> None:
+        """Tool-call chip on the console (same id updates the same chip)."""
+        tc = {**tc, "turn_id": f"t{self._turn_seq}", "agent_identity": config.AGENT_IDENTITY}
+        self.tool_calls[tc["id"]] = tc
+        self._console({"type": "tool_call", **tc})
+        if tc["status"] not in ("running",):
+            log.info("[%s] TOOL %s [%s/%s] %s", self.call_id, tc["tool"], tc.get("mode"), tc["status"], tc.get("summary", ""))
+            self.publish_summary()
+
+    async def customer_status(self, state: str) -> None:
+        await self._send({"type": "status", "state": state})
+
+    async def push_followup(self, text: str, channel: str | None = None) -> None:
+        msg = {"channel": channel or self.pre["customer"]["channel"], "text": text, "ts": int(time.time() * 1000)}
+        self.followups.append(msg)
+        await self._send({"type": "followup", **msg})
+        # Console sees follow-ups masked (OTP codes go only to the console via otp_sent).
+        self._console({"type": "followup", **msg, "text": self.mask(text)})
+        if not self.dry_run:
+            self._spawn(store.add_doc("followups", {"call_id": self.call_id, "customer_id": self.customer_id,
+                                                    **msg, "text": self.mask(text)}))
+
+    def mask(self, text: str) -> str:
+        return mask_text(text, self.otp_codes)
+
+    def inject_after_turn(self, text: str, max_wait_s: float = 2.5) -> None:
+        """Like inject(), but lets Saathi finish her current sentence first (max max_wait_s)."""
+        if self.agent_turn is None:
+            self.inject(text)
+            return
+        self._pending_inject.append(text)
+
+        async def flush_later() -> None:
+            await asyncio.sleep(max_wait_s)
+            self._flush_injects()
+
+        self._spawn(flush_later())
+
+    def _flush_injects(self) -> None:
+        while self._pending_inject:
+            self.inject(self._pending_inject.pop(0))
+
+    def inject(self, text: str) -> None:
+        """System message into the live conversation (approval results, supervisor notes)."""
+        if not self.queue.closed:
+            self.queue.send_content(types.Content(role="user", parts=[types.Part(text=text)]))
+
+    def log_outcome(self, kind: str, reason: str | None = None, value_inr: int = 0, detail: str = "") -> None:
+        self.outcomes.append({"kind": kind, "reason": reason, "value_inr": value_inr, "detail": detail})
+        log.info("[%s] OUTCOME %s reason=%s value=Rs %s %s", self.call_id, kind, reason, value_inr, detail)
+
+    async def handoff(self, reason: str, trigger: str, prepared: dict[str, Any] | None = None) -> None:
+        """Switch the call to Copilot. Day 4 adds the Copilot panel, Take over and Hand back."""
+        self.escalated = True
+        self.state = "copilot"
+        await self.customer_status("human")
+        self._console({"type": "copilot_brief", "summary": reason, "suggested_reply": "", "trigger": trigger,
+                       "prepared_action": prepared})
+        self.publish_summary()
+        log.info("[%s] HANDOFF (%s): %s", self.call_id, trigger, reason)
+
     # ------------------------------------------------------------------ run
     async def run(self) -> None:
-        self.pre, glossary = await asyncio.gather(store.preload(self.phone), store.glossary_terms())
+        self.pre, glossary, tool_names = await asyncio.gather(
+            store.preload(self.phone), store.glossary(), permissions.available_tools(list(TOOLS)))
         t_pre = time.monotonic()
         if not self.pre:
             await self._send({"type": "error", "message": "Unknown caller number (demo uses seeded customers)."})
             await self.ws.close()
             return
         cust = self.pre["customer"]
+        self.customer_id = cust["id"]
         self.lang = self.lang_hint or cust["preferred_language"]
+        calls.active[self.call_id] = self
 
         session = await _session_service.create_session(
             app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
             state={"customer_context": render_customer_context(self.pre),
-                   "opening_language": LANG_NAMES.get(self.lang, "Hinglish")},
+                   "opening_language": LANG_NAMES.get(self.lang, "Hinglish"),
+                   "glossary": render_glossary(glossary)},
         )
+        # Integrations screen: a switched-off connector removes its tools from this call's agent.
+        self.runner = Runner(app_name=APP_NAME, agent=build_agent([TOOLS[n] for n in tool_names]),
+                             session_service=_session_service)
+        log.info("[%s] tools: %s", self.call_id, ", ".join(tool_names))
         run_config = RunConfig(
             response_modalities=["AUDIO"],
             speech_config=types.SpeechConfig(voice_config=types.VoiceConfig(
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=config.VOICE_NAME))),
-            input_audio_transcription=types.AudioTranscriptionConfig(custom_vocabulary=glossary[:100] or None),
+            input_audio_transcription=types.AudioTranscriptionConfig(custom_vocabulary=[g["term"] for g in glossary][:100] or None),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             # Server VAD is the relaxed backstop; our endpointer drives fast end-of-turn. Start-of-speech
             # stays HIGH so barge-in is fast; end-of-speech is LOW + 800 ms so mid-sentence pauses survive.
@@ -271,6 +373,7 @@ class LiveCall:
         await asyncio.gather(*tasks, return_exceptions=True)
         for t in list(self._bg):
             t.cancel()
+        calls.active.pop(self.call_id, None)
         if self.t_start is None:  # pre-warmed but never started: nothing billed, nothing to announce
             log.info("[%s] pre-warmed Live session closed unused (reason=%s, open %.1fs)", self.call_id,
                      self.end_reason, time.monotonic() - self.t_open)
@@ -356,7 +459,7 @@ class LiveCall:
 
     # ------------------------------------------------------------------ Gemini -> browser
     async def downstream(self, user_id: str, session_id: str, run_config: RunConfig) -> None:
-        async for ev in _runner.run_live(user_id=user_id, session_id=session_id,
+        async for ev in self.runner.run_live(user_id=user_id, session_id=session_id,
                                          live_request_queue=self.queue, run_config=run_config):
             now = time.monotonic()
             if ev.error_code:
@@ -386,7 +489,7 @@ class LiveCall:
                 else:
                     t["text"] += ev.output_transcription.text
                 await self._send({"type": "caption", "turn_id": t["turn_id"], "role": "agent",
-                                  "text": mask_text(t["text"]), "partial": True, "lang": self.lang})
+                                  "text": self.mask(t["text"]), "partial": True, "lang": self.lang})
 
             if ev.interrupted:
                 if self.agent_turn is not None:
@@ -419,9 +522,10 @@ class LiveCall:
     async def finish_agent_turn(self, now: float, interrupted: bool) -> None:
         t, self.agent_turn = self.agent_turn, None
         self.last_agent_end_at = now
+        self._flush_injects()
         if t is None:
             return
-        text = mask_text(t["text"].strip())
+        text = self.mask(t["text"].strip())
         if t["latency_ms"] is not None:
             self.latencies.append(t["latency_ms"])
         await self._send({"type": "caption", "turn_id": t["turn_id"], "role": "agent", "text": text, "partial": False, "lang": self.lang})
@@ -443,7 +547,7 @@ class LiveCall:
             self.customer_partial = {"turn_id": self._next_turn(), "text": ""}
         cp = self.customer_partial
         cp["text"] = text if final else cp["text"] + text
-        masked = mask_text(cp["text"].strip())
+        masked = self.mask(cp["text"].strip())
         await self._send({"type": "caption", "turn_id": cp["turn_id"], "role": "customer", "text": masked, "partial": not final})
         if not final:
             return

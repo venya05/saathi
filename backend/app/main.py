@@ -13,10 +13,11 @@ import logging
 import time
 from contextlib import asynccontextmanager
 
-from fastapi import FastAPI, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
+from pydantic import BaseModel
 
-from . import config, store
+from . import approvals, calls, config, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -94,10 +95,123 @@ async def ws_console(ws: WebSocket):
                 msg = json.loads(raw)
             except ValueError:
                 continue
-            # Console actions (approve, whisper, take_over, hand_back...) arrive on days 3-4.
-            await ws.send_json({"type": "ack", "req": msg.get("req"), "ok": False, "error": "not implemented yet"})
+            ok, err = await console_action(msg)
+            await ws.send_json({"type": "ack", "req": msg.get("req"), "ok": ok, "error": err})
     except WebSocketDisconnect:
         pass
     finally:
         sender.cancel()
         hub.unsubscribe(q)
+
+
+async def console_action(msg: dict) -> tuple[bool, str | None]:
+    t = msg.get("type")
+    if t in ("approve", "reject"):
+        return await approvals.resolve(msg.get("approval_id", ""), "approved" if t == "approve" else "rejected",
+                                       by="supervisor", reason=msg.get("reason", ""))
+    call = calls.get(msg.get("call_id", ""))
+    if call is None:
+        return False, "call not found"
+    if t == "whisper":
+        text = (msg.get("text") or "").strip()
+        if not text:
+            return False, "empty whisper"
+        call.inject(f"[System: private note from your supervisor (the caller cannot hear this): {text}. "
+                    "Use it in your next reply if relevant.]")
+        hub.publish({"type": "transcript", "call_id": call.call_id, "turn_id": f"w{int(time.time() * 1000)}",
+                     "role": "system", "text": f"Whisper to Saathi: {text}", "partial": False, "ts": int(time.time() * 1000)})
+        return True, None
+    if t == "end_call":
+        call.end_reason = "agent_closed"
+        call.queue.close()
+        await call.ws.close()
+        return True, None
+    return False, f"'{t}' arrives with Copilot (day 4)"
+
+
+# ---------------------------------------------------------------- REST: settings, integrations, approvals, audit
+MODES = ("auto", "approval", "copilot", "off")
+
+
+class ModeIn(BaseModel):
+    mode: str
+
+
+class ConnectedIn(BaseModel):
+    connected: bool
+
+
+@app.get("/api/settings")
+async def get_settings():
+    cfg = await store.config_snapshot()
+    rows = sorted(cfg["settings"].values(), key=lambda s: SETTINGS_ORDER.index(s["key"]) if s["key"] in SETTINGS_ORDER else 99)
+    return {"tools": [{k: r[k] for k in ("key", "label", "tool", "mode")} for r in rows if r.get("visible", True)],
+            "limits": cfg["limits"], "published_at": cfg["limits"].get("published_at")}
+
+
+SETTINGS_ORDER = ["get_orders", "search_policy", "update_address", "create_return", "skip_subscription",
+                  "cancel_subscription", "add_to_next_box", "refund_small", "refund_large", "damaged_item",
+                  "create_cod_order", "send_payment_link", "change_payment"]
+
+
+@app.put("/api/settings/tools/{key}")
+async def put_mode(key: str, body: ModeIn):
+    if body.mode not in MODES:
+        raise HTTPException(400, f"mode must be one of {MODES}")
+    if not await store.get_doc("settings", key):
+        raise HTTPException(404, f"unknown action '{key}'")
+    row = await store.set_mode(key, body.mode)
+    log.info("SETTINGS %s -> %s", key, body.mode)
+    return row
+
+
+@app.put("/api/settings/limits")
+async def put_limits(patch: dict):
+    allowed = {"refund_auto_max_inr", "retention_discount_max_inr", "cod_max_inr", "otp_required_for", "dispute_words"}
+    bad = set(patch) - allowed
+    if bad:
+        raise HTTPException(400, f"cannot change {sorted(bad)}")
+    if "refund_auto_max_inr" in patch and not (0 <= int(patch["refund_auto_max_inr"]) <= 100000):
+        raise HTTPException(400, "refund_auto_max_inr out of range")
+    return await store.update_limits(patch)
+
+
+@app.post("/api/settings/publish")
+async def publish_settings():
+    ts = int(time.time() * 1000)
+    await store.update_limits({"published_at": ts})
+    return {"published_at": ts}
+
+
+@app.get("/api/integrations")
+async def get_integrations():
+    cfg = await store.config_snapshot()
+    order = ["store", "subscriptions", "payments", "shipping", "messaging", "helpdesk"]
+    return sorted(cfg["integrations"].values(), key=lambda i: order.index(i["connector"]) if i["connector"] in order else 99)
+
+
+@app.put("/api/integrations/{connector}")
+async def put_integration(connector: str, body: ConnectedIn):
+    if not await store.get_doc("integrations", connector):
+        raise HTTPException(404, f"unknown connector '{connector}'")
+    row = await store.set_connected(connector, body.connected)
+    log.info("INTEGRATION %s -> %s", connector, "connected" if body.connected else "disconnected")
+    return row
+
+
+@app.get("/api/approvals")
+async def get_approvals(status: str = "pending"):
+    return approvals.pending() if status == "pending" else list(hub.approvals.values())
+
+
+@app.get("/api/calls")
+async def get_calls(status: str = "live"):
+    return list(hub.calls.values())
+
+
+@app.get("/api/audit")
+async def get_audit(call_id: str = "", limit: int = 50):
+    rows = [d.to_dict() async for d in store.db().collection("audit").order_by("ts", direction="DESCENDING").limit(500).stream()]
+    if call_id:
+        rows = [r for r in rows if r["call_id"] == call_id]
+    return rows[:limit]

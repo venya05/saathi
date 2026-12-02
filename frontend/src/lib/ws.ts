@@ -1,4 +1,5 @@
 // Typed WebSocket helpers. Message shapes mirror docs/API.md — change that file first.
+import { reportReachable, reportUnreachable } from './backend'
 
 export type Mode = 'auto' | 'approval' | 'copilot' | 'off'
 export type Role = 'customer' | 'agent' | 'human' | 'system'
@@ -78,20 +79,31 @@ export type ConsoleClientMsg =
   | { type: 'end_call'; call_id: string; req?: string }
 
 // ---- helpers ----
-const API_BASE: string = import.meta.env.VITE_API_BASE ?? ''
+/** Backend origin, e.g. https://saathi-backend-xxxx.a.run.app (build-time VITE_API_BASE). Empty = same origin:
+ *  in dev the Vite proxy forwards /api, /healthz and /ws to the local backend. */
+export const API_BASE: string = (import.meta.env.VITE_API_BASE ?? '').trim().replace(/\/+$/, '')
 
-/** ws(s):// URL for a backend path. In dev, Vite proxies /ws to :8080, so same-origin works. */
+/** ws:// or wss:// URL for a backend path, on the API_BASE host (or this page's host): https → wss, http → ws. */
 export function wsUrl(path: string): string {
   const base = API_BASE || window.location.origin
   return base.replace(/^http/, 'ws') + path
 }
 
 export function apiUrl(path: string): string {
-  return (API_BASE || '') + path
+  return API_BASE + path
 }
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
-  const res = await fetch(apiUrl(path), { headers: { 'Content-Type': 'application/json' }, ...init })
+  let res: Response
+  try {
+    res = await fetch(apiUrl(path), { headers: { 'Content-Type': 'application/json' }, ...init })
+  } catch {
+    // Network error, DNS, CORS refusal, or the server is down: the banner takes it from here.
+    reportUnreachable()
+    throw new Error('Backend offline: could not reach the server')
+  }
+  if (res.status >= 502 && res.status <= 504) reportUnreachable()  // dev proxy / load balancer with no backend
+  else reportReachable()
   if (!res.ok) {
     // Our errors are { error }; FastAPI's HTTPException is { detail }.
     const body = await res.json().catch(() => ({}))

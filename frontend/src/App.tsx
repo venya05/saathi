@@ -1,5 +1,6 @@
 import { BrowserRouter, Navigate, Route, Routes } from 'react-router-dom'
 import ConsoleLayout from './components/ConsoleLayout'
+import BackendBanner from './components/BackendBanner'
 import Customer from './pages/Customer'
 import Console from './pages/Console'
 import Copilot from './pages/Copilot'
@@ -12,6 +13,7 @@ import SOPs from './pages/SOPs'
 export default function App() {
   return (
     <BrowserRouter>
+      <BackendBanner />
       <Routes>
         <Route path="/" element={<Navigate to="/call" replace />} />
         <Route path="/call" element={<Customer />} />

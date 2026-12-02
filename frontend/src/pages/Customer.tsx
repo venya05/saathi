@@ -144,6 +144,11 @@ export default function Customer() {
   }
 
   async function startCall() {
+    // The mic (getUserMedia) and AudioWorklet exist only on secure pages: https://, or http://localhost in dev.
+    if (!window.isSecureContext || !navigator.mediaDevices?.getUserMedia) {
+      setError('The microphone needs a secure page. Open this site over https:// (or http://localhost in dev).')
+      return
+    }
     // Claim the pre-warmed socket before any state change: the phase change below re-runs the
     // pre-warm effect, whose cleanup closes any warm socket still sitting in warm.current.
     const w = warm.current
@@ -168,7 +173,7 @@ export default function Customer() {
       ws.current = sock
       bind(sock, (b) => { if (tapAt.current) { setAnswered(Math.round(performance.now() - tapAt.current)); tapAt.current = 0 } player.current?.push(b) }, onServer,
         () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() },
-        () => setError('Could not reach Saathi. Is the backend running on :8080?'))
+        () => setError('Could not reach Saathi. The backend may be offline.'))
       if (usingWarm) sock.send(JSON.stringify({ type: 'start' }))
       else await new Promise<void>((res, rej) => { sock.onopen = () => res(); setTimeout(() => rej(new Error('timeout')), 8000) })
 

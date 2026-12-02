@@ -1,6 +1,8 @@
 # Demo checklist: what is mocked vs live, per page
 
-One switch controls all sample data: **`VITE_USE_MOCKS`** (default on). `VITE_USE_MOCKS=0 npm run dev` (or set it in
+**Production builds** (`npm run build`) never use sample data: they show a "Backend offline" banner instead. Deploying: see `DEPLOY.md`.
+
+In the **dev server**, one switch controls all sample data: **`VITE_USE_MOCKS`** (default on). `VITE_USE_MOCKS=0 npm run dev` (or set it in
 `.env.local`) makes every page talk only to the backend in `docs/API.md`. Sample data lives in `src/mocks/`; pages
 show a **"Sample data" / "Sample call"** pill whenever they are showing it.
 

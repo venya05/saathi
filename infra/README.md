@@ -46,3 +46,6 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 | 3 Dec | Secret Manager secret `demo-access-code` | `gcloud secrets delete demo-access-code` |
 | 3 Dec | Service accounts `saathi-backend@`, `saathi-build@` (+ project IAM bindings) | `gcloud iam service-accounts delete ...` |
 | 3 Dec | Firebase Hosting site https://saathi-prototype-516418.web.app (frontend build 1f1fd6b) | `teardown.sh` (hosting:disable) |
+| 3 Dec | Agent Runtime `saathi-insights` (own Agent Identity), `reasoningEngines/2750547084137463808` (asia-south1), min 0 / max 1, 1 vCPU / 1 GiB; principal `agents.global.org-331173503647.system.id.goog/resources/aiplatform/projects/600330135806/locations/asia-south1/reasoningEngines/2750547084137463808` with aiplatform.user, datastore.user, bigquery.dataViewer, bigquery.jobUser, logging.logWriter | `teardown.sh`; then remove the principal's IAM bindings |
+| 3 Dec | Gemini Enterprise registration "Saathi Insights agent" in app `saathi-insights_1796162126086` (`.../agents/12900226144948890599`) | `register_gemini_enterprise.py --delete <name>` or console |
+| 3 Dec | APIs enabled: agentidentity, agentidentitycredentials; Discovery Engine service agent granted aiplatform.user | leave |

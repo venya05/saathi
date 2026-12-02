@@ -12,7 +12,9 @@ if USE_VERTEX:
     os.environ.pop("GOOGLE_API_KEY", None)
     os.environ.pop("GEMINI_API_KEY", None)
 
-PROJECT = os.getenv("GOOGLE_CLOUD_PROJECT", "saathi-prototype-516418")
+# Agent Runtime sets GOOGLE_CLOUD_PROJECT to the project NUMBER, and Firestore then can't find the (default)
+# database, so deployed agents pass the id as SAATHI_PROJECT.
+PROJECT = os.getenv("SAATHI_PROJECT") or os.getenv("GOOGLE_CLOUD_PROJECT", "saathi-prototype-516418")
 GEMINI_LOCATION = os.getenv("GOOGLE_CLOUD_LOCATION", "asia-south1")
 RUN_REGION = os.getenv("RUN_REGION", "asia-south1")
 

@@ -60,9 +60,14 @@ RUNTIME_CONFIG = {
 
 ENV = {  # not secrets; Gemini goes through Vertex AI with the runtime identity (no API key)
     "GOOGLE_GENAI_USE_VERTEXAI": "TRUE",
+    "SAATHI_PROJECT": PROJECT,  # Agent Runtime's GOOGLE_CLOUD_PROJECT is the project number (Firestore needs the id)
     "FLASH_MODEL": "gemini-3.5-flash",
     "BQ_DATASET": "saathi",
     "BQ_TABLE": "calls",
+    # Approved 3 Dec: Agent Identity tokens are certificate-bound by default; BigQuery (REST) presents the certificate
+    # over mTLS but the Firestore gRPC client doesn't, so Firestore answered 401. Unbound tokens are still issued to
+    # the agent's own identity; trade-off: a leaked token works without the certificate (until it expires, ~1 h).
+    "GOOGLE_API_ENABLE_RUNTIME_BOUND_TOKEN": "false",
 }
 
 

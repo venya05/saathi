@@ -25,6 +25,23 @@ const S = {
   btn: { minHeight: 52, borderRadius: 14, color: '#fff', font: "600 15px 'Inter', sans-serif" } as const,
 }
 
+function openSocket(path: string): WebSocket {
+  const sock = new WebSocket(wsUrl(path))
+  sock.binaryType = 'arraybuffer'
+  return sock
+}
+
+/** Take over a socket (fresh or pre-warmed) for the live call. */
+function bind(sock: WebSocket, onAudio: (b: ArrayBuffer) => void, onMsg: (m: CallServerMsg) => void,
+  onClose: () => void, onError: () => void) {
+  sock.onmessage = (e) => {
+    if (e.data instanceof ArrayBuffer) onAudio(e.data)
+    else onMsg(JSON.parse(e.data) as CallServerMsg)
+  }
+  sock.onclose = onClose
+  sock.onerror = onError
+}
+
 function mmss(s: number) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 }
@@ -52,6 +69,8 @@ export default function Customer() {
   const startedAt = useRef(0)
   const duckTimer = useRef<number | undefined>(undefined)
   const ducked = useRef(false)
+  // Pre-warmed socket: backend has already loaded the caller and connected Gemini Live.
+  const warm = useRef<{ sock: WebSocket; phone: string; ready: boolean } | null>(null)
 
   useEffect(() => {
     api<DemoCaller[]>('/api/customers/demo').then(setCallers).catch(() => setCallers([]))
@@ -64,6 +83,25 @@ export default function Customer() {
   }, [phase])
 
   useEffect(() => () => teardown(), []) // eslint-disable-line react-hooks/exhaustive-deps
+
+  // Pre-warm whenever we're between calls: on load, on caller change, after a call ends.
+  useEffect(() => {
+    if (phase !== 'idle' && phase !== 'ended') return
+    const t = window.setTimeout(() => {
+      const sock = openSocket(`/ws/call?prewarm=1&phone=${encodeURIComponent(phone)}`)
+      const w = { sock, phone, ready: false }
+      warm.current = w
+      sock.onmessage = (e) => {
+        if (typeof e.data === 'string' && (JSON.parse(e.data) as CallServerMsg).type === 'ready') w.ready = true
+      }
+      sock.onclose = () => { if (warm.current === w) warm.current = null }
+    }, 250)
+    return () => {
+      window.clearTimeout(t)
+      const w = warm.current
+      if (w && w.sock !== ws.current) { w.sock.close(); warm.current = null }
+    }
+  }, [phone, phase])
 
   function teardown() {
     mic.current?.stop(); mic.current = null
@@ -97,10 +135,16 @@ export default function Customer() {
         setEndReason(m.reason); setPhase('ended'); teardown(); break
       case 'error':
         setError(m.message); break
+      case 'ready':
+        break
     }
   }
 
   async function startCall() {
+    // Claim the pre-warmed socket before any state change: the phase change below re-runs the
+    // pre-warm effect, whose cleanup closes any warm socket still sitting in warm.current.
+    const w = warm.current
+    warm.current = null
     setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setEndReason(null)
     setElapsed(0); setStatus('ai'); setPhase('connecting')
     try {
@@ -113,16 +157,16 @@ export default function Customer() {
       p.onLevel = (v) => { if (p.playing) setLevel(v * 4) }
       player.current = p
 
-      const sock = new WebSocket(wsUrl(`/ws/call?phone=${encodeURIComponent(phone)}`))
-      sock.binaryType = 'arraybuffer'
+      // Use the pre-warmed socket if it's ready; otherwise connect the normal way.
+      const usingWarm = !!w && w.ready && w.phone === phone && w.sock.readyState === WebSocket.OPEN
+      if (!usingWarm) w?.sock.close()
+      const sock = usingWarm ? w!.sock : openSocket(`/ws/call?phone=${encodeURIComponent(phone)}`)
       ws.current = sock
-      sock.onmessage = (e) => {
-        if (e.data instanceof ArrayBuffer) player.current?.push(e.data)
-        else onServer(JSON.parse(e.data) as CallServerMsg)
-      }
-      sock.onclose = () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() }
-      sock.onerror = () => setError('Could not reach Saathi. Is the backend running on :8080?')
-      await new Promise<void>((res, rej) => { sock.onopen = () => res(); setTimeout(() => rej(new Error('timeout')), 8000) })
+      bind(sock, (b) => player.current?.push(b), onServer,
+        () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() },
+        () => setError('Could not reach Saathi. Is the backend running on :8080?'))
+      if (usingWarm) sock.send(JSON.stringify({ type: 'start' }))
+      else await new Promise<void>((res, rej) => { sock.onopen = () => res(); setTimeout(() => rej(new Error('timeout')), 8000) })
 
       await m.start(
         (pcm) => { if (sock.readyState === WebSocket.OPEN) sock.send(pcm) },

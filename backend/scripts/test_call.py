@@ -36,6 +36,7 @@ async def main() -> None:
     ap.add_argument("--barge-in", action="store_true")
     ap.add_argument("--hangup", choices=["abrupt", "end"], default="end")
     ap.add_argument("--save")
+    ap.add_argument("--prewarm", type=float, default=0, help="pre-warm for N seconds, then send start")
     a = ap.parse_args()
 
     t0 = time.monotonic()
@@ -54,13 +55,17 @@ async def main() -> None:
     con = asyncio.create_task(console())
     await asyncio.sleep(0.3)
 
-    async with websockets.connect(f"ws://{a.host}/ws/call?phone={a.phone.replace('+', '%2B')}", max_size=None) as ws:
+    qs = f"phone={a.phone.replace('+', '%2B')}" + ("&prewarm=1" if a.prewarm else "")
+    async with websockets.connect(f"ws://{a.host}/ws/call?{qs}", max_size=None) as ws:
 
         async def recv() -> None:
             async for raw in ws:
                 if isinstance(raw, bytes):
                     if not state["agent_speaking"]:
                         state["agent_speaking"], state["first_audio_at"] = True, time.monotonic()
+                        if not state.get("greeted"):
+                            state["greeted"] = True
+                            print(f"{ts()} -- greeting first audio {int((time.monotonic() - state['start_at']) * 1000)} ms after start")
                     state["audio"] += raw
                     continue
                 m = json.loads(raw)
@@ -79,6 +84,15 @@ async def main() -> None:
                 elif t in ("call_started", "language", "status", "call_ended", "error"):
                     print(f"{ts()} -- {m}")
 
+        if a.prewarm:
+            m = json.loads(await ws.recv())
+            print(f"{ts()} -- {m}")
+            await asyncio.sleep(a.prewarm)
+            state["start_at"] = time.monotonic()
+            await ws.send(json.dumps({"type": "start"}))
+            print(f"{ts()} >> start")
+        else:
+            state["start_at"] = time.monotonic()
         rx = asyncio.create_task(recv())
 
         async def stream(pcm: bytes) -> None:

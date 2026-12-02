@@ -69,14 +69,26 @@ def render_customer_context(pre: dict[str, Any]) -> str:
     lines = [
         f'Name: {c["name"]} (first name {c["name"].split()[0]}). Preferred language: {LANG_NAMES.get(c["preferred_language"], c["preferred_language"])}.',
         f'Messaging channel: {c["channel"]}. Lifetime value: Rs {c["ltv_inr"]}.',
-        "Orders (newest first):",
     ]
-    for o in pre["orders"]:
+    open_orders = [o for o in pre["orders"] if o["status"] != "delivered"]
+    past = [o for o in pre["orders"] if o["status"] == "delivered"]
+
+    def line(o: dict[str, Any]) -> str:
         note = f' Note: {o["note"]}.' if o.get("note") else ""
-        lines.append(
-            f'- #{o["id"]}: {items(o)}; Rs {o["amount_inr"]}; {STATUS_WORDS.get(o["status"], o["status"])}; '
-            f'{o["courier"]}; deliver to {o["address"]} {o["pincode"]}; paid {o["payment"]}.{note}'
-        )
+        return (f'- #{o["id"]}: {items(o)}; Rs {o["amount_inr"]}; {STATUS_WORDS.get(o["status"], o["status"])}; '
+                f'{o["courier"]}; deliver to {o["address"]} {o["pincode"]}; paid {o["payment"]}.{note}')
+
+    if len(open_orders) == 1:
+        lines.append(f'Open orders: exactly ONE, #{open_orders[0]["id"]}. If the caller asks about "my order", '
+                     f'talk about #{open_orders[0]["id"]} directly; do not ask which order.')
+    elif open_orders:
+        lines.append(f"Open orders: {len(open_orders)}. Ask which one only if the caller's words don't make it clear.")
+    else:
+        lines.append("Open orders: none.")
+    lines += [line(o) for o in open_orders]
+    if past:
+        lines.append("Past orders (delivered; mention only if asked):")
+        lines += [line(o) for o in past]
     if pre["subscriptions"]:
         lines.append("Subscriptions:")
         for s in pre["subscriptions"]:

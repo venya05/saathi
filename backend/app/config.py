@@ -33,7 +33,10 @@ AGENT_IDENTITY = os.getenv("AGENT_IDENTITY", "saathi-voice@desifuel")
 
 # Hybrid end-of-speech: after this much caller silence the backend sends audio_stream_end
 # so Gemini replies without waiting for its own VAD (measured: ~1.25 s -> ~0.9 s).
-ENDPOINT_SILENCE_MS = int(os.getenv("ENDPOINT_SILENCE_MS", "300"))
+ENDPOINT_SILENCE_MS = int(os.getenv("ENDPOINT_SILENCE_MS", "380"))
+# A burst shorter than this ("Mera...") is treated as a mid-sentence pause and needs a longer silence.
+SHORT_UTTERANCE_MS = int(os.getenv("SHORT_UTTERANCE_MS", "800"))
+SHORT_UTTERANCE_SILENCE_MS = int(os.getenv("SHORT_UTTERANCE_SILENCE_MS", "850"))
 
 # Pricing assumptions (CLAUDE.md): Live audio $0.005/min in, $0.018/min out. Verify on the pricing page.
 LIVE_USD_PER_MIN_IN = float(os.getenv("LIVE_USD_PER_MIN_IN", "0.005"))

@@ -6,6 +6,7 @@ export type Mood = 'positive' | 'neutral' | 'negative'
 
 // ---- /ws/call ----
 export type CallServerMsg =
+  | { type: 'ready' }
   | { type: 'call_started'; call_id: string; brand: string; customer: { first_name: string }; max_seconds: number }
   | { type: 'caption'; turn_id: string; role: Role; text: string; partial: boolean; lang?: string }
   | { type: 'interrupted'; turn_id: string }
@@ -17,6 +18,7 @@ export type CallServerMsg =
   | { type: 'error'; message: string }
 
 export type CallClientMsg =
+  | { type: 'start' }
   | { type: 'end' }
   | { type: 'request_human' }
   | { type: 'playback_state'; playing: boolean }

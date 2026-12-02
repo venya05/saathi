@@ -44,6 +44,7 @@ _runner = Runner(app_name=APP_NAME, agent=root_agent, session_service=_session_s
 
 IN_RATE, OUT_RATE = 16000, 24000
 WRAP_UP_LEAD_S = 20  # ask the AI to wrap up this long before the cap
+PREWARM_IDLE_S = 90  # close a pre-warmed session nobody started
 
 
 def _rms(pcm: bytes) -> float:
@@ -55,10 +56,17 @@ def _rms(pcm: bytes) -> float:
 
 
 class Endpointer:
-    """Energy VAD with an adaptive noise floor. Tells us when the caller stopped talking."""
+    """Energy VAD with an adaptive noise floor. Tells us when the caller stopped talking.
 
-    def __init__(self, silence_ms: int) -> None:
+    Silence needed before we declare end of turn depends on how long they spoke: a short burst
+    ("Mera...") is usually a mid-sentence pause, so it needs SHORT_UTTERANCE_SILENCE_MS; a full
+    sentence ends after ENDPOINT_SILENCE_MS.
+    """
+
+    def __init__(self, silence_ms: int, short_silence_ms: int, short_utterance_ms: int) -> None:
         self.silence_s = silence_ms / 1000
+        self.short_silence_s = short_silence_ms / 1000
+        self.short_utt_s = short_utterance_ms / 1000
         self.noise = 200.0
         self.speaking = False
         self.speech_start = 0.0
@@ -76,16 +84,23 @@ class Endpointer:
             return None
         # quiet frame: track the noise floor (slowly up, faster down)
         self.noise = self.noise * 0.95 + level * 0.05 if level < self.noise else self.noise * 0.995 + level * 0.005
-        if self.speaking and now - self.last_voice >= self.silence_s:
-            self.speaking = False
-            if self.last_voice - self.speech_start >= 0.2:  # ignore clicks / bumps
-                return "end"
+        if self.speaking:
+            spoke = self.last_voice - self.speech_start
+            need = self.short_silence_s if spoke < self.short_utt_s else self.silence_s
+            if now - self.last_voice >= need:
+                self.speaking = False
+                if spoke >= 0.2:  # ignore clicks / bumps
+                    return "end"
         return None
 
 
 class LiveCall:
-    def __init__(self, ws: WebSocket, phone: str, lang_hint: str | None = None, dry_run: bool = False) -> None:
-        self.ws, self.phone, self.lang_hint, self.dry_run = ws, phone, lang_hint, dry_run
+    def __init__(self, ws: WebSocket, phone: str, lang_hint: str | None = None, dry_run: bool = False,
+                 prewarm: bool = False) -> None:
+        self.ws, self.phone, self.lang_hint, self.dry_run, self.prewarm = ws, phone, lang_hint, dry_run, prewarm
+        self.t_open = time.monotonic()
+        self.t_start: float | None = None  # when the call really started (start msg, or immediately)
+        self.greeting_logged = False
         self.call_id = "call_" + uuid.uuid4().hex[:8]
         self.queue = LiveRequestQueue()
         self.started = time.monotonic()
@@ -156,14 +171,14 @@ class LiveCall:
 
     # ------------------------------------------------------------------ run
     async def run(self) -> None:
-        self.pre = await store.preload(self.phone)
+        self.pre, glossary = await asyncio.gather(store.preload(self.phone), store.glossary_terms())
+        t_pre = time.monotonic()
         if not self.pre:
             await self._send({"type": "error", "message": "Unknown caller number (demo uses seeded customers)."})
             await self.ws.close()
             return
         cust = self.pre["customer"]
         self.lang = self.lang_hint or cust["preferred_language"]
-        glossary = await store.glossary_terms()
 
         session = await _session_service.create_session(
             app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
@@ -176,36 +191,76 @@ class LiveCall:
                 prebuilt_voice_config=types.PrebuiltVoiceConfig(voice_name=config.VOICE_NAME))),
             input_audio_transcription=types.AudioTranscriptionConfig(custom_vocabulary=glossary[:100] or None),
             output_audio_transcription=types.AudioTranscriptionConfig(),
+            # Server VAD is the relaxed backstop; our endpointer drives fast end-of-turn. Start-of-speech
+            # stays HIGH so barge-in is fast; end-of-speech is LOW + 800 ms so mid-sentence pauses survive.
             realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
                 start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
-                end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_HIGH,
-                prefix_padding_ms=40, silence_duration_ms=300)),
+                end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
+                prefix_padding_ms=40, silence_duration_ms=800)),
         )
 
-        log.info("[%s] call started: %s (%s) lang=%s model=%s@%s", self.call_id, cust["name"],
-                 mask_phone(cust["phone"]), self.lang, config.LIVE_MODEL, config.GEMINI_LOCATION)
-        await self._send({"type": "call_started", "call_id": self.call_id, "brand": "DesiFuel",
-                          "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS})
-        await self._send({"type": "language", "lang": self.lang, "label": flash.LANG_LABELS.get(self.lang, self.lang)})
-        summary = self._summary()
-        hub.calls[self.call_id] = summary
-        hub.publish({"type": "call_started", "call": summary})
-
-        # Make Saathi speak first (consent + greeting).
-        self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
-
-        tasks = {
-            asyncio.create_task(self.upstream(), name="upstream"),
-            asyncio.create_task(self.downstream(session.user_id, session.id, run_config), name="downstream"),
-            asyncio.create_task(self.cap_timer(), name="cap"),
-        }
+        # Connect the Live session now (pre-warm): ADK opens the Gemini websocket as soon as the
+        # event pump starts, before the caller has pressed Call.
+        downstream = asyncio.create_task(self.downstream(session.user_id, session.id, run_config), name="downstream")
+        tasks = {downstream}
         try:
-            done, pending = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
+            if self.prewarm:
+                await self._send({"type": "ready"})
+                log.info("[%s] pre-warmed for %s in %d ms (preload %d ms); waiting for start", self.call_id,
+                         mask_phone(cust["phone"]), (time.monotonic() - self.t_open) * 1000, (t_pre - self.t_open) * 1000)
+                if not await self.wait_for_start(downstream):
+                    return
+            self.begin(t_pre)
+            tasks |= {asyncio.create_task(self.upstream(), name="upstream"),
+                      asyncio.create_task(self.cap_timer(), name="cap")}
+            await self._send({"type": "call_started", "call_id": self.call_id, "brand": "DesiFuel",
+                              "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS})
+            await self._send({"type": "language", "lang": self.lang, "label": flash.LANG_LABELS.get(self.lang, self.lang)})
+            done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
                 if t.exception() and not isinstance(t.exception(), (WebSocketDisconnect, asyncio.CancelledError)):
                     log.error("[%s] %s failed: %r", self.call_id, t.get_name(), t.exception())
         finally:
             await self.close(tasks)
+
+    async def wait_for_start(self, downstream: asyncio.Task) -> bool:
+        """Pre-warm: hold the connected Live session until the caller taps Call (or leaves / idles out)."""
+        deadline = self.t_open + PREWARM_IDLE_S
+        while True:
+            if downstream.done():
+                self.end_reason = "error"
+                return False
+            try:
+                msg = await asyncio.wait_for(self.ws.receive(), timeout=max(0.1, deadline - time.monotonic()))
+            except asyncio.TimeoutError:
+                self.end_reason = "prewarm_idle"
+                return False
+            except (WebSocketDisconnect, RuntimeError):
+                self.ws_open, self.end_reason = False, "prewarm_closed"
+                return False
+            if msg["type"] == "websocket.disconnect":
+                self.ws_open, self.end_reason = False, "prewarm_closed"
+                return False
+            if msg.get("text"):
+                try:
+                    if json.loads(msg["text"]).get("type") == "start":
+                        return True
+                except ValueError:
+                    pass
+            # audio before start is ignored
+
+    def begin(self, t_pre: float) -> None:
+        cust = self.pre["customer"]
+        self.t_start = time.monotonic()
+        self.started = self.t_start
+        self.started_ms = int(time.time() * 1000)
+        log.info("[%s] call started: %s (%s) lang=%s model=%s@%s prewarm=%s", self.call_id, cust["name"],
+                 mask_phone(cust["phone"]), self.lang, config.LIVE_MODEL, config.GEMINI_LOCATION, self.prewarm)
+        summary = self._summary()
+        hub.calls[self.call_id] = summary
+        hub.publish({"type": "call_started", "call": summary})
+        # Make Saathi speak first (consent + greeting).
+        self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
 
     async def close(self, tasks: set[asyncio.Task]) -> None:
         # End the Gemini Live session immediately: close the queue and cancel the event pump
@@ -216,6 +271,15 @@ class LiveCall:
         await asyncio.gather(*tasks, return_exceptions=True)
         for t in list(self._bg):
             t.cancel()
+        if self.t_start is None:  # pre-warmed but never started: nothing billed, nothing to announce
+            log.info("[%s] pre-warmed Live session closed unused (reason=%s, open %.1fs)", self.call_id,
+                     self.end_reason, time.monotonic() - self.t_open)
+            if self.ws_open:
+                try:
+                    await self.ws.close()
+                except Exception:
+                    pass
+            return
         dur = self._elapsed()
         log.info("[%s] Live session closed after %.1fs (reason=%s)", self.call_id, dur, self.end_reason)
 
@@ -247,7 +311,7 @@ class LiveCall:
 
     # ------------------------------------------------------------------ browser -> Gemini
     async def upstream(self) -> None:
-        ep = Endpointer(config.ENDPOINT_SILENCE_MS)
+        ep = Endpointer(config.ENDPOINT_SILENCE_MS, config.SHORT_UTTERANCE_SILENCE_MS, config.SHORT_UTTERANCE_MS)
         mime = f"audio/pcm;rate={IN_RATE}"
         while True:
             try:
@@ -345,6 +409,10 @@ class LiveCall:
         return None
 
     def start_agent_turn(self, now: float, audio: bool) -> None:
+        if audio and not self.greeting_logged and self.t_start is not None:
+            self.greeting_logged = True
+            log.info("[%s] greeting first audio %d ms after start (%d ms after socket open)", self.call_id,
+                     (now - self.t_start) * 1000, (now - self.t_open) * 1000)
         self.agent_turn = {"turn_id": self._next_turn(), "text": "", "started": now, "had_audio": audio,
                            "latency_ms": self._latency(now) if audio else None}
 

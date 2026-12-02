@@ -153,7 +153,7 @@
         }
       ],
       "amount_inr": 2499,
-      "status": "placed",
+      "status": "delivered",
       "address": "Koramangala, Bengaluru",
       "pincode": "560034",
       "payment": "COD",
@@ -323,7 +323,7 @@
         }
       ],
       "amount_inr": 2300,
-      "status": "shipped",
+      "status": "delivered",
       "address": "Adyar, Chennai",
       "pincode": "600020",
       "payment": "UPI",

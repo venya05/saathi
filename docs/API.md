@@ -24,6 +24,7 @@ Query params:
 | `phone` | yes | `+919800000210` | Caller ID. Used for preload, **not** as verification. |
 | `lang` | no | `hinglish` | Hint only. Saathi follows the caller's latest turn. |
 | `dry_run` | no | `1` | Test Call Lab: tools are simulated, nothing written. |
+| `prewarm` | no | `1` | Load the caller + connect Gemini Live now; server replies `ready`; the call (timer, billing, greeting) starts on `{"type":"start"}`. Closed after 90 s if never started. |
 
 ### Audio
 | Direction | Format |
@@ -35,6 +36,7 @@ The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancel
 
 ### client → server (JSON)
 ```jsonc
+{ "type": "start" }                                 // only with prewarm=1: begin the call now
 { "type": "end" }                                   // caller pressed End call
 { "type": "request_human" }                         // "Talk to a person" button → handoff_to_human
 { "type": "playback_state", "playing": false }      // optional; lets the server close latency timers accurately
@@ -42,7 +44,10 @@ The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancel
 
 ### server → client (JSON)
 ```jsonc
-// once, right after the socket opens and preload finishes
+// prewarm=1 only: caller loaded and Live session connected; send "start" when the caller taps Call
+{ "type": "ready" }
+
+// once, when the call begins (immediately, or on "start" when pre-warmed)
 { "type": "call_started", "call_id": "call_8f2c", "brand": "DesiFuel",
   "customer": { "first_name": "Ramesh" },            // first name only on the customer page
   "max_seconds": 300 }
@@ -76,7 +81,10 @@ VAD and ducks playback immediately while waiting for the server's `interrupted`,
 
 Latency definition: end of caller speech → first AI audio byte sent to the client, measured on the
 server. End of caller speech = last voiced 40 ms frame seen by the backend's energy endpointer, which
-also sends Gemini `audio_stream_end` after `ENDPOINT_SILENCE_MS` (300 ms) of silence ("hybrid VAD").
+also sends Gemini `audio_stream_end` after `ENDPOINT_SILENCE_MS` (380 ms) of silence ("hybrid VAD"),
+or `SHORT_UTTERANCE_SILENCE_MS` (850 ms) when the caller spoke for under `SHORT_UTTERANCE_MS` (800 ms)
+so a pause after "Mera…" doesn't end the turn. Gemini's own VAD is a relaxed backstop (end
+sensitivity LOW, 800 ms); start-of-speech stays HIGH so barge-in remains fast.
 Reported per AI turn in `turn_complete.latency_ms`; `null` for turns with no caller speech before them
 (the opening line). Network time browser↔server is not included.
 

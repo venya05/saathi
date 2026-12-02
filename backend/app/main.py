@@ -10,6 +10,8 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import time
+from contextlib import asynccontextmanager
 
 from fastapi import FastAPI, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -23,7 +25,19 @@ for noisy in ("google_adk", "google.adk", "google_genai", "httpx", "websockets")
     logging.getLogger(noisy).setLevel(logging.WARNING)
 log = logging.getLogger("saathi")
 
-app = FastAPI(title="Saathi voice gateway")
+@asynccontextmanager
+async def lifespan(_: FastAPI):
+    # Warm the Firestore gRPC channel + credentials so the first call's preload isn't cold.
+    try:
+        t = time.monotonic()
+        await store.glossary_terms()
+        log.info("warmed Firestore in %d ms", (time.monotonic() - t) * 1000)
+    except Exception as e:
+        log.warning("Firestore warm-up failed: %s", e)
+    yield
+
+
+app = FastAPI(title="Saathi voice gateway", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
@@ -50,7 +64,8 @@ async def ws_call(ws: WebSocket):
         await ws.send_json({"type": "error", "message": "phone query param required"})
         await ws.close()
         return
-    call = LiveCall(ws, phone, lang_hint=ws.query_params.get("lang"), dry_run=ws.query_params.get("dry_run") == "1")
+    call = LiveCall(ws, phone, lang_hint=ws.query_params.get("lang"), dry_run=ws.query_params.get("dry_run") == "1",
+                    prewarm=ws.query_params.get("prewarm") == "1")
     try:
         await call.run()
     except Exception:

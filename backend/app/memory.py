@@ -93,9 +93,10 @@ async def _bank_remember(call: Any) -> None:
     events = _events(call)
     if not events:
         return
-    # Memory Bank's model extracts + consolidates; memories expire after 30 days (demo data).
+    # Memory Bank's model extracts + consolidates (~5 s; this runs after the call, so nobody waits). With
+    # wait_for_completion False the generation never ran in testing (3 Dec), so wait for it.
     await _bank_svc().add_events_to_memory(app_name=APP, user_id=call.customer_id, events=events,
-                                           custom_metadata={"ttl": f"{30 * 86400}s", "wait_for_completion": False})
+                                           custom_metadata={"ttl": f"{30 * 86400}s", "wait_for_completion": True})
     await _archive_session(call, events)
 
 

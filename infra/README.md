@@ -35,3 +35,9 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 - **Decision:** keep the permission layer + BigQuery audit log (`saathi.audit`, `agent_identity` on every row) as
   the control point for every tool call (CLAUDE.md fallback). Run the two Agent Runtime agents with their own Agent
   Identity, so their BigQuery/Firestore access is granted to the agent principal rather than a shared key.
+
+## Cleanup list: created resources (delete after judging, 13 Dec; `infra/teardown.sh` covers all of these)
+
+| Created | Resource | How to delete |
+|---|---|---|
+| 3 Dec | Agent Runtime instance `saathi-memory` (Memory Bank + Sessions), `projects/600330135806/locations/asia-south1/reasoningEngines/2883403273144893440` | `teardown.sh` (force delete, includes memories + sessions) |

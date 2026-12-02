@@ -47,7 +47,7 @@ async def main() -> None:
 
     print(f"\n=== {run_id}: {run['passed']} of {run['total']} passed · {a.engine} engine · ${run['cost_usd']:.3f}")
     for r in run["results"]:
-        lat = f" · median {r['latency_median_ms']} ms" if r.get("latency_median_ms") else ""
+        lat = f" · median {r['median_latency_ms']} ms" if r.get("median_latency_ms") else ""
         print(f"\n{'PASS' if r['pass'] else 'FAIL'}  {r['persona_id']} {r['name']}  ({r.get('duration_s')} s · ${r.get('cost_usd', 0):.3f}{lat})")
         for c in r["checks"]:
             print(f"   {'✓' if c['ok'] else '!'} {c['label']}: {c['note']}  [{c['by']}]")

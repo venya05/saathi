@@ -12,6 +12,7 @@ import json
 import logging
 import sys
 import time
+import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -41,6 +42,8 @@ async def lifespan(_: FastAPI):
         t = time.monotonic()
         await store.glossary_terms()
         log.info("warmed Firestore in %d ms", (time.monotonic() - t) * 1000)
+        async for d in store.db().collection("testlab_personas").stream():
+            tl_personas.add(d.to_dict())
     except Exception as e:
         log.warning("Firestore warm-up failed: %s", e)
     yield
@@ -268,6 +271,45 @@ class TestRunIn(BaseModel):
 @app.get("/api/testlab/personas")
 async def testlab_personas():
     return [tl_personas.public(p) for p in tl_personas.PERSONAS]
+
+
+class PersonaIn(BaseModel):
+    name: str                               # "Late delivery, Hindi"
+    scenario: str                           # what the caller wants and how they behave
+    lang: str | None = None                 # hinglish | hindi | tamil-english | english (default: the customer's)
+    phone: str | None = None                # a seeded customer; default: one who speaks `lang`
+    gender: str | None = None               # picks the persona's voice for voice runs
+    detail: str | None = None
+    sops: list[str] | None = None           # SOP areas it exercises (SOP drafts for these areas run it)
+    judge: list[str] | None = None          # transcript checks for Gemini; sensible defaults if empty
+    expect: dict | None = None              # optional code checks (see testlab/personas.py)
+    by: str | None = None
+
+
+@app.post("/api/testlab/personas")
+async def testlab_persona_create(body: PersonaIn):
+    if not body.name.strip() or not body.scenario.strip():
+        raise HTTPException(400, "name and scenario are required")
+    if body.lang and body.lang not in tl_personas.LANG_LABELS:
+        raise HTTPException(400, f"lang must be one of {sorted(tl_personas.LANG_LABELS)}")
+    demo = await store.demo_customers()
+    pick = [c for c in demo if c["phone"] == body.phone] if body.phone else \
+        [c for c in demo if body.lang and c.get("lang") == body.lang] or demo
+    if not pick:
+        raise HTTPException(400, "unknown phone; use one from /api/customers/demo")
+    customer = (await store.preload(pick[0]["phone"]))["customer"]
+    p = tl_personas.make_custom("c_" + uuid.uuid4().hex[:6], body.model_dump(), customer)
+    await store.set_doc("testlab_personas", p["id"], p)
+    tl_personas.add(p)
+    return tl_personas.public(p)
+
+
+@app.delete("/api/testlab/personas/{pid}")
+async def testlab_persona_delete(pid: str):
+    if not tl_personas.remove(pid):
+        raise HTTPException(404, "no custom persona with that id (built-in personas can't be deleted)")
+    await store.db().collection("testlab_personas").document(pid).delete()
+    return {"deleted": pid}
 
 
 @app.post("/api/testlab/run")

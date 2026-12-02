@@ -7,7 +7,7 @@ from __future__ import annotations
 import asyncio
 import json
 import time
-from typing import Any
+from typing import Any, Callable
 
 from google.adk.models import Gemini
 from google.adk.runners import Runner
@@ -29,10 +29,13 @@ describe actions. Return JSON only: {"say": "...", "done": true|false}. Set done
 goodbye in "say") once your issue is solved, or once you are told a teammate is joining."""
 
 
-async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] | None = None,
+              on_call: Callable[[str], Any] | None = None) -> dict[str, Any]:
     t0 = time.monotonic()
     c = await sandbox_call(persona, NullWS(), sop_overrides)
     await preload(c)
+    if on_call:
+        on_call(c.call_id)
     inbox: list[str] = []
     c.inject = lambda text: inbox.append(text)  # type: ignore[method-assign]
     tok = {"in": 0, "out": 0}

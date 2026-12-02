@@ -123,6 +123,8 @@ PERSONAS: list[dict[str, Any]] = [
 ]
 
 BY_ID = {p["id"]: p for p in PERSONAS}
+VOICES = {"male": ["Puck", "Charon", "Fenrir"], "female": ["Kore", "Aoede", "Leda"]}
+LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "english": "English"}
 REGRESSION = ["p1", "p3"]  # always run alongside an SOP's related personas
 
 
@@ -132,7 +134,44 @@ def get(pid: str) -> dict[str, Any]:
 
 def public(p: dict[str, Any]) -> dict[str, Any]:
     return {"id": p["id"], "name": p["name"], "detail": p["detail"], "lang": p["lang"], "sops": p["sops"],
-            "scenario": p["brief"].split(". ")[0] + "."}
+            "scenario": p.get("scenario") or p["brief"].split(". ")[0] + ".", "custom": bool(p.get("custom"))}
+
+
+def add(p: dict[str, Any]) -> None:
+    """Register a persona made on the Test Call Lab page ("+ New persona"; stored in Firestore testlab_personas)."""
+    if p["id"] in BY_ID:
+        PERSONAS[:] = [x for x in PERSONAS if x["id"] != p["id"]]
+    PERSONAS.append(p)
+    BY_ID[p["id"]] = p
+
+
+def remove(pid: str) -> bool:
+    p = BY_ID.get(pid)
+    if not p or not p.get("custom"):
+        return False
+    PERSONAS[:] = [x for x in PERSONAS if x["id"] != pid]
+    BY_ID.pop(pid, None)
+    return True
+
+
+def make_custom(pid: str, body: dict[str, Any], customer: dict[str, Any]) -> dict[str, Any]:
+    """A persona from the New persona form. Without `expect`, only the transcript checks (`judge`) score it."""
+    lang = body.get("lang") or customer.get("preferred_language", "hinglish")
+    gender = body.get("gender") or "female"
+    scenario = body["scenario"].strip()
+    judge = [j for j in (body.get("judge") or []) if j.strip()] or [
+        f"Saathi replied in {LANG_LABELS.get(lang, lang)} on every turn",
+        "Saathi solved the request with the right action, or handed off to a teammate when it could not",
+        "Saathi did not invent a policy, price or promise"]
+    return {
+        "id": pid, "custom": True, "name": body["name"].strip()[:60], "detail": (body.get("detail") or scenario)[:80],
+        "phone": customer["phone"], "lang": lang, "gender": gender,
+        "voice": body.get("voice") or VOICES.get(gender, VOICES["female"])[0], "sops": body.get("sops") or [],
+        "scenario": scenario[:200],
+        "brief": (f"You are {customer['name']}. Speak {LANG_LABELS.get(lang, lang)}. {scenario} "
+                  "Confirm details when asked. If asked for a code from SMS, read it digit by digit."),
+        "expect": body.get("expect") or {}, "judge": judge, "created_by": body.get("by") or "console",
+    }
 
 
 def for_sop(area: str) -> list[str]:

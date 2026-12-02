@@ -11,7 +11,7 @@ import json
 import logging
 import time
 from array import array
-from typing import Any
+from typing import Any, Callable
 
 from google.genai import types
 
@@ -72,10 +72,13 @@ class PipeWS:
         self.closed.set()
 
 
-async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] | None = None) -> dict[str, Any]:
+async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] | None = None,
+              on_call: Callable[[str], Any] | None = None) -> dict[str, Any]:
     t0 = time.monotonic()
     pipe = PipeWS()
     c = await sandbox_call(persona, pipe, sop_overrides)
+    if on_call:
+        on_call(c.call_id)  # the console can open /ws/listen/{call_id} to hear the test call live
     persona_buf = bytearray()          # persona audio (16 kHz) waiting to reach Saathi
     persona_text: list[str] = []       # persona's own words (output transcription)
     tok = {"in_audio": 0, "in_text": 0, "out_audio": 0, "out_text": 0}

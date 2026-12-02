@@ -8,8 +8,9 @@ Engines: "text" (default; Gemini Flash plays both sides, seconds and cents per p
 nothing real happens to orders or payments. A run can test a DRAFT SOP: it replaces the live SOP for that
 area inside the test calls only.
 
-Each persona result: {persona_id, name, detail, lang, status: queued|running|passed|failed|error, pass,
-checks: [{label, ok, note, by: code|gemini}], latency_median_ms, cost_usd, duration_s, transcript,
+Each persona result: {persona_id, name, detail, lang, call_id (once started; /ws/listen/{call_id} while a voice
+call runs), status: queued|running|passed|failed|error, pass,
+checks: [{label, ok, note, by: code|gemini}], median_latency_ms, cost_usd, duration_s, transcript,
 tool_calls, error?}. Progress is pushed to subscribers (the SOP Manager chat) as it happens.
 """
 from __future__ import annotations
@@ -95,7 +96,7 @@ async def _run(run: dict[str, Any], overrides: dict[str, dict[str, Any]] | None)
             res["status"] = "running"
             await _notify(run, {"type": "persona_started", "persona_id": p["id"], "name": p["name"]})
             try:
-                call = await engine.run(p, overrides)
+                call = await engine.run(p, overrides, on_call=lambda cid: res.update(call_id=cid))
                 checks = scoring.code_checks(p, call, limits)
                 judged, ti, to = await scoring.judge(p, call)
                 checks += judged
@@ -104,7 +105,7 @@ async def _run(run: dict[str, Any], overrides: dict[str, dict[str, Any]] | None)
                 ok = all(c["ok"] for c in checks)
                 lat = call["latencies"]
                 res.update(status="passed" if ok else "failed", checks=checks, duration_s=call["duration_s"],
-                           latency_median_ms=int(statistics.median(lat)) if lat else None,
+                           median_latency_ms=int(statistics.median(lat)) if lat else None,
                            cost_usd=round(call["cost_usd"] + flash.cost_usd(ti, to), 4),
                            transcript=call["turns"], tool_calls=call["tool_calls"], copilot=call["copilot"])
                 res["pass"] = ok

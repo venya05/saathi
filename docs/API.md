@@ -215,7 +215,9 @@ type AuditEntry = {
 
 ## 3. Listen / talk socket — `GET /ws/listen/{call_id}`
 
-For the supervisor's Listen and Take over controls. Close code 4404 = no such live call.
+For the supervisor's Listen and Take over controls, and for listening to a Test Call Lab **voice** run live
+(use the `call_id` on the persona's result while its `status` is `"running"`; there the "caller" is the
+persona's Live session). Close code 4404 = no such live call (or the test call has not started / has ended).
 - server → console: binary frames, PCM16 mono 24 kHz: the caller (while they speak, resampled from 16 kHz)
   and Saathi (whenever the caller can hear her). Frames are sent in arrival order, not mixed.
 - console → server (only after `take_over`, phase "active"): binary PCM16 mono 24 kHz from the supervisor's
@@ -229,7 +231,9 @@ For the supervisor's Listen and Take over controls. Close code 4404 = no such li
 "Train Saathi" panel on the SOPs page. One socket per open panel. The SOP Manager is an ADK agent
 (Gemini Flash) that reads SOPs/Settings/policies, asks when unclear, saves **drafts only**, runs Test
 Call Lab on the draft, and publishes / rolls back only when asked. Every change lands in `sop_audit`.
-Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor) `&by=Asha` (display name).
+Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor) `&by=Asha` (display name)
+`&role=agent|manager` (same meaning as the `X-Saathi-Role` header on REST; default `agent`; decides whether
+"publish" needs a manager when `limits.sop_publish_requires_manager` is on).
 
 ### client → server
 ```jsonc
@@ -276,9 +280,11 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | GET | `/api/approvals` | `?status=pending` | `[Approval]` |
 | GET | `/api/audit` | `?call_id=&limit=50` | `[AuditEntry]` |
 | GET | `/api/dashboard` | `?range=today\|7d\|30d` | tiles + panels (see below) |
-| POST | `/api/insights/ask` | `{ "question": "Why did handoffs rise?" }` | `{ answer_md, bullets[], sources[] }` |
-| POST | `/api/insights/draft_sop` | `{ "topic": "damaged item partial refund" }` | `{ title, steps[], status: "draft" }` |
-| GET | `/api/testlab/personas` | | `[{id, name, detail, lang, sops: [area], scenario}]` (7 personas, p1–p7) |
+| POST | `/api/insights/ask` | `{ "question": "Why did handoffs rise?" }` | `{ answer_md, bullets[], sources[], draft_topic? }`; `draft_topic` (e.g. `"damaged item partial refund"`) is set when the answer points at a gap an SOP could fix: show "Draft an SOP" and pass it to `draft_sop` |
+| POST | `/api/insights/draft_sop` | `{ "topic": "damaged item partial refund" }` | `{ area, title, steps[], status: "draft", calls }`; saved as a draft `SopVersion` (`source: "insights"`, `drafted_from: {agent: "insights", calls}`) in the normal draft flow; `area` opens it on the SOPs page; `calls` = how many human-resolved calls it was drafted from |
+| GET | `/api/testlab/personas` | | `[{id, name, detail, lang, sops: [area], scenario, custom}]` (7 built-in p1–p7, plus custom ones) |
+| POST | `/api/testlab/personas` | `{ name, scenario, lang?, phone?, gender?, detail?, sops?: [area], judge?: [string], by? }` ("+ New persona") | the new persona (`id` `c_xxxxxx`, `custom: true`). `scenario` = what the caller wants and how they behave, in plain words. `phone` picks a seeded customer (default: one who speaks `lang`). `judge` = transcript checks for Gemini; defaults: language, right action or handoff, nothing invented. Kept in Firestore `testlab_personas`. 400 if name/scenario missing or bad `lang`. |
+| DELETE | `/api/testlab/personas/{id}` | | `{ deleted: id }`; custom personas only (404 for p1–p7) |
 | POST | `/api/testlab/run` | `{ "persona_ids": ["p1","p3"], "engine"?: "text"\|"voice", "sop"?: {"area": "refunds", "version": 2} }` | `{ run_id }` at once; the run continues in the background. `engine` default `text` (Flash plays both sides, ~$0.05–0.3 per persona); `voice` = second Gemini Live session plays the caller over audio (FR7). `sop` tests that draft version in place of the live one. Tools always dry-run; max 8 personas. |
 | GET | `/api/testlab/runs` | `?limit=10` | `[TestRun]` without transcripts |
 | GET | `/api/testlab/runs/{run_id}` | | `TestRun` (see below); poll every 2 s while `status == "running"` |
@@ -296,8 +302,8 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | GET | `/api/sop_audit` | `?area=&limit=50` | `[SopAuditEntry]` |
 | GET | `/api/policies` | | `[{id, title, text, updated_at}]` |
 | PUT | `/api/policies/{id}` | `{ title?, text? }` | updated policy (audited) |
-| GET | `/api/glossary` | | `[{term, kind, note}]` |
-| POST | `/api/glossary` | `{ term, kind, note? }` | created entry |
+| GET | `/api/glossary` | | `[{slug, term, kind, note}]`; `slug` = term lowercased, non-alphanumerics → `-` (e.g. `"Delhivery"` → `delhivery`, `"Peanut Butter 1 kg"` → `peanut-butter-1-kg`) |
+| POST | `/api/glossary` | `{ term, kind, note? }` | created entry (with `slug`) |
 | PUT | `/api/glossary/{slug}` | `{ term?, kind?, note? }` | updated entry |
 | DELETE | `/api/glossary/{slug}` | | `{ deleted: slug }` |
 
@@ -362,11 +368,12 @@ Dashboard response:
   "sop": {"area": "refunds", "version": 2} | null,      // draft under test, else null (live SOPs)
   "passed": 2, "total": 3, "cost_usd": 0.31,
   "results": [{
-    "persona_id": "p5", "name": "New COD order, English", "detail": "Orders two products", "lang": "english",
+    "persona_id": "p5", "name": "New COD order, English",  // name is on every result, from the start "detail": "Orders two products", "lang": "english",
     "sops": ["new_orders"], "scenario": "...",
+    "call_id": "c_ab12cd",                                 // once the test call starts; voice runs: /ws/listen/{call_id} while running
     "status": "queued|running|passed|failed|error", "pass": true | false | null,
     "checks": [{"label": "Right tools and modes", "ok": true, "note": "get_orders Auto, create_cod_order Auto", "by": "code|gemini"}],
-    "latency_median_ms": 820 | null,                       // voice engine only
+    "median_latency_ms": 820 | null,                       // voice engine only (end of caller speech -> first audio byte)
     "duration_s": 74.2, "cost_usd": 0.09,
     "transcript": [Turn], "tool_calls": [ToolCall], "copilot": {...} | null,   // full run only
     "error": "..."                                          // when status == "error"

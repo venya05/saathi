@@ -45,3 +45,4 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 | 3 Dec | Artifact Registry repo `saathi` (asia-south1) | `teardown.sh` |
 | 3 Dec | Secret Manager secret `demo-access-code` | `gcloud secrets delete demo-access-code` |
 | 3 Dec | Service accounts `saathi-backend@`, `saathi-build@` (+ project IAM bindings) | `gcloud iam service-accounts delete ...` |
+| 3 Dec | Firebase Hosting site https://saathi-prototype-516418.web.app (frontend build 1f1fd6b) | `teardown.sh` (hosting:disable) |

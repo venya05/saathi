@@ -90,6 +90,8 @@ async def ws_console(ws: WebSocket):
     sender = asyncio.create_task(pump())
     try:
         await ws.send_text(json.dumps(hub.snapshot(), ensure_ascii=False))
+        for ev in hub.replay():
+            await ws.send_text(json.dumps(ev, ensure_ascii=False))
         async for raw in ws.iter_text():
             try:
                 msg = json.loads(raw)

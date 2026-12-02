@@ -51,16 +51,16 @@ export type ToolCall = {
   policy_id?: string; summary?: string; value_inr?: number; agent_identity?: string; ts: number
 }
 export type ConsoleServerMsg =
-  | { type: 'snapshot'; calls: CallSummary[]; approvals: Approval[] }
+  | { type: 'snapshot'; calls: CallSummary[]; recent?: (CallSummary & { ended: true; duration_s?: number; cost_usd?: number; outcome?: string })[]; approvals: Approval[] }
   | { type: 'call_started' | 'call_updated'; call: CallSummary }
-  | { type: 'call_ended'; call_id: string; outcome: string }
+  | { type: 'call_ended'; call_id: string; outcome: string; cost_usd?: number; duration_s?: number; median_latency_ms?: number | null }
   | { type: 'transcript'; call_id: string; turn_id: string; role: Role; text: string; text_en?: string; lang?: string; partial: boolean; latency_ms?: number; interrupted?: boolean; ts: number }
   | ({ type: 'tool_call' } & ToolCall)
   | { type: 'approval_requested'; approval: Approval }
-  | { type: 'approval_resolved'; approval_id: string; decision: 'approved' | 'rejected'; by: string }
+  | { type: 'approval_resolved'; approval_id: string; call_id?: string; decision: 'approved' | 'rejected'; by: string }
   | { type: 'otp_sent'; call_id: string; code: string; channel: string; expires_s: number }
   | { type: 'otp_status'; call_id: string; verified: boolean }
-  | { type: 'memory'; call_id: string; items: string[] }
+  | { type: 'memory'; call_id: string; items: string[]; source?: string }
   | { type: 'signals'; call_id: string; mood: Mood; negative_streak: number; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
   | { type: 'copilot_brief'; call_id: string; summary: string; suggested_reply: string; suggested_policy?: string; prepared_action?: { tool: string; args: Record<string, unknown>; label: string }; trigger: string }
   | { type: 'followup'; call_id: string; channel: string; text: string; ts: number }

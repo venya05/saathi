@@ -190,11 +190,44 @@ class LiveCall:
                          "subscriptions": [s["id"] for s in self.pre["subscriptions"]]},
         }
 
+    def memory_items(self) -> list[str]:
+        """Memory strip. Day 4 replaces this with Memory Bank memories for the caller."""
+        c, orders, subs = self.pre["customer"], self.pre["orders"], self.pre["subscriptions"]
+        items = [f"Prefers {flash.LANG_LABELS.get(c.get('preferred_language', ''), c.get('preferred_language', 'English'))}",
+                 f"{len(orders)} orders"]
+        open_ = [o for o in orders if o["status"] in ("placed", "packed", "shipped")]
+        if open_:
+            items.append(f"{len(open_)} open: " + ", ".join(f"#{o['id']} {o['status']}" for o in open_))
+        active = [s for s in subs if s.get("status") == "active"]
+        if active:
+            items.append(f"{len(active)} active subscription{'s' if len(active) > 1 else ''}")
+        return items
+
     # ------------------------------------------------------------------ hooks for tools / approvals
+    REASON_LABELS = {
+        "cancel_subscription": "Cancel subscription", "skip_subscription": "Subscription change",
+        "add_to_next_box": "Subscription", "create_return": "Return", "create_cod_order": "New order",
+        "send_payment_link": "Payment link", "create_ticket": "Ticket", "handoff_to_human": "Handoff",
+        "change_payment_details": "Payment details",
+    }
+
     def reason(self) -> str | None:
+        """Short label for the calls list, e.g. "Order #4417", "Refund ₹4,000"."""
         for tc in reversed(list(self.tool_calls.values())):
-            if tc["tool"] not in ("get_sop", "search_policy", "send_otp", "verify_otp", "send_followup"):
-                return tc.get("summary") or tc["tool"]
+            tool, args = tc["tool"], tc.get("args") or {}
+            if tool in ("get_sop", "search_policy", "send_otp", "verify_otp", "send_followup"):
+                continue
+            if tool == "refund_order" and args.get("amount_inr"):
+                try:
+                    return f"Refund ₹{int(args['amount_inr']):,}"
+                except (TypeError, ValueError):
+                    return "Refund"
+            if args.get("order_id"):
+                return f"Order #{args['order_id']}"
+            if tool == "get_orders":
+                open_ = [o for o in self.pre["orders"] if o["status"] in ("placed", "packed", "shipped")]
+                return f"Order #{open_[0]['id']}" if len(open_) == 1 else "Order status"
+            return self.REASON_LABELS.get(tool, tool.replace("_", " ").capitalize())
         return None
 
     def publish_summary(self) -> None:
@@ -361,6 +394,7 @@ class LiveCall:
         summary = self._summary()
         hub.calls[self.call_id] = summary
         hub.publish({"type": "call_started", "call": summary})
+        self._console({"type": "memory", "items": self.memory_items(), "source": "customer record"})
         # Make Saathi speak first (consent + greeting).
         self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
 
@@ -395,9 +429,12 @@ class LiveCall:
             int(statistics.median(self.latencies)) if self.latencies else "-", self.interruptions, self.live_usage or "-",
         )
         await self._send({"type": "call_ended", "reason": self.end_reason})
+        if self.call_id in hub.calls:
+            hub.calls[self.call_id] = self._summary()
+        outcome = ("abandoned" if self.end_reason == "error" else "handed_off" if self.escalated else "resolved")
+        self._console({"type": "call_ended", "outcome": outcome, "cost_usd": round(cost["total_usd"], 4),
+                       "duration_s": round(dur), "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None})
         hub.calls.pop(self.call_id, None)
-        self._console({"type": "call_ended", "outcome": "resolved" if self.end_reason != "error" else "abandoned",
-                       "cost_usd": round(cost["total_usd"], 4), "duration_s": round(dur)})
         if self.ws_open:
             try:
                 await self.ws.close()

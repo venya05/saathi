@@ -7,6 +7,8 @@ import logging
 from typing import Any
 
 log = logging.getLogger("saathi.hub")
+HISTORY_PER_CALL = 400
+RECENT_ENDED = 5
 
 
 class Hub:
@@ -14,6 +16,9 @@ class Hub:
         self._subs: set[asyncio.Queue] = set()
         self.calls: dict[str, dict[str, Any]] = {}       # call_id -> CallSummary
         self.approvals: dict[str, dict[str, Any]] = {}   # approval_id -> Approval
+        # Replayed to a console that connects mid-call or after the call ended.
+        self.history: dict[str, list[dict[str, Any]]] = {}  # call_id -> events
+        self.ended: dict[str, dict[str, Any]] = {}          # call_id -> last CallSummary (+ ended info)
 
     def subscribe(self) -> asyncio.Queue:
         q: asyncio.Queue = asyncio.Queue(maxsize=1000)
@@ -25,9 +30,32 @@ class Hub:
 
     def snapshot(self) -> dict[str, Any]:
         return {"type": "snapshot", "calls": list(self.calls.values()),
+                "recent": list(self.ended.values())[::-1],
                 "approvals": [a for a in self.approvals.values() if a["status"] == "pending"]}
 
+    def replay(self) -> list[dict[str, Any]]:
+        live = [cid for cid in self.history if cid in self.calls or cid in self.ended]
+        return [e for cid in live for e in self.history[cid]]
+
+    def _remember(self, event: dict[str, Any]) -> None:
+        cid = event.get("call_id") or (event.get("entry") or {}).get("call_id")
+        if not cid or event.get("type") in ("call_started", "call_updated", "approval_requested", "approval_resolved"):
+            return
+        h = self.history.setdefault(cid, [])
+        h.append(event)
+        del h[:-HISTORY_PER_CALL]
+        if event.get("type") == "call_ended":
+            summary = self.calls.get(cid) or self.ended.get(cid)
+            if summary:
+                self.ended[cid] = {**summary, "ended": True, "duration_s": event.get("duration_s"),
+                                   "cost_usd": event.get("cost_usd"), "outcome": event.get("outcome")}
+            while len(self.ended) > RECENT_ENDED:
+                old = next(iter(self.ended))
+                self.ended.pop(old)
+                self.history.pop(old, None)
+
     def publish(self, event: dict[str, Any]) -> None:
+        self._remember(event)
         for q in list(self._subs):
             try:
                 q.put_nowait(event)

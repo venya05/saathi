@@ -1,4 +1,358 @@
-// Ports design/mockups/Main.dc.html. Placeholder until it is built.
+// Live call console. Ports design/mockups/Main.dc.html: calls list · transcript · supervisor panel.
+import { useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useSearchParams } from 'react-router-dom'
+import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import type { Approval, ConsoleClientMsg } from '../lib/ws'
+
+const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
+const h2: CSSProperties = { margin: '0 0 10px', fontSize: 13, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.04em', textTransform: 'uppercase' }
+const pill = (color: string, bg: string): CSSProperties => ({ fontSize: 12, fontWeight: 600, color, background: bg, borderRadius: 999, padding: '3px 10px' })
+const ctrlBtn: CSSProperties = { minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, background: 'var(--tint-navy)', color: 'var(--navy)', font: "600 14px 'Inter', sans-serif" }
+
+const STATE_PILL = {
+  autopilot: ['Autopilot', 'var(--green)', 'var(--tint-green)'],
+  supervised: ['Supervised', 'var(--navy)', 'var(--tint-navy)'],
+  copilot: ['Copilot · needs you', 'var(--maroon)', 'var(--tint-maroon)'],
+} as const
+
+const MOOD = { positive: ['Happy', 'var(--green)'], neutral: ['Calm', 'var(--green)'], negative: ['Upset', 'var(--maroon)'] } as const
+const RISK = { low: ['Low', 'var(--green)'], medium: ['Medium', 'var(--saffron-ink)'], high: ['High', 'var(--maroon)'] } as const
+const CHANNEL = { whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' } as Record<string, string>
+
+const lang = (l?: string) => (l ? LANG_LABEL[l] ?? l : '')
+const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
+
 export default function Console() {
-  return <main style={{ maxWidth: 1280, margin: '0 auto', padding: 24 }}><p style={{ color: 'var(--muted)' }}>Live call console — build day 3</p></main>
+  const { state, send } = useConsole()
+  const [params, setParams] = useSearchParams()
+  const now = useNow()
+  const selectedId = params.get('call') && state.calls[params.get('call')!] ? params.get('call')! : pickDefault(state)
+  const call = selectedId ? state.calls[selectedId] : undefined
+
+  return (
+    <main style={{ maxWidth: 1400, margin: '0 auto', padding: 24, display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
+      <CallsList state={state} selected={selectedId} now={now} onSelect={(id) => setParams({ call: id })} />
+      {call ? (
+        <>
+          <Transcript call={call} />
+          <SupervisorPanel key={call.summary.call_id} call={call} state={state} send={send} />
+        </>
+      ) : (
+        <section style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
+          <p style={{ margin: 0, fontSize: 15 }}>{state.connected ? 'No calls yet.' : 'Connecting to Saathi…'}</p>
+          <p style={{ margin: '8px 0 0', fontSize: 13 }}>Open the <Link to="/call" target="_blank">customer call page</Link> and tap “Call DesiFuel”. The call shows up here live.</p>
+        </section>
+      )}
+    </main>
+  )
+}
+
+function pickDefault(s: ConsoleState): string | undefined {
+  return s.order.find((id) => !s.calls[id].summary.ended && s.calls[id].summary.pending_approvals > 0)
+    ?? s.order.find((id) => !s.calls[id].summary.ended) ?? s.order[0]
+}
+
+// ---------------------------------------------------------------- left: calls list + mini stats
+function CallsList({ state, selected, now, onSelect }: { state: ConsoleState; selected?: string; now: number; onSelect: (id: string) => void }) {
+  const live = state.order.filter((id) => !state.calls[id].summary.ended)
+  const ended = state.order.filter((id) => state.calls[id].summary.ended)
+  const all = state.order.map((id) => state.calls[id].summary)
+  const done = all.filter((c) => c.ended)
+  const resolved = done.length ? Math.round((100 * done.filter((c) => c.outcome === 'resolved').length) / done.length) : null
+  const lats = all.map((c) => c.median_latency_ms).filter((x): x is number => x != null).sort((a, b) => a - b)
+  const median = lats.length ? lats[Math.floor(lats.length / 2)] : null
+
+  return (
+    <section aria-label="Live calls" style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <h2 style={{ ...h2, margin: 0, fontSize: 14 }}>Live calls ({live.length})</h2>
+        <span style={{ fontSize: 12, color: state.connected ? 'var(--green)' : 'var(--maroon)' }}>{state.connected ? '● Connected' : '● Reconnecting…'}</span>
+      </div>
+      {live.map((id) => <CallCard key={id} c={state.calls[id]} selected={id === selected} now={now} onSelect={onSelect} />)}
+      {live.length === 0 && <div style={{ ...card, padding: 14, fontSize: 13, color: 'var(--muted)' }}>No live calls right now.</div>}
+      {ended.length > 0 && <h2 style={{ ...h2, margin: '6px 0 0' }}>Just ended</h2>}
+      {ended.map((id) => <CallCard key={id} c={state.calls[id]} selected={id === selected} now={now} onSelect={onSelect} />)}
+      <div style={{ ...card, borderRadius: 12, padding: 14, display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10 }}>
+        <div><div style={{ fontSize: 12, color: 'var(--muted)' }}>Resolved by AI today</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--green)' }}>{resolved == null ? '–' : `${resolved}%`}</div></div>
+        <div><div style={{ fontSize: 12, color: 'var(--muted)' }}>Median latency</div><div style={{ fontSize: 20, fontWeight: 700, color: 'var(--navy)' }}>{median == null ? '–' : `${median} ms`}</div></div>
+      </div>
+    </section>
+  )
+}
+
+function CallCard({ c, selected, now, onSelect }: { c: CallView; selected: boolean; now: number; onSelect: (id: string) => void }) {
+  const s = c.summary
+  const [label, color, bg] = STATE_PILL[s.state] ?? STATE_PILL.autopilot
+  const secs = s.ended ? s.duration_s ?? 0 : (now - s.started_at) / 1000
+  return (
+    <button type="button" onClick={() => onSelect(s.call_id)} aria-pressed={selected} style={{
+      display: 'block', width: '100%', textAlign: 'left', color: 'var(--ink)', background: '#fff', font: 'inherit',
+      border: selected ? '2px solid var(--navy)' : '1px solid var(--line)', borderRadius: 12, padding: selected ? 14 : 15, opacity: s.ended ? 0.8 : 1,
+    }}>
+      <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
+        <strong style={{ fontSize: 15 }}>{s.name}</strong><span style={{ fontSize: 12, color: 'var(--muted)' }}>{mmss(secs)}</span>
+      </div>
+      <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{lang(s.lang)}{s.reason ? ` · ${s.reason}` : ''}</div>
+      <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
+        {s.ended ? (
+          <span style={pill('var(--muted)', 'var(--tint-grey)')}>Ended · {s.outcome === 'handed_off' ? 'handed off' : s.outcome}{s.cost_usd != null ? ` · $${s.cost_usd.toFixed(3)}` : ''}</span>
+        ) : (
+          <>
+            <span style={pill(color, bg)}>{label}</span>
+            {s.pending_approvals > 0 && <span style={pill('var(--saffron-ink-2)', 'var(--tint-saffron)')}>{s.pending_approvals} approval{s.pending_approvals > 1 ? 's' : ''}</span>}
+          </>
+        )}
+      </div>
+    </button>
+  )
+}
+
+// ---------------------------------------------------------------- centre: transcript
+function Transcript({ call }: { call: CallView }) {
+  const s = call.summary
+  const [label, color, bg] = STATE_PILL[s.state] ?? STATE_PILL.autopilot
+  const items = sortedItems(call)
+  const firstAgent = items.find((i) => i.kind === 'turn' && i.role === 'agent')
+  const verified = s.otp_verified || call.otp?.verified
+  return (
+    <section aria-label="Call transcript" style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
+        <div>
+          <h1 style={{ margin: 0, fontFamily: 'var(--font-head)', fontSize: 22 }}>{s.name}</h1>
+          <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>
+            {s.phone_masked} · identified by caller ID · {verified ? <span style={{ color: 'var(--green)', fontWeight: 600 }}>OTP verified</span> : call.otp ? 'OTP sent, waiting' : 'OTP not verified'}
+          </div>
+        </div>
+        <div style={{ display: 'flex', flexWrap: 'wrap', gap: 6 }}>
+          <span style={{ ...pill('var(--navy)', 'var(--tint-navy)'), padding: '4px 10px' }}>{lang(s.lang)}</span>
+          {!s.ended && <span style={{ ...pill(color, bg), padding: '4px 10px' }}>{label.replace(' · needs you', '')}</span>}
+          <span style={{ ...pill('var(--muted)', 'var(--tint-grey)'), padding: '4px 10px' }}>Background noise filtered</span>
+        </div>
+      </div>
+      {call.memory.length > 0 && (
+        <div style={{ fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '10px 12px' }}>
+          <strong>Memory:</strong> {call.memory.join(' · ')}
+        </div>
+      )}
+      {call.otp && (
+        <div style={{ fontSize: 13, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 10, padding: '10px 12px' }}>
+          <strong>OTP sent by {CHANNEL[call.otp.channel] ?? call.otp.channel}:</strong>{' '}
+          <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700, letterSpacing: '0.12em' }}>{call.otp.code}</span>
+          {' '}· {call.otp.verified ? '✓ verified' : call.otp.verified === false ? '✗ wrong code given' : 'waiting for the caller to read it out'}
+          <span style={{ color: 'var(--muted)' }}> (demo: the caller's SMS; masked in transcripts)</span>
+        </div>
+      )}
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
+        {groupChips(items).map((g) => Array.isArray(g)
+          ? <div key={g[0].id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{g.map((c) => <ToolChip key={c.id} c={c} />)}</div>
+          : <Row key={g.kind === 'turn' ? g.turn_id : `f${g.seq}`} item={g} consent={g === firstAgent} />)}
+        {items.length === 0 && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Waiting for the first words…</p>}
+        {s.ended && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>Call ended · {mmss(s.duration_s ?? 0)}{s.cost_usd != null ? ` · Gemini cost $${s.cost_usd.toFixed(3)}` : ''}</p>}
+      </div>
+    </section>
+  )
+}
+
+/** Consecutive tool chips share one wrapping row, as in the mockup. */
+function groupChips(items: Item[]): (Exclude<Item, Chip> | Chip[])[] {
+  const out: (Exclude<Item, Chip> | Chip[])[] = []
+  for (const it of items) {
+    if (it.kind === 'tool') {
+      const last = out[out.length - 1]
+      if (Array.isArray(last)) last.push(it)
+      else out.push([it])
+    } else out.push(it)
+  }
+  return out
+}
+
+function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean }) {
+  if (item.kind === 'followup') {
+    return (
+      <div style={{ alignSelf: 'center', maxWidth: '90%', fontSize: 13, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: '8px 12px' }}>
+        <strong>{CHANNEL[item.channel] ?? item.channel} sent:</strong> {item.text}
+      </div>
+    )
+  }
+  if (item.role === 'system' || item.role === 'human') {
+    return <div style={{ alignSelf: 'center', maxWidth: '90%', fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '8px 12px' }}>{item.text}</div>
+  }
+  const agent = item.role === 'agent'
+  const showEn = item.text_en && item.lang !== 'english' && item.text_en.trim() !== item.text.trim()
+  const meta: ReactNode[] = []
+  if (agent) {
+    meta.push('Saathi')
+    if (consent) meta.push('consent line')
+    if (item.latency_ms != null) meta.push(`${item.latency_ms} ms`)
+    if (item.interrupted) meta.push('interrupted by caller')
+  } else {
+    if (showEn) meta.push(`“${item.text_en}”`)
+    if (item.lang) meta.push(lang(item.lang))
+  }
+  return (
+    <div style={{
+      alignSelf: agent ? 'flex-end' : 'flex-start', maxWidth: '78%', padding: '10px 14px',
+      background: agent ? 'var(--navy)' : 'var(--tint-grey)', color: agent ? '#fff' : 'var(--ink)',
+      borderRadius: agent ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+    }}>
+      <div style={{ fontSize: 14 }}>{item.text || '…'}{item.interrupted ? '…' : ''}</div>
+      {agent && showEn && <div style={{ fontSize: 12, color: 'var(--on-navy)', marginTop: 6 }}>“{item.text_en}”</div>}
+      <div style={{ fontSize: 12, marginTop: 6, color: agent ? (item.interrupted ? '#FFD3AE' : 'var(--on-navy)') : 'var(--muted)' }}>{meta.join(' · ')}</div>
+    </div>
+  )
+}
+
+const CHIP_TONE: Record<string, [string, string]> = {
+  pending_approval: ['var(--saffron-ink-2)', 'var(--tint-saffron)'],
+  blocked: ['var(--maroon)', 'var(--tint-maroon)'], rejected: ['var(--maroon)', 'var(--tint-maroon)'], error: ['var(--maroon)', 'var(--tint-maroon)'],
+  handed_off: ['var(--maroon)', 'var(--tint-maroon)'], approved: ['var(--green)', 'var(--tint-green)'],
+}
+const MODE_LABEL = { auto: 'Auto', approval: 'Approval mode', copilot: 'Copilot', off: 'Off' }
+const STATUS_LABEL: Record<string, string> = {
+  running: 'running…', pending_approval: 'waiting', approved: 'approved', rejected: 'rejected', blocked: 'blocked', handed_off: 'handed to a human', error: 'error',
+}
+
+function ToolChip({ c }: { c: Chip }) {
+  const [color, bg] = CHIP_TONE[c.status] ?? ['var(--navy)', 'var(--tint-navy)']
+  const parts = [c.policy_id, c.mode !== 'auto' || c.status !== 'done' ? `${MODE_LABEL[c.mode]}${STATUS_LABEL[c.status] ? ' · ' + STATUS_LABEL[c.status] : ''}` : null, c.summary]
+  const text = parts.filter(Boolean).join(' · ')
+  return (
+    <span title={`${c.agent_identity ?? ''} ${JSON.stringify(c.args)}`} style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', color, background: bg, borderRadius: 8, padding: '6px 10px' }}>
+      {c.tool} → {text || 'done'}
+    </span>
+  )
+}
+
+// ---------------------------------------------------------------- right: approval, customer, controls
+function SupervisorPanel({ call, state, send }: { call: CallView; state: ConsoleState; send: (m: ConsoleClientMsg) => Promise<{ ok: boolean; error?: string }> }) {
+  const s = call.summary
+  const approvals = Object.values(state.approvals).filter((a) => a.call_id === s.call_id).sort((a, b) => a.created_at - b.created_at)
+  const shown = approvals.filter((a) => a.status === 'pending').concat(approvals.filter((a) => a.resolved).slice(-1))
+  const [whisper, setWhisper] = useState('')
+  const [note, setNote] = useState<string | null>(null)
+  const mood = MOOD[call.signals?.mood ?? s.mood] ?? MOOD.neutral
+  const risk = RISK[call.signals?.dispute_risk ?? s.dispute_risk] ?? RISK.low
+
+  async function doWhisper() {
+    const text = whisper.trim()
+    if (!text) { document.getElementById('whisper')?.focus(); return }
+    const a = await send({ type: 'whisper', call_id: s.call_id, text })
+    if (a.ok) setWhisper('')
+    setNote(a.ok ? 'Whisper sent. Only Saathi hears it.' : a.error ?? 'Could not send')
+  }
+
+  return (
+    <aside aria-label="Supervisor panel" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
+      {shown.map((a) => <ApprovalCard key={a.approval_id} a={a} name={s.name.split(' ')[0]} send={send} />)}
+
+      <div style={card}>
+        <h2 style={h2}>Customer</h2>
+        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(2, minmax(0, 1fr))', gap: 10, fontSize: 13 }}>
+          <div><div style={{ color: 'var(--muted)' }}>Mood</div><div style={{ fontWeight: 600, color: mood[1] }}>{mood[0]}</div></div>
+          <div><div style={{ color: 'var(--muted)' }}>Dispute risk</div><div style={{ fontWeight: 600, color: risk[1] }}>{risk[0]}</div></div>
+          <div><div style={{ color: 'var(--muted)' }}>Lifetime value</div><div style={{ fontWeight: 600 }}>{inr(s.customer.ltv_inr)}</div></div>
+          <div><div style={{ color: 'var(--muted)' }}>Subscriptions</div><div style={{ fontWeight: 600 }}>{s.customer.subscriptions.length ? `${s.customer.subscriptions.length} active` : 'None'}</div></div>
+        </div>
+      </div>
+
+      {!s.ended && (
+        <div style={card}>
+          <h2 style={h2}>Supervisor controls</h2>
+          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
+            <button type="button" style={ctrlBtn} disabled title="Live audio monitor arrives with Copilot (build day 4)">Listen</button>
+            <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>
+            <Link to={`/copilot?call=${s.call_id}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, background: 'var(--navy)', color: '#fff', font: "600 14px 'Inter', sans-serif", textDecoration: 'none' }}>Take over</Link>
+          </div>
+          <label htmlFor="whisper" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Whisper to Saathi (only the AI hears it)</label>
+          <input id="whisper" type="text" value={whisper} onChange={(e) => setWhisper(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doWhisper() }}
+            placeholder="e.g. offer free express delivery"
+            style={{ width: '100%', marginTop: 6, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
+          {note && <div role="status" style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>{note}</div>}
+        </div>
+      )}
+
+      <AuditFeed state={state} callId={s.call_id} />
+    </aside>
+  )
+}
+
+function ApprovalCard({ a, name, send }: { a: Approval & { resolved?: 'approved' | 'rejected' }; name: string; send: (m: ConsoleClientMsg) => Promise<{ ok: boolean; error?: string }> }) {
+  const [busy, setBusy] = useState(false)
+  const [rejecting, setRejecting] = useState(false)
+  const [reason, setReason] = useState('')
+  const [err, setErr] = useState<string | null>(null)
+  const orderId = typeof a.args.order_id === 'string' ? a.args.order_id : null
+  const checks = a.checks.map((c) => `${c.label.replace(' in this call', '').replace(' verified', '').replace(' allows this', '')} ${c.ok ? '✓' : '✗'}`).join(' · ')
+
+  async function act(type: 'approve' | 'reject') {
+    setBusy(true); setErr(null)
+    const r = await send(type === 'approve' ? { type, approval_id: a.approval_id } : { type, approval_id: a.approval_id, reason: reason.trim() || undefined })
+    setBusy(false)
+    if (!r.ok) setErr(r.error ?? 'Failed')
+  }
+
+  const btn: CSSProperties = { flex: 1, minHeight: 44, borderRadius: 10, font: "600 15px 'Inter', sans-serif" }
+  return (
+    <div style={{ ...card, border: '2px solid #D9822B' }}>
+      <h2 style={{ ...h2, margin: '0 0 4px', color: 'var(--saffron-ink-2)' }}>Needs your approval</h2>
+      <div style={{ fontSize: 17, fontWeight: 600 }}>{a.title}{orderId && !a.title.includes(orderId) ? ` · Order #${orderId}` : ''}</div>
+      <dl style={{ margin: '10px 0 0', display: 'grid', gridTemplateColumns: 'minmax(0, 0.8fr) minmax(0, 1.2fr)', gap: '6px 12px', fontSize: 13 }}>
+        {a.from && <><dt style={{ color: 'var(--muted)' }}>From</dt><dd style={{ margin: 0 }}>{a.from}</dd></>}
+        {a.to && <><dt style={{ color: 'var(--muted)' }}>To</dt><dd style={{ margin: 0, fontWeight: 600 }}>{a.to}</dd></>}
+        {a.facts.map((f, i) => <FactRow key={i} f={f} />)}
+        <dt style={{ color: 'var(--muted)' }}>Checks</dt><dd style={{ margin: 0 }}>{checks}</dd>
+      </dl>
+      {a.status === 'pending' && !rejecting && (
+        <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
+          <button type="button" disabled={busy} onClick={() => act('approve')} style={{ ...btn, border: 0, background: 'var(--green)', color: '#fff' }}>Approve</button>
+          <button type="button" disabled={busy} onClick={() => setRejecting(true)} style={{ ...btn, border: '1px solid #9AA1B2', background: '#fff', color: '#3A4152' }}>Reject</button>
+        </div>
+      )}
+      {a.status === 'pending' && rejecting && (
+        <div style={{ marginTop: 14 }}>
+          <label htmlFor={`rej-${a.approval_id}`} style={{ fontSize: 12, color: 'var(--muted)' }}>Reason (Saathi explains it to {name})</label>
+          <input id={`rej-${a.approval_id}`} autoFocus value={reason} onChange={(e) => setReason(e.target.value)} placeholder="e.g. order already packed"
+            onKeyDown={(e) => { if (e.key === 'Enter') void act('reject') }}
+            style={{ width: '100%', marginTop: 6, minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
+          <div style={{ display: 'flex', gap: 10, marginTop: 10 }}>
+            <button type="button" disabled={busy} onClick={() => act('reject')} style={{ ...btn, border: 0, background: 'var(--maroon)', color: '#fff' }}>Reject</button>
+            <button type="button" disabled={busy} onClick={() => setRejecting(false)} style={{ ...btn, border: '1px solid #9AA1B2', background: '#fff', color: '#3A4152' }}>Back</button>
+          </div>
+        </div>
+      )}
+      {a.resolved === 'approved' && <div style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: 12 }}>Approved. Saathi is confirming with {name}.</div>}
+      {a.resolved === 'rejected' && <div style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: 'var(--maroon)', background: 'var(--tint-maroon)', borderRadius: 10, padding: 12 }}>Rejected. Saathi is explaining it to {name}.</div>}
+      {err && <div role="alert" style={{ marginTop: 8, fontSize: 13, color: 'var(--red-2)' }}>{err}</div>}
+    </div>
+  )
+}
+
+/** "Order #4417 · Not packed yet" -> Order status: Not packed yet; other facts as-is. */
+function FactRow({ f }: { f: string }) {
+  const m = /^Order #\d+ · (.+)$/.exec(f)
+  return m
+    ? <><dt style={{ color: 'var(--muted)' }}>Order status</dt><dd style={{ margin: 0 }}>{m[1]}</dd></>
+    : <><dt style={{ color: 'var(--muted)' }}>Details</dt><dd style={{ margin: 0 }}>{f}</dd></>
+}
+
+const DECISION_TONE: Record<string, string> = { allowed: 'var(--green)', queued: 'var(--saffron-ink)', blocked: 'var(--maroon)', handed_off: 'var(--maroon)' }
+
+/** Permission audit log (fallback for Agent Identity + Gateway): every tool decision with the agent identity. */
+function AuditFeed({ state, callId }: { state: ConsoleState; callId: string }) {
+  const rows = state.audit.filter((e) => e.call_id === callId).slice(0, 6)
+  if (!rows.length) return null
+  return (
+    <div style={card}>
+      <h2 style={h2}>Permission log</h2>
+      <div style={{ fontSize: 12, color: 'var(--muted)', marginBottom: 8 }}>Checked in code before each action · {rows[0].agent_identity}</div>
+      <ul style={{ listStyle: 'none', margin: 0, padding: 0, display: 'flex', flexDirection: 'column', gap: 6 }}>
+        {rows.map((e, i) => (
+          <li key={i} style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', display: 'flex', gap: 8, justifyContent: 'space-between' }}>
+            <span>{e.tool} <span style={{ color: 'var(--muted)' }}>· {e.mode}</span></span>
+            <span style={{ color: DECISION_TONE[e.decision] ?? 'var(--ink)', fontWeight: 600 }} title={e.reason}>{e.decision}</span>
+          </li>
+        ))}
+      </ul>
+    </div>
+  )
 }

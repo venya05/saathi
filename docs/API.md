@@ -100,12 +100,14 @@ On connect the server sends a `snapshot`, then incremental events.
 
 ### server → console
 ```jsonc
-{ "type": "snapshot", "calls": [CallSummary], "approvals": [Approval] }
+{ "type": "snapshot", "calls": [CallSummary], "recent": [CallSummary & {ended, duration_s, cost_usd, outcome}], "approvals": [Approval] }
+// ...then the server replays the stored events of those calls (transcript, tool_call, otp_*, memory,
+// followup, audit, call_ended) so a console opened mid-call sees the whole conversation.
 
 { "type": "call_started", "call": CallSummary }
 { "type": "call_updated", "call": CallSummary }        // mode / mood / reason / timer changes
 { "type": "call_ended", "call_id": "call_8f2c", "outcome": "resolved" | "handed_off" | "abandoned",
-  "cost_usd": 0.0076, "duration_s": 29 }   // cost = Live audio minutes x pricing + translation tokens
+  "cost_usd": 0.0076, "duration_s": 29, "median_latency_ms": 840 }   // cost = Live audio minutes x pricing + translation tokens
 
 // one per turn; partial=true while streaming, final has translation
 { "type": "transcript", "call_id": "...", "turn_id": "t3",
@@ -132,7 +134,8 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "otp_sent", "call_id": "...", "code": "482913", "channel": "sms", "expires_s": 300 }
 { "type": "otp_status", "call_id": "...", "verified": true }
 
-{ "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"] }
+{ "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"],
+  "source": "customer record" | "memory bank" }
 
 { "type": "signals", "call_id": "...", "mood": "positive" | "neutral" | "negative",
   "negative_streak": 1, "dispute_risk": "low" | "medium" | "high", "dispute_words": [] }
@@ -210,8 +213,8 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 |---|---|---|---|
 | GET | `/healthz` | | `{ "ok": true, "model": "gemini-3.8-live", "location": "asia-south1", "vertex": true }` |
 | GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
-| GET | `/api/settings` | | `{ tools: [{tool, label, mode}], limits: {...} }` |
-| PUT | `/api/settings/tools/{tool}` | `{ "mode": "approval" }` | updated row; applies on the next tool call |
+| GET | `/api/settings` | | `{ tools: [{key, label, tool, mode}], limits: {...} }`; one row per action (e.g. `refund_small`, `refund_large`, `damaged_item` all use `refund_order`) |
+| PUT | `/api/settings/tools/{key}` | `{ "mode": "approval" }` | updated row (by action key); applies on the next tool call |
 | PUT | `/api/settings/limits` | partial `limits` object | full limits |
 | POST | `/api/settings/publish` | | `{ published_at }` (Settings "Publish changes") |
 | GET | `/api/integrations` | | `[{connector, name, connected, tools}]` |

@@ -5,18 +5,19 @@ import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL } from '../lib/console'
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
+import { getName } from '../lib/sop'
 import { api } from '../lib/ws'
 
-export type Persona = { id: string; name: string; lang: string; scenario: string; detail?: string; sops?: string[] }
+export type Persona = { id: string; name: string; lang: string; scenario: string; detail?: string; sops?: string[]; custom?: boolean }
 export type Check = { label: string; ok: boolean; note?: string; by?: 'code' | 'gemini' }
 export type RunResult = {
   persona_id: string; name?: string; detail?: string; scenario?: string
   status?: 'queued' | 'running' | 'passed' | 'failed' | 'error'
   pass: boolean | null                          // null until this persona is scored
   checks: Check[]; error?: string
-  latency_median_ms?: number | null             // voice engine only
-  median_latency_ms?: number | null             // older sample data (SOPs page mocks)
-  call_id?: string                              // optional: a running voice test call, for Listen
+  median_latency_ms?: number | null             // voice engine only
+  latency_median_ms?: number | null             // runs stored before the field was renamed (c210059)
+  call_id?: string                              // once the test call starts; voice runs: /ws/listen/{call_id} while running
 }
 export type TestRun = { run_id?: string; engine?: 'text' | 'voice'; status: 'queued' | 'running' | 'done' | 'passed' | 'failed' | 'error'; results: RunResult[] }
 
@@ -37,6 +38,8 @@ export default function TestLab() {
   const [run, setRun] = useState<TestRun | null>(null)
   const [sel, setSel] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  const [adding, setAdding] = useState(false)
+  const [deleted, setDeleted] = useState<string[]>([])
 
   useEffect(() => {
     api<Persona[]>('/api/testlab/personas')
@@ -78,20 +81,34 @@ export default function TestLab() {
     }
   }
 
+  async function removePersona(p: Persona) {
+    if (!window.confirm(`Delete the test persona “${p.name}”?`)) return
+    setErr(null)
+    try {
+      await api(`/api/testlab/personas/${encodeURIComponent(p.id)}`, { method: 'DELETE' })
+      setPersonas((ps) => ps?.filter((x) => x.id !== p.id) ?? null)
+      setDeleted((d) => [...d, p.id])
+      setSel(null)
+    } catch (e) {
+      setErr(`Could not delete the persona: ${(e as Error).message}`)
+    }
+  }
+
   const byId = new Map(run?.results.map((r) => [r.persona_id, r]) ?? [])
   // Personas from the run that the list endpoint doesn't know (e.g. SOP-specific ones) still show up.
   const list: Persona[] = [...(personas ?? [])]
-  for (const r of run?.results ?? []) if (!list.some((p) => p.id === r.persona_id)) list.push({ id: r.persona_id, name: r.name ?? r.persona_id, lang: '', scenario: '' })
-  const selId = sel ?? run?.results.find((r) => !r.pass)?.persona_id ?? list[0]?.id
+  for (const r of run?.results ?? []) if (!deleted.includes(r.persona_id) && !list.some((p) => p.id === r.persona_id)) list.push({ id: r.persona_id, name: r.name ?? r.persona_id, lang: '', scenario: '' })
+  const selId = sel ?? run?.results.find((r) => !r.pass && list.some((p) => p.id === r.persona_id))?.persona_id ?? list[0]?.id
   const selected = list.find((p) => p.id === selId)
   const result = selId ? byId.get(selId) : undefined
   const done = run?.results.filter(scored) ?? []
   const passed = done.filter((r) => r.pass).length
   const failed = done.length - passed
   const total = run?.results.length ?? 0
-  const listenId = result?.status === 'running' ? result.call_id : undefined
+  // Only voice runs have audio; text runs also carry a call_id but nothing to hear.
+  const listenId = run?.engine === 'voice' && result?.status === 'running' ? result.call_id : undefined
   const listen = useListen(listenId)
-  const latency = result?.latency_median_ms ?? result?.median_latency_ms
+  const latency = result?.median_latency_ms ?? result?.latency_median_ms
   const scenarioText = selected?.detail ?? selected?.scenario
 
   return (
@@ -129,8 +146,12 @@ export default function TestLab() {
               </button>
             )
           })}
-          <button type="button" disabled title="Personas are defined in testlab/ for the prototype"
-            style={{ ...btn, border: '1px dashed #9AA1B2', borderRadius: 12, background: 'transparent', color: 'var(--navy)' }}>+ New persona</button>
+          {adding ? (
+            <NewPersona onCancel={() => setAdding(false)} onCreated={(np) => { setPersonas((ps) => [...(ps ?? []), np]); setSel(np.id); setAdding(false) }} />
+          ) : (
+            <button type="button" onClick={() => setAdding(true)} disabled={!personas}
+              style={{ ...btn, border: '1px dashed #9AA1B2', borderRadius: 12, background: 'transparent', color: 'var(--navy)' }}>+ New persona</button>
+          )}
         </section>
 
         <section aria-label="Scorecard" style={{ flex: '999 1 520px', minWidth: 0, background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -162,10 +183,14 @@ export default function TestLab() {
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
             <button type="button" disabled={!selected || running(run)} onClick={() => selected && start([selected.id])} style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>Run this test again</button>
             <button type="button" onClick={listen.toggle} disabled={!listenId || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
-              title={listenId ? 'Hear this test call live' : run?.engine === 'text' ? 'Text test calls have no audio' : 'You can listen to a voice test call while it runs'}
+              title={listenId ? 'Hear this test call live' : run?.engine === 'voice' ? 'You can listen while this voice test call is running' : 'Text test calls have no audio'}
               style={{ ...btn, border: '1px solid var(--navy)', background: listen.status === 'on' ? 'var(--navy)' : '#fff', color: listen.status === 'on' ? '#fff' : 'var(--navy)' }}>
               {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' ? 'Listen to the call' : LISTEN_LABEL[listen.status]}</button>
             <Link to="/settings" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 18px', border: '1px solid var(--navy)', borderRadius: 10, color: 'var(--navy)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open settings</Link>
+            {selected?.custom && (
+              <button type="button" disabled={running(run)} onClick={() => void removePersona(selected)}
+                style={{ ...btn, border: '1px solid var(--red-2)', background: '#fff', color: 'var(--red-2)' }}>Delete persona</button>
+            )}
           </div>
           {listenId && LISTEN_NOTE[listen.status] && <div role="status" style={{ fontSize: 12, color: 'var(--muted)' }}>{LISTEN_NOTE[listen.status]}</div>}
         </section>
@@ -183,5 +208,51 @@ function Summary({ run, passed, failed, total }: { run: TestRun | null; passed: 
       <strong style={{ color: ok ? 'var(--green)' : 'var(--saffron-ink-2)' }}>{passed} of {total} passed.</strong>{' '}
       {ok ? 'Ready to publish.' : `Fix ${failed} failure${failed > 1 ? 's' : ''} before publishing.`}
     </div>
+  )
+}
+
+const LANGS: [string, string][] = [['hinglish', 'Hinglish'], ['hindi', 'Hindi'], ['tamil-english', 'Tamil-English'], ['english', 'English']]
+const field: CSSProperties = { width: '100%', minHeight: 40, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 10px', font: "14px 'Inter', sans-serif", color: 'var(--ink)', background: '#fff', boxSizing: 'border-box' }
+const flabel: CSSProperties = { display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', margin: '10px 0 4px' }
+
+/** "+ New persona": POST /api/testlab/personas. The backend picks a seeded customer who speaks the language. */
+function NewPersona({ onCreated, onCancel }: { onCreated: (p: Persona) => void; onCancel: () => void }) {
+  const [name, setName] = useState('')
+  const [lang, setLang] = useState('hinglish')
+  const [scenario, setScenario] = useState('')
+  const [busy, setBusy] = useState(false)
+  const [err, setErr] = useState<string | null>(null)
+
+  async function save(e: React.FormEvent) {
+    e.preventDefault()
+    if (!name.trim() || !scenario.trim()) { setErr('Add a name and what the caller wants.'); return }
+    setBusy(true); setErr(null)
+    try {
+      onCreated(await api<Persona>('/api/testlab/personas', { method: 'POST', body: JSON.stringify({ name: name.trim(), lang, scenario: scenario.trim(), detail: scenario.trim().split(/(?<=[.!?])\s/)[0].slice(0, 80), by: getName() }) }))
+    } catch (e2) {
+      setErr(`Could not save: ${(e2 as Error).message}`)
+      setBusy(false)
+    }
+  }
+
+  return (
+    <form onSubmit={save} aria-label="New test persona" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 12, padding: 14 }}>
+      <strong style={{ fontSize: 14 }}>New test persona</strong>
+      <label htmlFor="np-name" style={flabel}>Name</label>
+      <input id="np-name" value={name} onChange={(e) => setName(e.target.value)} placeholder="e.g. Late delivery, Hindi" style={field} autoFocus />
+      <label htmlFor="np-lang" style={flabel}>Language</label>
+      <select id="np-lang" value={lang} onChange={(e) => setLang(e.target.value)} style={field}>
+        {LANGS.map(([v, l]) => <option key={v} value={v}>{l}</option>)}
+      </select>
+      <label htmlFor="np-scenario" style={flabel}>What the caller wants and how they behave</label>
+      <textarea id="np-scenario" value={scenario} onChange={(e) => setScenario(e.target.value)} rows={4}
+        placeholder="e.g. Order is 5 days late. Polite at first, gets impatient if asked to wait again. Wants a refund."
+        style={{ ...field, padding: 10, minHeight: 90, resize: 'vertical' }} />
+      {err && <div role="alert" style={{ fontSize: 13, color: 'var(--red-2)', marginTop: 8 }}>{err}</div>}
+      <div style={{ display: 'flex', gap: 8, marginTop: 12 }}>
+        <button type="submit" disabled={busy} style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>{busy ? 'Saving…' : 'Save persona'}</button>
+        <button type="button" onClick={onCancel} style={{ ...btn, border: '1px solid #C3CADB', background: '#fff', color: 'var(--navy)' }}>Cancel</button>
+      </div>
+    </form>
   )
 }

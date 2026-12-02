@@ -92,6 +92,10 @@ export function apiUrl(path: string): string {
 
 export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   const res = await fetch(apiUrl(path), { headers: { 'Content-Type': 'application/json' }, ...init })
-  if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error ?? res.statusText)
+  if (!res.ok) {
+    // Our errors are { error }; FastAPI's HTTPException is { detail }.
+    const body = await res.json().catch(() => ({}))
+    throw new Error(body.error ?? (typeof body.detail === 'string' ? body.detail : null) ?? res.statusText)
+  }
   return res.json() as Promise<T>
 }

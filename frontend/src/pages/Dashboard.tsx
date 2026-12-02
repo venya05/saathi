@@ -1,8 +1,7 @@
-// Dashboard. Ports design/mockups/Dashboard.dc.html; data from GET /api/dashboard (docs/API.md).
-import { useEffect, useState, type CSSProperties } from 'react'
+// Dashboard. Ports design/mockups/Dashboard.dc.html; LIVE data from GET /api/dashboard?range= (docs/API.md).
+import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { LANG_LABEL } from '../lib/console'
-import { mockable, USE_MOCKS } from '../lib/mock'
-import { mockDashboard } from '../mocks/dashboard'
+import { api } from '../lib/ws'
 
 export type DashboardData = {
   headline: string
@@ -37,11 +36,19 @@ export default function Dashboard() {
   const [range, setRange] = useState<Range>('today')
   const [data, setData] = useState<DashboardData | null>(null)
   const [err, setErr] = useState<string | null>(null)
+  // First load only: if nothing happened today yet, open the last 30 days instead of an empty page.
+  const firstLoad = useRef(true)
 
   useEffect(() => {
     let alive = true
-    mockable(`/api/dashboard?range=${range}`, mockDashboard)
-      .then((d) => { if (alive) { setData(d); setErr(null) } })
+    api<DashboardData>(`/api/dashboard?range=${range}`)
+      .then((d) => {
+        if (!alive) return
+        const wasFirst = firstLoad.current
+        firstLoad.current = false
+        if (wasFirst && range === 'today' && d.tiles.calls === 0) { setRange('30d'); return }
+        setData(d); setErr(null)
+      })
       .catch((e: Error) => alive && setErr(e.message))
     return () => { alive = false }
   }, [range])
@@ -56,7 +63,6 @@ export default function Dashboard() {
           <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--muted)' }}>{err ? `Could not load the dashboard: ${err}` : data?.headline ?? 'Loading…'}</p>
         </div>
         <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10, alignItems: 'center' }}>
-          {USE_MOCKS && <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 999, padding: '5px 12px' }}>Sample data for the demo</span>}
           <label htmlFor="range" style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>Date range</label>
           <select id="range" value={range} onChange={(e) => setRange(e.target.value as Range)}
             style={{ minHeight: 40, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 10px', background: '#fff', font: "14px 'Inter', sans-serif", color: 'var(--ink)' }}>

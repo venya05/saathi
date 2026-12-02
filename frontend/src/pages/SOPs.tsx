@@ -70,11 +70,14 @@ function SopsTab() {
   const loadRows = useCallback(() => listSops().then(setRows).catch((e: Error) => setErr(`Could not load SOPs: ${e.message}`)), [])
   const loadDetail = useCallback((a: string) => getSop(a).then((d) => setDetail({ area: a, d, rev: ++rev.current })).catch((e: Error) => setErr(`Could not load the SOP: ${e.message}`)), [])
   // Something changed area `a` (editor, chat, tests): refresh, and follow the SOP the chat is changing.
-  const reload = useCallback((a: string) => {
-    void loadRows()
+  const reload = useCallback(async (a: string) => {
+    let rs: SopRow[]
+    try { rs = await listSops(); setRows(rs) } catch (e) { setErr(`Could not load SOPs: ${(e as Error).message}`); return }
+    // A brand-new SOP whose only draft was discarded is gone: move to the first SOP instead.
+    if (!rs.some((r) => r.area === a)) { if (a === area && rs[0]) setParams({ area: rs[0].area }, { replace: true }); return }
     if (a === area) void loadDetail(a)
     else setParams({ area: a }, { replace: true })
-  }, [area, loadRows, loadDetail, setParams])
+  }, [area, loadDetail, setParams])
 
   // Pin the default pick in the URL so it doesn't jump when drafts come and go.
   useEffect(() => { if (area && !params.get('area')) setParams({ area }, { replace: true }) }, [area, params, setParams])
@@ -90,7 +93,7 @@ function SopsTab() {
       <SopList rows={rows} selected={area} onSelect={(a) => setParams({ area: a })} onCreated={(a) => { void loadRows(); setParams({ area: a }) }} />
       {err && !version && <div role="alert" style={{ ...card, flex: '999 1 520px', padding: 22, color: 'var(--red-2)' }}>{err}</div>}
       {!err && !version && <div style={{ ...card, flex: '999 1 520px', padding: 22, color: 'var(--muted)' }}>Loading…</div>}
-      {version && shown && <Editor key={`${version.area}:${version.version}:${shown.rev}`} v={version} d={shown.d} onSaved={() => reload(version.area)} run={run?.area === version.area ? run : null} setRun={setRun} />}
+      {version && shown && <Editor key={`${version.area}:${version.version}:${shown.rev}`} v={version} d={shown.d} onSaved={() => void reload(version.area)} run={run?.area === version.area ? run : null} setRun={setRun} />}
       <TrainSaathi area={area} title={version?.title} draftVersion={shown?.d.draft?.version ?? null} history={shown?.d.history ?? []} onChange={reload} />
     </div>
   )
@@ -100,14 +103,16 @@ function SopList({ rows, selected, onSelect, onCreated }: { rows: SopRow[] | nul
   const [adding, setAdding] = useState(false)
   const [title, setTitle] = useState('')
   const [group, setGroup] = useState(GROUPS[0])
+  const [step, setStep] = useState('')
   const [err, setErr] = useState<string | null>(null)
   const groups = [...GROUPS, ...new Set((rows ?? []).map((r) => r.group).filter((g) => !GROUPS.includes(g)))]
 
   async function create() {
-    if (!title.trim()) return
+    if (!title.trim() || !step.trim()) return
     try {
-      const v = await createSop({ title: title.trim(), group, when_to_use: '', steps: [], allowed_tools: [], handoff_rules: [], policies: [] })
-      setAdding(false); setTitle(''); setErr(null)
+      // The backend needs at least one step; the rest is filled in the editor.
+      const v = await createSop({ title: title.trim(), group, when_to_use: '', steps: [step.trim()], allowed_tools: [], handoff_rules: [], policies: [] })
+      setAdding(false); setTitle(''); setStep(''); setErr(null)
       onCreated(v.area)
     } catch (e) { setErr((e as Error).message) }
   }
@@ -120,9 +125,11 @@ function SopList({ rows, selected, onSelect, onCreated }: { rows: SopRow[] | nul
         <form onSubmit={(e) => { e.preventDefault(); void create() }} style={{ display: 'flex', flexDirection: 'column', gap: 6, marginBottom: 6 }}>
           <label htmlFor="new-title" style={{ fontSize: 12, color: 'var(--muted)' }}>New SOP name</label>
           <input id="new-title" autoFocus value={title} onChange={(e) => setTitle(e.target.value)} placeholder="e.g. Wrong item delivered" style={input} />
+          <label htmlFor="new-step" style={{ fontSize: 12, color: 'var(--muted)' }}>First step</label>
+          <input id="new-step" value={step} onChange={(e) => setStep(e.target.value)} placeholder="e.g. Apologise and check the order with get_orders" style={input} />
           <select aria-label="Group" value={group} onChange={(e) => setGroup(e.target.value)} style={{ ...input, minHeight: 40, padding: '0 8px' }}>{GROUPS.map((g) => <option key={g}>{g}</option>)}</select>
           <div style={{ display: 'flex', gap: 6 }}>
-            <button type="submit" disabled={!title.trim()} style={{ ...btn, flex: 1, border: 0, background: 'var(--navy)', color: '#fff' }}>Create draft</button>
+            <button type="submit" disabled={!title.trim() || !step.trim()} style={{ ...btn, flex: 1, border: 0, background: 'var(--navy)', color: '#fff' }}>Create draft</button>
             <button type="button" onClick={() => setAdding(false)} style={{ ...btn, border: '1px solid #9AA1B2', background: '#fff', color: '#3A4152' }}>Cancel</button>
           </div>
           {err && <div role="alert" style={{ fontSize: 12, color: 'var(--red-2)' }}>{err}</div>}

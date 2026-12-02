@@ -47,7 +47,8 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
       onMessage: (m: SopServerMsg) => {
         switch (m.type) {
           case 'transcript': setLog((l) => [...l, { k: 'me', text: m.text, voice: true }]); break
-          case 'reply': setLog((l) => [...l, { k: 'reply', text: m.text, kind: m.kind, options: m.options }]); break
+          // kind "done" = this turn saved, published, rolled back or discarded something: refresh the SOP on screen.
+          case 'reply': setLog((l) => [...l, { k: 'reply', text: m.text, kind: m.kind, options: m.options }]); if (m.kind === 'done' && areaRef.current) changeRef.current(areaRef.current); break
           case 'draft': setLog((l) => [...l, { k: 'draft', diff: m.diff, conflicts: m.conflicts }]); changeRef.current(m.area); break
           case 'test_run':
             setLog((l) => {
@@ -59,7 +60,8 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
             break
           case 'published': setLog((l) => [...l, { k: 'published', version: m.version, note: m.note }]); changeRef.current(m.area); break
           case 'rolled_back': setLog((l) => [...l, { k: 'rolled_back', live_version: m.live_version, discarded_version: m.discarded_version }]); changeRef.current(m.area); break
-          case 'versions': setHistory({ area: m.area, items: m.history }); break
+          // Sent after any change, including a discarded draft (which has no message of its own): reload the editor.
+          case 'versions': setHistory({ area: m.area, items: m.history }); changeRef.current(m.area); break
           case 'error': setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
         }
       },

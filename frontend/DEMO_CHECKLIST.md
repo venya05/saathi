@@ -61,6 +61,40 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
 - Audit rows show the acting name (`X-Saathi-Name`; the name is `localStorage["saathi.name"]`, default "Asha"); the one publish before that fix shows "Agent".
 - Typical failure to expect on camera: a Gemini 504 on one test persona fails the run; "Run tests" again.
 
+## Live walkthrough, 3 Dec (backend at `100f650`, text only, no voice)
+| Page | Checked on live data | Result |
+|---|---|---|
+| Console | socket connects, empty snapshot, empty state | ok. No live call possible without voice; call flows were checked earlier with the scripted feed |
+| Copilot | empty state ("No call needs you right now") | ok, same limit as Console |
+| Settings | flip a mode + an integration → Publish → read back from the API → revert → Publish | ok, both applied and reverted |
+| Dashboard | Today (empty) / 7 days / 30 days | ok |
+| Test Call Lab | 9 personas; one text run (New COD order) | ok, 1/1 passed (5 checks) |
+| SOPs | list, editor Save draft → Publish blocked ("Run a test before publishing") → Undo discards; New SOP → Undo discards; Policies edit + restore; Glossary duplicate add → error shown; Train Saathi question (no draft); Agent/Manager switch | ok after the fixes below |
+
+Frontend bugs fixed in this pass:
+- **New SOP always failed** (the backend requires at least one step; the form sent none). The form now asks for a first step.
+- **Undo didn't refresh the editor** when it discarded a draft (the server sends no `draft`/`rolled_back` message for
+  that). The page now reloads on `versions` and on any `reply` with `kind: "done"`.
+- **Discarding a brand-new SOP left it on screen.** The page now moves to the first SOP when the open one is gone.
+
+End state: all 7 SOPs on live v1, no drafts (`damaged_item_partial_refund`: live v1, v2 *retired*); Settings,
+integrations, POL-COD-01 and the glossary as seeded; no custom personas.
+
+## Backend issues for Session 1 (not fixed here)
+1. **Rollback keeps version numbers**: after rolling back v2, the next draft is v3, so the demo shows
+   "Live v1 → Draft v3". Reseed (`scripts.seed --reset`) before recording, or reuse the number of a rolled-back version.
+2. **`GET /api/testlab/runs` lists only runs in memory**: empty after a restart although runs are in Firestore
+   (`GET /api/testlab/runs/{id}` still finds them). Test Call Lab then opens with "No test run yet".
+3. **Discarding a brand-new SOP** replies "Discarded Draft v1. The live SOP is unchanged." though there is no live SOP,
+   and sends no message saying the SOP is gone (the frontend now copes).
+4. **`POST /api/sops` needs at least one step** (`400 invalid`), which `docs/API.md` doesn't say.
+5. **Error shape**: Test Call Lab persona routes return FastAPI's `{ "detail": … }`, not `{ "error": … }` as
+   `docs/API.md` says (the frontend reads both).
+6. **"Undo last change" with no draft rolls back the live SOP** (as documented). Worth knowing on camera: a second Undo
+   after discarding a draft would roll back the last publish.
+7. Ops: the backend on `:8080` was still the process started on 2 Dec, without the SOP, dashboard, policy or glossary
+   routes (404). Restart it before recording; this walkthrough used the same code on a temporary `:8081`.
+
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).
   Console: enabled on any live call; disabled on the scripted sample calls (no audio). Checked with a stubbed socket

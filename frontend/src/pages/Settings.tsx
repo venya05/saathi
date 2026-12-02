@@ -2,7 +2,9 @@
 // Edits are a draft until "Publish changes"; then they apply on Saathi's next tool call (live calls included).
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
+import { liveOrMock } from '../lib/mock'
 import { api, type Mode } from '../lib/ws'
+import { mockIntegrations, mockSettings } from '../mocks/settings'
 
 type Row = { key: string; label: string; tool: string; mode: Mode }
 type Integration = { connector: string; name: string; connected: boolean; tools: string[] }
@@ -38,12 +40,14 @@ export default function Settings() {
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [customNote, setCustomNote] = useState(false)
   const [reload, setReload] = useState(0)
+  const [sample, setSample] = useState(false)   // backend down + mocks on: edits stay in this tab
 
   useEffect(() => {
     let alive = true
-    Promise.all([api<Settings>('/api/settings'), api<Integration[]>('/api/integrations')])
-      .then(([settings, integrations]) => {
+    Promise.all([liveOrMock<Settings>('/api/settings', mockSettings), liveOrMock<Integration[]>('/api/integrations', mockIntegrations)])
+      .then(([{ data: settings, sample: s1 }, { data: integrations, sample: s2 }]) => {
         if (!alive) return
+        setSample(s1 || s2)
         setSaved({ settings, integrations })
         setModes(Object.fromEntries(settings.tools.map((r) => [r.key, r.mode])))
         setConnected(Object.fromEntries(integrations.map((i) => [i.connector, i.connected])))
@@ -69,6 +73,16 @@ export default function Settings() {
   async function publish() {
     if (!limitValid) { setMsg({ ok: false, text: 'Enter a refund limit between ₹0 and ₹1,00,000.' }); return }
     setBusy(true); setMsg(null)
+    if (sample) {
+      // No backend: apply in this tab only, so the demo flow still shows modes changing.
+      setSaved({
+        settings: { ...settings, tools: settings.tools.map((r) => ({ ...r, mode: modes[r.key] })), limits: { ...settings.limits, refund_auto_max_inr: limitValid ? limit : settings.limits.refund_auto_max_inr }, published_at: Date.now() },
+        integrations: integrations.map((i) => ({ ...i, connected: connected[i.connector] })),
+      })
+      setMsg({ ok: true, text: `Published ${changes} change${changes === 1 ? '' : 's'} (sample data: the backend is not running).` })
+      setBusy(false)
+      return
+    }
     try {
       await Promise.all([
         ...modeChanges.map((r) => api(`/api/settings/tools/${r.key}`, { method: 'PUT', body: JSON.stringify({ mode: modes[r.key] }) })),
@@ -94,6 +108,7 @@ export default function Settings() {
           <p style={{ margin: '6px 0 0', fontSize: 15, color: 'var(--muted)' }}>Connect your apps, then choose what Saathi may do on its own.</p>
         </div>
         <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', alignItems: 'center' }}>
+          {sample && <span style={{ fontSize: 12, fontWeight: 600, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 999, padding: '5px 12px' }}>Sample data</span>}
           <span role="status" style={{ fontSize: 13, color: changes ? 'var(--saffron-ink-2)' : 'var(--muted)' }}>
             {changes ? `${changes} unpublished change${changes === 1 ? '' : 's'}` : published ? `Published ${new Date(published).toLocaleString('en-IN', { dateStyle: 'medium', timeStyle: 'short' })}` : 'All changes published'}
           </span>

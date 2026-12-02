@@ -1,13 +1,11 @@
 // Copilot + hand-back. Ports design/mockups/Copilot.dc.html.
 // Live: the call in copilot mode (or ?call=<id> from the console's "Take over") over /ws/console.
-// Mocks on and no call needs a human: the scripted Priya call from src/mocks/copilot.ts.
+// Mocks on and no backend: the scripted demo calls from src/mocks/console.ts (via useConsole).
 import { useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL, sortedItems, useConsole, type Ack, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
-import { USE_MOCKS } from '../lib/mock'
 import { getName } from '../lib/sop'
 import type { ConsoleClientMsg } from '../lib/ws'
-import { useMockCopilot } from '../mocks/copilot'
 
 type Send = (m: ConsoleClientMsg) => Promise<Ack>
 
@@ -20,11 +18,10 @@ const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
 const MOOD = { positive: 'happy', neutral: 'calm', negative: 'upset' } as const
 
 export default function Copilot() {
-  const { state, send } = useConsole()
+  const { state, send, mock } = useConsole()
   const [params] = useSearchParams()
   const id = pickCall(state, params.get('call'))
-  if (id) return <CopilotView key={id} call={state.calls[id]} send={send} sample={false} />
-  if (USE_MOCKS) return <MockCopilot />
+  if (id) return <CopilotView key={id} call={state.calls[id]} send={send} sample={mock} />
   return (
     <main style={{ maxWidth: 880, margin: '0 auto', padding: 24 }}>
       <div style={{ ...card, padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
@@ -33,11 +30,6 @@ export default function Copilot() {
       </div>
     </main>
   )
-}
-
-function MockCopilot() {
-  const { call, send } = useMockCopilot()
-  return <CopilotView call={call} send={send} sample />
 }
 
 /** ?call= wins; otherwise the newest live call waiting for or led by a person. */
@@ -172,7 +164,7 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
           )}
           {err && <div role="alert" style={{ fontSize: 13, color: 'var(--red-2)' }}>{err}</div>}
           <div style={{ fontSize: 12, color: 'var(--muted)' }}>After hand-back, Saathi confirms in the caller's language, sends the follow-up message and fills in the wrap-up.</div>
-          {!sample && <Link to={`/console?call=${s.call_id}`} style={{ fontSize: 13 }}>Open in Live calls</Link>}
+          <Link to={`/console?call=${s.call_id}`} style={{ fontSize: 13 }}>Open in Live calls</Link>
         </aside>
       </main>
     </>
@@ -241,6 +233,6 @@ function ToolChip({ c }: { c: Chip }) {
   if (c.tool !== 'verify_otp' && c.tool !== 'send_otp') parts.push(MODE[c.mode])
   if (c.summary) parts.push(c.summary)
   else parts.push(c.status.replace('_', ' '))
-  if (c.value_inr && c.tool !== 'refund_order') parts.push(`${inr(c.value_inr)} saved`)
+  if (c.value_inr && c.tool !== 'refund_order') parts.push(c.tool === 'add_to_next_box' ? `+${inr(c.value_inr)} upsell` : `${inr(c.value_inr)} saved`)
   return <span title={c.agent_identity} style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', color, background: bg, borderRadius: 8, padding: '6px 10px' }}>{c.tool} → {parts.join(' · ')}</span>
 }

@@ -15,3 +15,14 @@ export async function mockable<T>(path: string, mock: () => T | Promise<T>, init
   }
   return api<T>(path, init)
 }
+
+/** For endpoints that already exist: always try the backend; only if it can't be reached (network error or
+ *  5xx from the dev proxy) and mocks are on, use `mock()`. Returns which one answered. */
+export async function liveOrMock<T>(path: string, mock: () => T | Promise<T>, init?: RequestInit): Promise<{ data: T; sample: boolean }> {
+  try {
+    return { data: await api<T>(path, init), sample: false }
+  } catch (e) {
+    if (!USE_MOCKS || !/fetch|network|gateway|unavailable|50\d/i.test(String((e as Error).message))) throw e
+    return { data: structuredClone(await mock()), sample: true }
+  }
+}

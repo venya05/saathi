@@ -1,5 +1,7 @@
 // Live state of every call, fed by /ws/console (docs/API.md section 2). Shared by Console and Copilot.
 import { useCallback, useEffect, useReducer, useRef, useState } from 'react'
+import { USE_MOCKS } from './mock'
+import { sendMockConsole, subscribeMockConsole } from '../mocks/console'
 import { wsUrl, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type Mood, type Role, type ToolCall } from './ws'
 
 export type Turn = {
@@ -15,6 +17,7 @@ export type CallView = {
   items: Record<string, Item>     // keyed by turn_id / tool id / followup seq
   otp?: { code: string; channel: string; sent_at: number; verified?: boolean }
   memory: string[]
+  memorySource?: string
   signals?: { mood: Mood; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
   brief?: Extract<ConsoleServerMsg, { type: 'copilot_brief' }>
 }
@@ -102,7 +105,7 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
     case 'otp_status':
       return patchCall(s, m.call_id, (c) => ({ ...c, otp: c.otp && { ...c.otp, verified: m.verified } }))
     case 'memory':
-      return patchCall(s, m.call_id, (c) => ({ ...c, memory: m.items }))
+      return patchCall(s, m.call_id, (c) => ({ ...c, memory: m.items, memorySource: m.source }))
     case 'signals':
       return patchCall(s, m.call_id, (c) => ({ ...c, signals: { mood: m.mood, dispute_risk: m.dispute_risk, dispute_words: m.dispute_words } }))
     case 'copilot_brief':
@@ -116,18 +119,27 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
 
 export type Ack = { ok: boolean; error?: string }
 
-/** Connects to /ws/console, reconnects after drops, and exposes `send` that resolves with the ack. */
+/** Connects to /ws/console, reconnects after drops, and exposes `send` that resolves with the ack.
+ *  Mocks on and the backend unreachable: switches (for this tab) to the scripted demo in mocks/console.ts. */
 export function useConsole() {
   const [state, dispatch] = useReducer(reduce, empty)
   const sock = useRef<WebSocket | null>(null)
   const pending = useRef(new Map<string, (a: Ack) => void>())
   const [retry, setRetry] = useState(0)
+  const [mock, setMock] = useState(mockActive)
 
   useEffect(() => {
+    if (mock) {
+      dispatch({ type: '_open' })
+      return subscribeMockConsole((m) => dispatch(m))
+    }
     let closed = false
+    let opened = false
     const ws = new WebSocket(wsUrl('/ws/console'))
     sock.current = ws
-    ws.onopen = () => dispatch({ type: '_open' })
+    const fallback = () => { if (USE_MOCKS && !opened && !closed) { mockActive = true; closed = true; ws.close(); setMock(true) } }
+    const timer = setTimeout(fallback, 1500)
+    ws.onopen = () => { opened = true; clearTimeout(timer); dispatch({ type: '_open' }) }
     ws.onmessage = (e) => {
       const m = JSON.parse(e.data) as ConsoleServerMsg
       if (m.type === 'ack') {
@@ -136,15 +148,18 @@ export function useConsole() {
       } else dispatch(m)
     }
     ws.onclose = () => {
+      clearTimeout(timer)
+      if (!opened) fallback()
       dispatch({ type: '_closed' })
       for (const fn of pending.current.values()) fn({ ok: false, error: 'console disconnected' })
       pending.current.clear()
       if (!closed) setTimeout(() => setRetry((n) => n + 1), 1500)
     }
-    return () => { closed = true; ws.close() }
-  }, [retry])
+    return () => { closed = true; clearTimeout(timer); ws.close() }
+  }, [retry, mock])
 
   const send = useCallback((msg: ConsoleClientMsg): Promise<Ack> => {
+    if (mock) return sendMockConsole(msg)
     const ws = sock.current
     if (!ws || ws.readyState !== WebSocket.OPEN) return Promise.resolve({ ok: false, error: 'console disconnected' })
     const req = `r${Date.now().toString(36)}${Math.random().toString(36).slice(2, 6)}`
@@ -152,10 +167,13 @@ export function useConsole() {
       pending.current.set(req, resolve)
       ws.send(JSON.stringify({ ...msg, req }))
     })
-  }, [])
+  }, [mock])
 
-  return { state, send }
+  return { state, send, mock }
 }
+
+/** Once a tab has fallen back to the demo script it stays there (until reload), so pages agree. */
+let mockActive = false
 
 export function sortedItems(c: CallView): Item[] {
   return Object.values(c.items).sort((a, b) => a.seq - b.seq)

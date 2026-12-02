@@ -59,6 +59,9 @@ export default function Customer() {
   const [status, setStatus] = useState<'ai' | 'checking' | 'human'>('ai')
   const [level, setLevel] = useState(0)
   const [latency, setLatency] = useState<number | null>(null)
+  // Opening line has no server latency (no caller speech before it); show tap -> first audio byte instead.
+  const [answered, setAnswered] = useState<number | null>(null)
+  const tapAt = useRef(0)
   const [error, setError] = useState<string | null>(null)
   const [endReason, setEndReason] = useState<string | null>(null)
 
@@ -145,7 +148,8 @@ export default function Customer() {
     // pre-warm effect, whose cleanup closes any warm socket still sitting in warm.current.
     const w = warm.current
     warm.current = null
-    setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setEndReason(null)
+    setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setAnswered(null); setEndReason(null)
+    tapAt.current = performance.now()
     setElapsed(0); setStatus('ai'); setPhase('connecting')
     try {
       // Both AudioContexts are created synchronously here, inside the click (autoplay policy).
@@ -162,7 +166,7 @@ export default function Customer() {
       if (!usingWarm) w?.sock.close()
       const sock = usingWarm ? w!.sock : openSocket(`/ws/call?phone=${encodeURIComponent(phone)}`)
       ws.current = sock
-      bind(sock, (b) => player.current?.push(b), onServer,
+      bind(sock, (b) => { if (tapAt.current) { setAnswered(Math.round(performance.now() - tapAt.current)); tapAt.current = 0 } player.current?.push(b) }, onServer,
         () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() },
         () => setError('Could not reach Saathi. Is the backend running on :8080?'))
       if (usingWarm) sock.send(JSON.stringify({ type: 'start' }))
@@ -240,8 +244,8 @@ export default function Customer() {
           <div style={{ fontSize: 14, color: 'var(--on-navy-2)' }} aria-live="polite">
             {phase === 'idle' ? 'Tap “Call DesiFuel” to start' : phase === 'ended' ? 'Call ended' : statusText}
           </div>
-          {latency != null && live && (
-            <div style={{ fontSize: 12, color: 'var(--on-navy)' }}>Last reply in {latency} ms</div>
+          {live && (latency != null || answered != null) && (
+            <div style={{ fontSize: 12, color: 'var(--on-navy)' }}>{latency != null ? `Last reply in ${latency} ms` : `Answered in ${answered} ms`}</div>
           )}
         </div>
 

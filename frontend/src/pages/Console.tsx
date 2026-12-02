@@ -1,7 +1,8 @@
 // Live call console. Ports design/mockups/Main.dc.html: calls list · transcript · supervisor panel.
-import { useState, type CSSProperties, type ReactNode } from 'react'
-import { Link, useSearchParams } from 'react-router-dom'
+import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
+import { Link, useNavigate, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import { getName } from '../lib/sop'
 import type { Approval, ConsoleClientMsg } from '../lib/ws'
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
@@ -23,15 +24,17 @@ const lang = (l?: string) => (l ? LANG_LABEL[l] ?? l : '')
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
 
 export default function Console() {
-  const { state, send } = useConsole()
+  const { state, send, mock } = useConsole()
   const [params, setParams] = useSearchParams()
   const now = useNow()
   const selectedId = params.get('call') && state.calls[params.get('call')!] ? params.get('call')! : pickDefault(state)
   const call = selectedId ? state.calls[selectedId] : undefined
+  // Pin the default pick so the view doesn't jump to another call mid-conversation (e.g. right after Approve).
+  useEffect(() => { if (selectedId && params.get('call') !== selectedId) setParams({ call: selectedId }, { replace: true }) }, [selectedId, params, setParams])
 
   return (
     <main style={{ maxWidth: 1400, margin: '0 auto', padding: 24, display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
-      <CallsList state={state} selected={selectedId} now={now} onSelect={(id) => setParams({ call: id })} />
+      <CallsList state={state} mock={mock} selected={selectedId} now={now} onSelect={(id) => setParams({ call: id })} />
       {call ? (
         <>
           <Transcript call={call} />
@@ -53,7 +56,7 @@ function pickDefault(s: ConsoleState): string | undefined {
 }
 
 // ---------------------------------------------------------------- left: calls list + mini stats
-function CallsList({ state, selected, now, onSelect }: { state: ConsoleState; selected?: string; now: number; onSelect: (id: string) => void }) {
+function CallsList({ state, mock, selected, now, onSelect }: { state: ConsoleState; mock: boolean; selected?: string; now: number; onSelect: (id: string) => void }) {
   const live = state.order.filter((id) => !state.calls[id].summary.ended)
   const ended = state.order.filter((id) => state.calls[id].summary.ended)
   const all = state.order.map((id) => state.calls[id].summary)
@@ -66,7 +69,8 @@ function CallsList({ state, selected, now, onSelect }: { state: ConsoleState; se
     <section aria-label="Live calls" style={{ flex: '1 1 260px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
         <h2 style={{ ...h2, margin: 0, fontSize: 14 }}>Live calls ({live.length})</h2>
-        <span style={{ fontSize: 12, color: state.connected ? 'var(--green)' : 'var(--maroon)' }}>{state.connected ? '● Connected' : '● Reconnecting…'}</span>
+        {mock ? <span style={{ fontSize: 12, color: 'var(--muted)' }}>Sample data</span>
+          : <span style={{ fontSize: 12, color: state.connected ? 'var(--green)' : 'var(--maroon)' }}>{state.connected ? '● Connected' : '● Reconnecting…'}</span>}
       </div>
       {live.map((id) => <CallCard key={id} c={state.calls[id]} selected={id === selected} now={now} onSelect={onSelect} />)}
       {live.length === 0 && <div style={{ ...card, padding: 14, fontSize: 13, color: 'var(--muted)' }}>No live calls right now.</div>}
@@ -132,6 +136,7 @@ function Transcript({ call }: { call: CallView }) {
       {call.memory.length > 0 && (
         <div style={{ fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '10px 12px' }}>
           <strong>Memory:</strong> {call.memory.join(' · ')}
+          {call.memorySource === 'memory bank' && <span style={{ color: 'var(--muted)' }}> · from Memory Bank</span>}
         </div>
       )}
       {call.otp && (
@@ -213,8 +218,9 @@ const STATUS_LABEL: Record<string, string> = {
 }
 
 function ToolChip({ c }: { c: Chip }) {
-  const [color, bg] = CHIP_TONE[c.status] ?? ['var(--navy)', 'var(--tint-navy)']
-  const parts = [c.policy_id, c.mode !== 'auto' || c.status !== 'done' ? `${MODE_LABEL[c.mode]}${STATUS_LABEL[c.status] ? ' · ' + STATUS_LABEL[c.status] : ''}` : null, c.summary]
+  const [color, bg] = CHIP_TONE[c.status] ?? (c.value_inr && c.status === 'done' ? ['var(--green)', 'var(--tint-green)'] : ['var(--navy)', 'var(--tint-navy)'])
+  const money = c.value_inr ? (c.tool === 'refund_order' ? inr(c.value_inr) : c.tool === 'add_to_next_box' ? `+${inr(c.value_inr)} upsell` : `${inr(c.value_inr)} saved`) : null
+  const parts = [c.policy_id, c.mode !== 'auto' || c.status !== 'done' ? `${MODE_LABEL[c.mode]}${STATUS_LABEL[c.status] ? ' · ' + STATUS_LABEL[c.status] : ''}` : null, c.summary, money]
   const text = parts.filter(Boolean).join(' · ')
   return (
     <span title={`${c.agent_identity ?? ''} ${JSON.stringify(c.args)}`} style={{ fontSize: 12, fontFamily: 'ui-monospace, monospace', color, background: bg, borderRadius: 8, padding: '6px 10px' }}>
@@ -230,6 +236,7 @@ function SupervisorPanel({ call, state, send }: { call: CallView; state: Console
   const shown = approvals.filter((a) => a.status === 'pending').concat(approvals.filter((a) => a.resolved).slice(-1))
   const [whisper, setWhisper] = useState('')
   const [note, setNote] = useState<string | null>(null)
+  const navigate = useNavigate()
   const mood = MOOD[call.signals?.mood ?? s.mood] ?? MOOD.neutral
   const risk = RISK[call.signals?.dispute_risk ?? s.dispute_risk] ?? RISK.low
 
@@ -239,6 +246,15 @@ function SupervisorPanel({ call, state, send }: { call: CallView; state: Console
     const a = await send({ type: 'whisper', call_id: s.call_id, text })
     if (a.ok) setWhisper('')
     setNote(a.ok ? 'Whisper sent. Only Saathi hears it.' : a.error ?? 'Could not send')
+  }
+
+  // Take over = switch the call to Copilot now, then open the Copilot page for it.
+  async function takeOver() {
+    if (s.copilot?.phase !== 'active') {
+      const a = await send({ type: 'take_over', call_id: s.call_id, by: getName() })
+      if (!a.ok) { setNote(a.error ?? 'Could not take over'); return }
+    }
+    navigate(`/copilot?call=${s.call_id}`)
   }
 
   return (
@@ -261,7 +277,7 @@ function SupervisorPanel({ call, state, send }: { call: CallView; state: Console
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, minmax(0, 1fr))', gap: 8 }}>
             <button type="button" style={ctrlBtn} disabled title="Live audio monitor arrives with Copilot (build day 4)">Listen</button>
             <button type="button" style={ctrlBtn} onClick={doWhisper}>Whisper</button>
-            <Link to={`/copilot?call=${s.call_id}`} style={{ display: 'flex', alignItems: 'center', justifyContent: 'center', minHeight: 44, borderRadius: 10, background: 'var(--navy)', color: '#fff', font: "600 14px 'Inter', sans-serif", textDecoration: 'none' }}>Take over</Link>
+            <button type="button" onClick={takeOver} style={{ ...ctrlBtn, border: 0, background: s.copilot?.phase === 'waiting' ? 'var(--maroon)' : 'var(--navy)', color: '#fff' }}>Take over</button>
           </div>
           <label htmlFor="whisper" style={{ display: 'block', fontSize: 12, color: 'var(--muted)', marginTop: 12 }}>Whisper to Saathi (only the AI hears it)</label>
           <input id="whisper" type="text" value={whisper} onChange={(e) => setWhisper(e.target.value)} onKeyDown={(e) => { if (e.key === 'Enter') void doWhisper() }}

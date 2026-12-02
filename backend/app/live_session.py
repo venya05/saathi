@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import calls, config, copilot, dashboard, flash, permissions, store, tools, triggers
+from . import analytics, calls, config, copilot, dashboard, flash, memory, permissions, store, tools, triggers
 from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary, render_sop_areas
 from .hub import hub
 from .privacy import mask_phone, mask_text
@@ -136,6 +136,8 @@ class LiveCall:
         self.pending_approvals = 0
         self.no_sop_hits = 0
         self.sops_loaded: set[str] = set()
+        self.memories: list[str] = []
+        self.memory_source = "customer record"
         self.outcomes: list[dict[str, Any]] = []
         self.tool_calls: dict[str, dict[str, Any]] = {}
         self.followups: list[dict[str, Any]] = []
@@ -253,7 +255,7 @@ class LiveCall:
     def memory_items(self) -> list[str]:
         """Memory strip. Day 4 replaces this with Memory Bank memories for the caller."""
         c, orders, subs = self.pre["customer"], self.pre["orders"], self.pre["subscriptions"]
-        items = [f"Prefers {flash.LANG_LABELS.get(c.get('preferred_language', ''), c.get('preferred_language', 'English'))}",
+        items = list(self.memories[:4]) + [f"Prefers {flash.LANG_LABELS.get(c.get('preferred_language', ''), c.get('preferred_language', 'English'))}",
                  f"{len(orders)} orders"]
         open_ = [o for o in orders if o["status"] in ("placed", "packed", "shipped")]
         if open_:
@@ -556,6 +558,11 @@ class LiveCall:
         self.customer_id = cust["id"]
         self.lang = self.lang_hint or cust["preferred_language"]
         calls.active[self.call_id] = self
+        if not self.testlab:  # Memory Bank (or local fallback); time-boxed so the greeting is never late
+            self.memories, self.memory_source = await memory.recall(cust["id"])
+            self.pre["memories"] = self.memories
+            log.info("[%s] recalled %d memories (%s) in %d ms", self.call_id, len(self.memories), self.memory_source,
+                     (time.monotonic() - t_pre) * 1000)
 
         session = await _session_service.create_session(
             app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
@@ -643,7 +650,8 @@ class LiveCall:
         if not self.testlab:
             hub.calls[self.call_id] = summary
             hub.publish({"type": "call_started", "call": summary})
-        self._console({"type": "memory", "items": self.memory_items(), "source": "customer record"})
+        self._console({"type": "memory", "items": self.memory_items(),
+                       "source": self.memory_source if self.memories else "customer record"})
         # Make Saathi speak first (consent + greeting).
         self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
 
@@ -687,16 +695,30 @@ class LiveCall:
         self._console({"type": "call_ended", "outcome": outcome, "cost_usd": round(cost["total_usd"], 4),
                        "duration_s": round(dur), "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None})
         hub.calls.pop(self.call_id, None)
-        if not self.testlab:  # the call record the dashboard (and later BigQuery) reads
-            try:
-                await store.set_doc("calls", self.call_id, self.record(dur, cost["total_usd"], outcome))
-            except Exception as e:
-                log.warning("[%s] call record write failed: %s", self.call_id, e)
         if self.ws_open:
             try:
                 await self.ws.close()
             except Exception:
                 pass
+        if not self.testlab:
+            await self.persist(dur, cost["total_usd"], outcome)
+
+    async def persist(self, dur: float, cost_usd: float, outcome: str) -> None:
+        """After the caller is gone: call summary, call record (Firestore -> dashboard), BigQuery row (Pub/Sub ->
+        saathi.calls -> Insights agent), and new memories (Memory Bank or local)."""
+        lines = [f"{who}: {text}" for who, text in memory._transcript(self)]
+        summary, ti, to = await flash.summarize_call(lines)
+        self.flash_tok_in += ti
+        self.flash_tok_out += to
+        rec = self.record(dur, cost_usd, outcome)
+        rec["summary_en"] = summary
+        rec["turns"] = len([t for t in self.turns if t["role"] in ("customer", "agent")])
+        try:
+            await store.set_doc("calls", self.call_id, rec)
+        except Exception as e:
+            log.warning("[%s] call record write failed: %s", self.call_id, e)
+        analytics.publish_call(rec)
+        await memory.remember(self)
 
     def add_usage(self, u: Any) -> None:
         """One Live turn's billed tokens, split by modality (falls back to TEXT when no breakdown)."""

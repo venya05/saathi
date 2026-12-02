@@ -36,4 +36,29 @@ def publish_audit(entry: dict[str, Any]) -> None:
 
 
 def publish_call(record: dict[str, Any]) -> None:
-    _publish(config.PUBSUB_TOPIC, record)
+    """One finished call -> Pub/Sub -> BigQuery saathi.calls (the subscription writes with the table schema)."""
+    _publish(config.PUBSUB_TOPIC, call_row(record))
+
+
+def call_row(r: dict[str, Any]) -> dict[str, Any]:
+    """A call record (LiveCall.record / seed) in the BigQuery saathi.calls schema (infra/schemas/calls.json)."""
+    outs = r.get("outcomes") or []
+    ret = next((o for o in outs if o["kind"] in ("saved", "cancelled")), None)
+    tools = []
+    for t in r.get("tools") or []:
+        tool, mode, status = (t.split(":") + ["", ""])[:3]
+        tools.append({"tool": tool, "mode": mode, "status": status, "policy_id": None, "value_inr": None})
+    return {
+        "call_id": r["call_id"], "source": r.get("source") or ("seed" if r.get("synthetic") else "live"),
+        "date": r.get("date"), "started_at": datetime.fromtimestamp(r["started_at"] / 1000, tz=timezone.utc).isoformat(),
+        "customer_id": r.get("customer_id"), "language": r.get("lang"), "reason": r.get("reason_key"),
+        "handled_by": {"ai_approval": "ai+approval", "copilot_ai": "human (copilot)", "copilot": "human (copilot)"}.get(
+            r.get("handled_by", "ai"), r.get("handled_by", "ai")),
+        "outcome": r.get("outcome"), "handoff_trigger": r.get("trigger"),
+        "retention_action": ret["kind"] if ret else None, "retention_reason": ret.get("reason") if ret else None,
+        "revenue_saved_inr": sum(int(o.get("value_inr") or 0) for o in outs if o["kind"] == "saved"),
+        "upsell_inr": sum(int(o.get("value_inr") or 0) for o in outs if o["kind"] == "upsell"),
+        "median_latency_ms": r.get("median_latency_ms"), "turns": r.get("turns"), "interruptions": r.get("interruptions"),
+        "approvals": r.get("approvals"), "duration_s": r.get("duration_s"), "cost_usd": r.get("cost_usd"),
+        "summary_en": r.get("summary_en"), "tool_calls": tools,
+    }

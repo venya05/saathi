@@ -60,6 +60,27 @@ async def generate(model: str, contents, cfg: types.GenerateContentConfig):
     raise last  # type: ignore[misc]
 
 
+_SUMMARY_SYS = """Summarise this DesiFuel support call for the call log in 1-2 plain English sentences: what the
+customer wanted, what was done (tools/actions, amounts), and whether Saathi (the AI agent) or a teammate resolved it. No phone
+numbers or codes. Return JSON only: {"summary": "..."}"""
+
+
+async def summarize_call(lines: list[str]) -> tuple[str, int, int]:
+    """-> (summary, tokens in, tokens out). Never raises."""
+    if not lines:
+        return "", 0, 0
+    try:
+        r = await asyncio.wait_for(generate(config.FLASH_MODEL, "\n".join(lines[-60:]), types.GenerateContentConfig(
+            system_instruction=_SUMMARY_SYS, response_mime_type="application/json", temperature=0,
+            thinking_config=types.ThinkingConfig(thinking_budget=0))), timeout=15)
+        u = r.usage_metadata
+        return (json.loads(r.text).get("summary", "")[:600], (u.prompt_token_count or 0) if u else 0,
+                (u.candidates_token_count or 0) if u else 0)
+    except Exception as e:
+        log.warning("call summary failed: %s", repr(e)[:160])
+        return "", 0, 0
+
+
 async def translate_turn(text: str) -> tuple[str, str, int, int, str]:
     """-> (lang, English, tokens in, tokens out, mood). Never raises."""
     try:

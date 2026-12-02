@@ -25,7 +25,8 @@ PUBSUB_TOPIC = os.getenv("PUBSUB_TOPIC", "saathi-calls")
 PUBSUB_AUDIT_TOPIC = os.getenv("PUBSUB_AUDIT_TOPIC", "saathi-audit")
 BQ_DATASET = os.getenv("BQ_DATASET", "saathi")
 BQ_TABLE = os.getenv("BQ_TABLE", "calls")
-AGENT_ENGINE_ID = os.getenv("AGENT_ENGINE_ID", "")
+AGENT_ENGINE_ID = os.getenv("AGENT_ENGINE_ID", "")  # Memory Bank + Sessions (empty = local memory fallback)
+AGENT_ENGINE_LOCATION = os.getenv("AGENT_ENGINE_LOCATION", "asia-south1")
 
 CALL_MAX_SECONDS = int(os.getenv("CALL_MAX_SECONDS", "300"))
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]

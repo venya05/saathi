@@ -51,13 +51,30 @@ REASON_TEXT = {"where_is_my_order": "Order status", "subscription": "Subscriptio
                "address_change": "Address change", "refund": "Refund", "new_order": "New order", "other": "Other"}
 
 
-def synthetic_call(c: dict, data: dict) -> dict:
+def _date_shift(data: dict) -> int:
+    """Synthetic calls keep their spacing but move so the newest falls on today (IST): the dashboard's
+    "today" / "last 7 days" and the Insights story stay current whenever the seed runs."""
+    from datetime import date, datetime
+    from zoneinfo import ZoneInfo
+    dates = [c["date"] for c in data.get("calls", [])]
+    if not dates:
+        return 0
+    today = datetime.now(ZoneInfo("Asia/Kolkata")).date()
+    return (today - date.fromisoformat(max(dates))).days
+
+
+def synthetic_call(c: dict, data: dict, shift_days: int = 0) -> dict:
     """A seeded past call in the same shape as LiveCall.record() (what GET /api/dashboard reads)."""
-    from datetime import datetime
+    import time as _time
+    from datetime import date, datetime, timedelta
     from zoneinfo import ZoneInfo
     n = int(re.sub(r"\D", "", c["id"]) or 0)
-    day = datetime.strptime(c["date"], "%Y-%m-%d").replace(hour=10, tzinfo=ZoneInfo("Asia/Kolkata"))
-    started = int(day.timestamp() * 1000) + n * 17 * 60_000  # spread through the day
+    d = date.fromisoformat(c["date"]) + timedelta(days=shift_days)
+    day = datetime(d.year, d.month, d.day, 10, tzinfo=ZoneInfo("Asia/Kolkata"))
+    started = int(day.timestamp() * 1000) + (n * 17 % 600) * 60_000  # spread through the day
+    now_ms = int(_time.time() * 1000)
+    if started > now_ms - 10 * 60_000:  # today's calls: never in the future
+        started = now_ms - (n % 50 + 10) * 60_000
     cust = next((x for x in data["customers"] if x["id"] == c["customer_id"]), {})
     handled = {"ai+approval": "ai_approval"}.get(c["handled_by"], c["handled_by"])
     outcomes = []
@@ -65,16 +82,22 @@ def synthetic_call(c: dict, data: dict) -> dict:
         outcomes.append({"kind": "saved", "reason": "too_much_product", "value_inr": c.get("revenue_saved_inr", 0), "detail": ""})
     elif c["outcome"] == "cancelled":
         outcomes.append({"kind": "cancelled", "reason": CANCEL_REASONS[n % 3], "value_inr": 0, "detail": ""})
-    return {
+    rec = {
         "call_id": c["id"], "customer_id": c["customer_id"], "name": cust.get("name", ""), "lang": c["language"],
-        "reason": REASON_TEXT.get(c["reason"], "Call"), "reason_key": c["reason"],
+        "reason": "Damaged item" if c.get("topic") else REASON_TEXT.get(c["reason"], "Call"), "reason_key": c["reason"],
         "started_at": started, "ended_at": started + c["duration_s"] * 1000, "duration_s": c["duration_s"],
-        "date": c["date"], "outcome": "handed_off" if handled == "copilot" else "resolved",
-        "handled_by": handled, "handoff": handled.startswith("copilot"), "trigger": None,
+        "date": datetime.fromtimestamp(started / 1000, ZoneInfo("Asia/Kolkata")).strftime("%Y-%m-%d"),
+        "outcome": "handed_off" if handled == "copilot" else "resolved",
+        "handled_by": handled, "handoff": handled.startswith("copilot"), "trigger": c.get("handoff_trigger"),
         "approvals": 1 if handled == "ai_approval" else 0, "median_latency_ms": c["median_latency_ms"],
         "latencies": [c["median_latency_ms"]], "cost_usd": c["cost_usd"], "outcomes": outcomes,
         "tools": [], "synthetic": True, "source": "seed",
     }
+    if c.get("summary_en"):
+        rec["summary_en"] = c["summary_en"]
+    if c.get("topic"):
+        rec["topic"] = c["topic"]
+    return rec
 
 
 def slug(s: str) -> str:
@@ -112,6 +135,7 @@ def main() -> None:
             if n:
                 print(f"  wiped {name}: {n}")
 
+    shift = _date_shift(data)
     counts: dict[str, int] = {}
     batch, pending = db.batch(), 0
     for key, (coll, idf) in LISTS.items():
@@ -119,7 +143,7 @@ def main() -> None:
             doc_id = slug(item[idf]) if coll == "glossary" else str(item[idf])
             doc = dict(item)
             if coll == "calls":
-                doc = synthetic_call(doc, data)
+                doc = synthetic_call(doc, data, shift)
             writes = []
             if coll == "sops":
                 doc.setdefault("version", 1)

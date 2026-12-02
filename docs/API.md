@@ -135,7 +135,10 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "otp_status", "call_id": "...", "verified": true }
 
 { "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"],
-  "source": "customer record" | "memory bank" }
+  "source": "Memory Bank" | "memory (local)" | "customer record" }
+// items: up to 4 remembered notes from earlier calls first, then facts from the customer record.
+// source "Memory Bank" = Agent Runtime Memory Bank; "memory (local)" = the Firestore fallback (no engine yet,
+// or Memory Bank unreachable); "customer record" = no memories for this caller yet.
 
 // after every final caller turn. dispute_risk: high = dispute words heard; medium = last turn negative.
 // Triggers (app/triggers.py) hand the call to Copilot: dispute words (from limits.dispute_words, incl.

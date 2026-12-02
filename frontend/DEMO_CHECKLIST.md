@@ -107,7 +107,7 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
 
 ## Deployed site: access code, daily cap, languages (`a747bb0`, `9f5add9`)
 - The deployed backend needs a **demo access code** for Gemini-spending actions (Test Call Lab runs and personas,
-  SOP tests, Insights, `/ws/call`, `/ws/sop`). The site asks for it once in a dialog and keeps it in the browser; see
+  SOP tests, Insights, `/ws/call`, `/ws/sop`, `/ws/console`, `/ws/listen`). So Live calls, Copilot and Listen ask too. The site asks for it once in a dialog and keeps it in the browser; see
   `DEPLOY.md`. Have the code ready before recording on the deployed URL (the `/call` page asks as soon as it loads).
 - 40 voice calls per day (customer calls + voice test personas); after that the server's message is shown.
 - Calls are capped at 6 minutes (server side).
@@ -134,8 +134,9 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
   Saathi; a second name ("Ravi") gets no Talk/Say. No console errors. **Not yet tried on a real call.**
 - For the demo with one laptop: the supervisor's whispers reach the console whose name took over. Use two browser
   profiles (or set `saathi.name` per profile) to show a supervisor (e.g. "Ravi") whispering to the agent ("Asha").
-- `/ws/console` already sends `?code=` (once a code is stored) and re-prompts on close 4401, so the backend can start
-  requiring the access code there without a frontend change.
+- `/ws/console` (`6b5a883`) and `/ws/listen/{call_id}` (`1219ab9`) need the access code on the deployed backend. Both
+  send `?code=` and re-prompt on close 4401; Listen reconnects after the code is entered (Cancel shows "Listening
+  needs the demo access code"). Checked against a fake server: 4401 → dialog → Cancel note → code → reconnect → playing.
 
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames). Talking back goes over `/ws/console` `agent_audio` (Copilot → "Talk to …").

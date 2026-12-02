@@ -185,7 +185,7 @@ export default function TestLab() {
             <button type="button" onClick={listen.toggle} disabled={!listenId || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
               title={listenId ? 'Hear this test call live' : run?.engine === 'voice' ? 'You can listen while this voice test call is running' : 'Text test calls have no audio'}
               style={{ ...btn, border: '1px solid var(--navy)', background: listen.status === 'on' ? 'var(--navy)' : '#fff', color: listen.status === 'on' ? '#fff' : 'var(--navy)' }}>
-              {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' ? 'Listen to the call' : LISTEN_LABEL[listen.status]}</button>
+              {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' || listen.status === 'needs_code' ? 'Listen to the call' : LISTEN_LABEL[listen.status]}</button>
             <Link to="/settings" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 18px', border: '1px solid var(--navy)', borderRadius: 10, color: 'var(--navy)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open settings</Link>
             {selected?.custom && (
               <button type="button" disabled={running(run)} onClick={() => void removePersona(selected)}

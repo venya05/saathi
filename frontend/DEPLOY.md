@@ -58,10 +58,10 @@ needs **no build setting** for this: it asks when the server says so.
 
 - **One-time prompt.** The first time the server answers 401 `access_code` (REST) or closes a socket with **4401**,
   a "Demo access code" dialog opens. The code is kept in this browser (`localStorage["saathi.demo_code"]`) and the
-  action is retried (REST) or the socket reconnects (`/ws/sop`, the `/call` pre-warm). A wrong code is cleared and
+  action is retried (REST) or the socket reconnects (`/ws/sop`, `/ws/console`, Listen, the `/call` pre-warm). A wrong code is cleared and
   the dialog comes back ("That code did not work."); Cancel gives up with the server's message.
 - **Sent on:** every REST call as `X-Demo-Code` (other routes ignore it), and `?code=` on `/ws/call` (including the
-  pre-warm socket) and `/ws/sop`. Nothing is sent until a code has been entered, so the local backend (no code) never
+  pre-warm socket), `/ws/sop`, `/ws/console` (`6b5a883`) and `/ws/listen/{call_id}` (`1219ab9`). Nothing is sent until a code has been entered, so the local backend (no code) never
   shows the dialog.
 - **Daily voice cap** (40/day): REST 429 `daily_limit` and `/ws/call` close **4429** show the server's message as is
   ("Today's demo voice calls are used up …"); on `/call` it shows as soon as the page pre-warms, and "Call DesiFuel"

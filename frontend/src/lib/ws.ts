@@ -97,7 +97,7 @@ export const API_BASE: string = (import.meta.env.VITE_API_BASE ?? '').trim().rep
 export function wsUrl(path: string): string {
   const base = API_BASE || window.location.origin
   const code = getCode()
-  if (code && CODE_SOCKETS.some((p) => path === p || path.startsWith(p + '?'))) path += (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(code)
+  if (code && CODE_SOCKETS.some((p) => path === p || path.startsWith(p + '?') || path.startsWith(p + '/'))) path += (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(code)
   return base.replace(/^http/, 'ws') + path
 }
 

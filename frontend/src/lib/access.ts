@@ -1,7 +1,7 @@
 // Demo access code (docs/API.md "Demo access code + daily voice cap"). The deployed backend asks for it on actions
 // that spend Gemini money; the local backend has none, so in dev nobody is ever asked.
 // The code is asked for once (only when the server says it's missing or wrong), kept in localStorage, and sent
-// on every REST call (X-Demo-Code) and on /ws/call + /ws/sop (?code=).
+// on every REST call (X-Demo-Code) and on /ws/call, /ws/sop, /ws/console, /ws/listen/{id} (?code=).
 import { useSyncExternalStore } from 'react'
 
 const KEY = 'saathi.demo_code'
@@ -14,7 +14,7 @@ export function clearCode() {
 }
 
 /** Sockets that need the code. */
-export const CODE_SOCKETS = ['/ws/call', '/ws/sop', '/ws/console']  // /ws/console: ignored unless the server asks for it
+export const CODE_SOCKETS = ['/ws/call', '/ws/sop', '/ws/console', '/ws/listen']  // /ws/listen/{call_id} matches too
 
 // ---- the one-time prompt: one open at a time, shared by every caller that needs it ----
 type Ask = { message: string; resolve: (code: string | null) => void }

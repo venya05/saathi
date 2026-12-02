@@ -105,6 +105,16 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
 - This test made Draft v3 because the backend on `:8080` predates `dee4b6b`; after a restart, discarded and
   rolled-back drafts give their numbers back, so the demo shows "Live v1 → Draft v2" without a reseed.
 
+## Deployed site: access code, daily cap, languages (`a747bb0`, `9f5add9`)
+- The deployed backend needs a **demo access code** for Gemini-spending actions (Test Call Lab runs and personas,
+  SOP tests, Insights, `/ws/call`, `/ws/sop`). The site asks for it once in a dialog and keeps it in the browser; see
+  `DEPLOY.md`. Have the code ready before recording on the deployed URL (the `/call` page asks as soon as it loads).
+- 40 voice calls per day (customer calls + voice test personas); after that the server's message is shown.
+- Calls are capped at 6 minutes (server side).
+- New languages shown with their labels: Tamil, Telugu, Marathi, Bengali (Customer, Console, Copilot, Dashboard,
+  Test Call Lab); "+ New persona" offers them too. New built-in personas p10 (Telugu) and p11 (Marathi) come from
+  the server with no frontend change.
+
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).
   Console: enabled on any live call; disabled on the scripted sample calls (no audio). Checked with a stubbed socket

@@ -211,7 +211,7 @@ function Summary({ run, passed, failed, total }: { run: TestRun | null; passed: 
   )
 }
 
-const LANGS: [string, string][] = [['hinglish', 'Hinglish'], ['hindi', 'Hindi'], ['tamil-english', 'Tamil-English'], ['english', 'English']]
+const LANGS: [string, string][] = [['hinglish', 'Hinglish'], ['hindi', 'Hindi'], ['tamil-english', 'Tamil-English'], ['tamil', 'Tamil'], ['telugu', 'Telugu'], ['marathi', 'Marathi'], ['bengali', 'Bengali'], ['english', 'English']]
 const field: CSSProperties = { width: '100%', minHeight: 40, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 10px', font: "14px 'Inter', sans-serif", color: 'var(--ink)', background: '#fff', boxSizing: 'border-box' }
 const flabel: CSSProperties = { display: 'block', fontSize: 12, fontWeight: 600, color: 'var(--muted)', margin: '10px 0 4px' }
 

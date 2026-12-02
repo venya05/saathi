@@ -1,4 +1,5 @@
 // Typed WebSocket helpers. Message shapes mirror docs/API.md — change that file first.
+import { CODE_SOCKETS, getCode, requestCode } from './access'
 import { reportReachable, reportUnreachable } from './backend'
 
 export type Mode = 'auto' | 'approval' | 'copilot' | 'off'
@@ -16,7 +17,7 @@ export type CallServerMsg =
   | { type: 'followup'; channel: string; text: string; ts: number }
   | { type: 'status'; state: 'ai' | 'checking' | 'human' }
   | { type: 'call_ended'; reason: string }
-  | { type: 'error'; message: string }
+  | { type: 'error'; message: string; code?: string }   // code: access_code (then close 4401) | daily_limit (then close 4429)
 
 export type CallClientMsg =
   | { type: 'start' }
@@ -83,20 +84,38 @@ export type ConsoleClientMsg =
  *  in dev the Vite proxy forwards /api, /healthz and /ws to the local backend. */
 export const API_BASE: string = (import.meta.env.VITE_API_BASE ?? '').trim().replace(/\/+$/, '')
 
-/** ws:// or wss:// URL for a backend path, on the API_BASE host (or this page's host): https → wss, http → ws. */
+/** ws:// or wss:// URL for a backend path, on the API_BASE host (or this page's host): https → wss, http → ws.
+ *  /ws/call and /ws/sop carry the demo access code as ?code= (browsers can't set WebSocket headers). */
 export function wsUrl(path: string): string {
   const base = API_BASE || window.location.origin
+  const code = getCode()
+  if (code && CODE_SOCKETS.some((p) => path === p || path.startsWith(p + '?'))) path += (path.includes('?') ? '&' : '?') + 'code=' + encodeURIComponent(code)
   return base.replace(/^http/, 'ws') + path
+}
+
+/** WebSocket close codes from the backend: 4401 = access code missing/wrong, 4429 = daily voice cap reached. */
+export const WS_ACCESS_CODE = 4401
+export const WS_DAILY_LIMIT = 4429
+
+/** Error from api(): message is the server's text; code is the server's `code` (e.g. access_code, daily_limit). */
+export class ApiError extends Error {
+  readonly status: number
+  readonly code?: string
+  constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code }
 }
 
 export function apiUrl(path: string): string {
   return API_BASE + path
 }
 
-export async function api<T>(path: string, init?: RequestInit): Promise<T> {
+export async function api<T>(path: string, init?: RequestInit, tries = 0): Promise<T> {
+  const headers = new Headers(init?.headers)
+  if (!headers.has('Content-Type')) headers.set('Content-Type', 'application/json')
+  const code = getCode()
+  if (code) headers.set('X-Demo-Code', code)  // only the deployed backend checks it; harmless elsewhere
   let res: Response
   try {
-    res = await fetch(apiUrl(path), { headers: { 'Content-Type': 'application/json' }, ...init })
+    res = await fetch(apiUrl(path), { ...init, headers })
   } catch {
     // Network error, DNS, CORS refusal, or the server is down: the banner takes it from here.
     reportUnreachable()
@@ -107,7 +126,13 @@ export async function api<T>(path: string, init?: RequestInit): Promise<T> {
   if (!res.ok) {
     // Our errors are { error }; FastAPI's HTTPException is { detail }.
     const body = await res.json().catch(() => ({}))
-    throw new Error(body.error ?? (typeof body.detail === 'string' ? body.detail : null) ?? res.statusText)
+    const message: string = body.error ?? (typeof body.detail === 'string' ? body.detail : null) ?? res.statusText
+    // Missing or wrong demo access code: ask once, then retry this request with the new code.
+    // A wrong code is cleared and asked for again (up to 3 tries); Cancel gives up with the server's message.
+    if (res.status === 401 && body.code === 'access_code' && tries < 3) {
+      if (await requestCode(tries ? 'That code did not work. ' + message : message)) return api<T>(path, init, tries + 1)
+    }
+    throw new ApiError(message, res.status, body.code)
   }
   return res.json() as Promise<T>
 }

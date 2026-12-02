@@ -2,6 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { MicCapture } from '../lib/audio'
+import { requestCode } from '../lib/access'
 import { connectSop, getName, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
 
 type Entry =
@@ -30,6 +31,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
   const [log, setLog] = useState<Entry[]>([])
   const [history, setHistory] = useState<{ area: string | null; items: SopVersionMeta[] } | null>(null)
   const [conn, setConn] = useState<'connecting' | 'open' | 'closed'>('connecting')
+  const [gen, setGen] = useState(0)  // bump to reconnect (after the demo access code is entered)
   const [text, setText] = useState('')
   const [recording, setRecording] = useState(false)
   const [micErr, setMicErr] = useState<string | null>(null)
@@ -42,8 +44,10 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
   useEffect(() => { areaRef.current = area; changeRef.current = onChange })
 
   useEffect(() => {
+    let refused = ''
     const s = connectSop(areaRef.current, {
       onState: setConn,
+      onAccessCode: () => { void requestCode(refused).then((c) => { if (c) setGen((g) => g + 1) }) },
       onMessage: (m: SopServerMsg) => {
         switch (m.type) {
           case 'transcript': setLog((l) => [...l, { k: 'me', text: m.text, voice: true }]); break
@@ -63,13 +67,13 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
           // Sent after any change, including a discarded draft (which has no message of its own): reload the editor.
           case 'draft_discarded': case 'removed': changeRef.current(m.area); break
           case 'versions': setHistory({ area: m.area, items: m.history }); changeRef.current(m.area); break
-          case 'error': setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
+          case 'error': if (m.code === 'access_code') refused = m.message; else setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
         }
       },
     })
     sock.current = s
     return () => { s.close(); mic.current?.stop() }
-  }, [])
+  }, [gen])
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [log])
 

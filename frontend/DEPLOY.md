@@ -49,6 +49,32 @@ And on the backend side (`infra/deploy_backend.sh`), for the deployed page to wo
    on the other, the console never sees the call. `--session-affinity` doesn't help (they're different browsers).
    For the recording, `--max-instances 1` is the safe setting.
 
+## Demo access code + daily voice cap (deployed backend, `a747bb0`)
+
+The deployed backend sets `DEMO_ACCESS_CODE`; actions that spend Gemini money need it (docs/API.md). The frontend
+needs **no build setting** for this: it asks when the server says so.
+
+- **One-time prompt.** The first time the server answers 401 `access_code` (REST) or closes a socket with **4401**,
+  a "Demo access code" dialog opens. The code is kept in this browser (`localStorage["saathi.demo_code"]`) and the
+  action is retried (REST) or the socket reconnects (`/ws/sop`, the `/call` pre-warm). A wrong code is cleared and
+  the dialog comes back ("That code did not work."); Cancel gives up with the server's message.
+- **Sent on:** every REST call as `X-Demo-Code` (other routes ignore it), and `?code=` on `/ws/call` (including the
+  pre-warm socket) and `/ws/sop`. Nothing is sent until a code has been entered, so the local backend (no code) never
+  shows the dialog.
+- **Daily voice cap** (40/day): REST 429 `daily_limit` and `/ws/call` close **4429** show the server's message as is
+  ("Today's demo voice calls are used up …"); on `/call` it shows as soon as the page pre-warms, and "Call DesiFuel"
+  stops there.
+- Calls are capped at 6 minutes by the server; the page has no limit of its own (`call_ended` `time_cap` shows
+  "Call reached the time limit.").
+- To change or forget the code in a browser: DevTools → Application → Local Storage → delete `saathi.demo_code`
+  (it is also cleared automatically whenever the server rejects it).
+
+Checked 3 Dec on a temporary backend with `DEMO_ACCESS_CODE=demo-test VOICE_CALLS_PER_DAY=0` (no voice: the cap
+rejects `/ws/call` before any Gemini session): "+ New persona" → dialog → wrong code → dialog again → right code →
+persona created (`POST` 401, 401, 200), then deleted; `/sops` with a stale stored code → dialog → SOP Manager
+reconnects with `&code=`; `/call` with no code → pre-warm 4401 → dialog → pre-warm again with `&code=` → daily-limit
+message; "Call DesiFuel" → same message, no call. No console errors.
+
 ## "Backend offline" banner
 
 Every page (including `/call`) shows a red **Backend offline** banner when the backend can't be reached, with a

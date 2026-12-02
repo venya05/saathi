@@ -194,5 +194,5 @@ export function mmss(s: number): string {
 }
 
 export const LANG_LABEL: Record<string, string> = {
-  hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', english: 'English', other: 'Other',
+  hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', telugu: 'Telugu', marathi: 'Marathi', bengali: 'Bengali', english: 'English', other: 'Other',
 }

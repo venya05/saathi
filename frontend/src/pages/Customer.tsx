@@ -2,14 +2,16 @@
 // mic -> /ws/call (PCM16 16 kHz) -> Gemini Live -> 24 kHz playback, captions, barge-in.
 import { useEffect, useRef, useState } from 'react'
 import { MicCapture, Player } from '../lib/audio'
-import { api, wsUrl, type CallServerMsg } from '../lib/ws'
+import { requestCode } from '../lib/access'
+import { api, wsUrl, WS_ACCESS_CODE, type CallServerMsg } from '../lib/ws'
 
 type Phase = 'idle' | 'connecting' | 'live' | 'ended'
 type Caption = { turn_id: string; text: string; seq: number }
 type DemoCaller = { phone: string; name: string; lang: string }
 
 const LANG_LABEL: Record<string, string> = {
-  hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', english: 'English',
+  hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', telugu: 'Telugu',
+  marathi: 'Marathi', bengali: 'Bengali', english: 'English',
 }
 const BAR_SHAPE = [10, 22, 14, 28, 18, 8, 20] // mockup bar heights (px), scaled by live level
 const DUCK_LEVEL = 0.06 // mic RMS that counts as the caller talking over Saathi
@@ -33,7 +35,7 @@ function openSocket(path: string): WebSocket {
 
 /** Take over a socket (fresh or pre-warmed) for the live call. */
 function bind(sock: WebSocket, onAudio: (b: ArrayBuffer) => void, onMsg: (m: CallServerMsg) => void,
-  onClose: () => void, onError: () => void) {
+  onClose: (e: CloseEvent) => void, onError: () => void) {
   sock.onmessage = (e) => {
     if (e.data instanceof ArrayBuffer) onAudio(e.data)
     else onMsg(JSON.parse(e.data) as CallServerMsg)
@@ -51,6 +53,8 @@ export default function Customer() {
   const [callers, setCallers] = useState<DemoCaller[]>([])
   const [phone, setPhone] = useState(() => new URLSearchParams(window.location.search).get('phone') ?? '+919800000210')
   const [lang, setLang] = useState('hinglish')
+  const [langName, setLangName] = useState<string | null>(null)  // label the server sends with `language`
+  const [warmGen, setWarmGen] = useState(0)  // bump to pre-warm again (e.g. after the access code is entered)
   const [elapsed, setElapsed] = useState(0)
   const [you, setYou] = useState<Caption | null>(null)
   const [saathi, setSaathi] = useState<Caption | null>(null)
@@ -62,6 +66,7 @@ export default function Customer() {
   // Opening line has no server latency (no caller speech before it); show tap -> first audio byte instead.
   const [answered, setAnswered] = useState<number | null>(null)
   const tapAt = useRef(0)
+  const accessRefused = useRef('')
   const [error, setError] = useState<string | null>(null)
   const [endReason, setEndReason] = useState<string | null>(null)
 
@@ -94,17 +99,26 @@ export default function Customer() {
       const sock = openSocket(`/ws/call?prewarm=1&phone=${encodeURIComponent(phone)}`)
       const w = { sock, phone, ready: false }
       warm.current = w
+      let refused = ''
       sock.onmessage = (e) => {
-        if (typeof e.data === 'string' && (JSON.parse(e.data) as CallServerMsg).type === 'ready') w.ready = true
+        if (typeof e.data !== 'string') return
+        const m = JSON.parse(e.data) as CallServerMsg
+        if (m.type === 'ready') w.ready = true
+        else if (m.type === 'error' && m.code === 'access_code') refused = m.message
+        else if (m.type === 'error' && m.code === 'daily_limit') setError(m.message)
       }
-      sock.onclose = () => { if (warm.current === w) warm.current = null }
+      sock.onclose = (e) => {
+        if (warm.current === w) warm.current = null
+        // Deployed backend without (or with a wrong) demo access code: ask once, then pre-warm again.
+        if (e.code === WS_ACCESS_CODE) void requestCode(refused).then((c) => { if (c) setWarmGen((g) => g + 1) })
+      }
     }, 250)
     return () => {
       window.clearTimeout(t)
       const w = warm.current
       if (w && w.sock !== ws.current) { w.sock.close(); warm.current = null }
     }
-  }, [phone, phase])
+  }, [phone, phase, warmGen])
 
   function teardown() {
     mic.current?.stop(); mic.current = null
@@ -119,7 +133,7 @@ export default function Customer() {
       case 'call_started':
         startedAt.current = Date.now(); setPhase('live'); break
       case 'language':
-        setLang(m.lang); break
+        setLang(m.lang); setLangName(m.label || null); break
       case 'caption': {
         const c = { turn_id: m.turn_id, text: m.text, seq: ++seq.current }
         if (m.role === 'customer') setYou(c)
@@ -137,7 +151,9 @@ export default function Customer() {
       case 'call_ended':
         setEndReason(m.reason); setPhase('ended'); teardown(); break
       case 'error':
-        setError(m.message); break
+        if (m.code !== 'access_code') setError(m.message)  // daily_limit etc.: shown as the server words it
+        else accessRefused.current = m.message
+        break
       case 'ready':
         break
     }
@@ -172,7 +188,14 @@ export default function Customer() {
       const sock = usingWarm ? w!.sock : openSocket(`/ws/call?phone=${encodeURIComponent(phone)}`)
       ws.current = sock
       bind(sock, (b) => { if (tapAt.current) { setAnswered(Math.round(performance.now() - tapAt.current)); tapAt.current = 0 } player.current?.push(b) }, onServer,
-        () => { setPhase((ph) => (ph === 'ended' ? ph : 'ended')); teardown() },
+        (e) => {
+          teardown()
+          if (e.code === WS_ACCESS_CODE) {
+            // No call happened: back to the start, ask for the code, then the caller taps Call again.
+            setPhase('idle')
+            void requestCode(accessRefused.current).then((c) => setError(c ? 'Access code saved. Tap “Call DesiFuel” again.' : 'This call needs the demo access code.'))
+          } else setPhase((ph) => (ph === 'ended' ? ph : 'ended'))
+        },
         () => setError('Could not reach Saathi. The backend may be offline.'))
       if (usingWarm) sock.send(JSON.stringify({ type: 'start' }))
       else await new Promise<void>((res, rej) => { sock.onopen = () => res(); setTimeout(() => rej(new Error('timeout')), 8000) })
@@ -207,7 +230,7 @@ export default function Customer() {
   }
 
   const live = phase === 'live'
-  const langLabel = LANG_LABEL[lang] ?? lang
+  const langLabel = langName ?? LANG_LABEL[lang] ?? lang
   const statusText =
     phase === 'connecting' ? 'Connecting to Saathi…'
       : status === 'human' ? 'Connecting you to a teammate…'

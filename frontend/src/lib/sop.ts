@@ -1,6 +1,6 @@
 // SOP Manager (FR8) client: shapes, REST and the /ws/sop chat socket. Mirrors docs/API.md sections 3b and 4.
 // LIVE data (no mocks): every call goes to the backend.
-import { api, wsUrl } from './ws'
+import { api, wsUrl, WS_ACCESS_CODE } from './ws'
 
 export type SopInput = {
   area?: string; title: string; group: string
@@ -75,7 +75,11 @@ export const slugify = (g: GlossaryEntry) => g.slug ?? g.term.toLowerCase().repl
 
 // ---- chat socket ----
 export type SopSocket = { send: (m: SopClientMsg) => void; sendAudio: (pcm: ArrayBuffer) => void; close: () => void }
-export type SopSocketHandlers = { onMessage: (m: SopServerMsg) => void; onState: (s: 'connecting' | 'open' | 'closed') => void }
+export type SopSocketHandlers = {
+  onMessage: (m: SopServerMsg) => void; onState: (s: 'connecting' | 'open' | 'closed') => void
+  /** The server closed with 4401: the demo access code is missing or wrong. */
+  onAccessCode?: () => void
+}
 
 /** Opens /ws/sop. Reconnects are left to the caller (re-mount). */
 export function connectSop(area: string | null, h: SopSocketHandlers): SopSocket {
@@ -86,7 +90,7 @@ export function connectSop(area: string | null, h: SopSocketHandlers): SopSocket
   ws.binaryType = 'arraybuffer'
   let n = 0
   ws.onopen = () => h.onState('open')
-  ws.onclose = () => h.onState('closed')
+  ws.onclose = (e) => { h.onState('closed'); if (e.code === WS_ACCESS_CODE) h.onAccessCode?.() }
   ws.onmessage = (e) => { if (typeof e.data === 'string') h.onMessage(JSON.parse(e.data) as SopServerMsg) }
   return {
     send: (m) => { if (ws.readyState === WebSocket.OPEN) ws.send(JSON.stringify({ ...m, req: `r${++n}` })) },

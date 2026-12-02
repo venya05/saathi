@@ -635,6 +635,11 @@
   "sops": [
     {
       "area": "orders",
+      "title": "Where is my order",
+      "group": "Orders",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller asks where their order is, when it will arrive, or why it is late.",
       "steps": [
         "Identify the order (ask only if more than one is open)",
         "Give status and expected date from get_orders",
@@ -648,13 +653,20 @@
       "handoff_rules": [
         "order not found after two tries"
       ],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-SHIP-01",
+        "POL-SHIP-02"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "address",
+      "title": "Address change",
+      "group": "Orders",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller wants to change the delivery address of an order.",
       "steps": [
         "Confirm the order",
         "Check POL-SHIP-03: allowed only before packing",
@@ -672,13 +684,19 @@
         "send_followup"
       ],
       "handoff_rules": [],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-SHIP-03"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "subscriptions",
+      "title": "Skip, pause, cancel + retention",
+      "group": "Subscriptions",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller wants to skip, pause, change or cancel a subscription, or asks about a subscription charge.",
       "steps": [
         "Ask the cancel reason once",
         "Make ONE matched offer: too much product→skip/frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
@@ -697,13 +715,21 @@
       "handoff_rules": [
         "medical or hardship reason: cancel without offer and tag for follow-up"
       ],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-SUB-01",
+        "POL-SUB-02",
+        "POL-SUB-03"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "returns",
+      "title": "Return or exchange",
+      "group": "Returns and refunds",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller wants to return or exchange a delivered item.",
       "steps": [
         "Check POL-RET-01/02",
         "Create the return or exchange",
@@ -718,13 +744,20 @@
       "handoff_rules": [
         "outside window"
       ],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-RET-01",
+        "POL-RET-02"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "refunds",
+      "title": "Refunds",
+      "group": "Returns and refunds",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller asks for a refund or about a refund's status.",
       "steps": [
         "Apologise; for damage ask for a photo on the customer's channel",
         "Verify OTP",
@@ -744,13 +777,20 @@
         "dispute words",
         "refund above limit with damage"
       ],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-REF-01",
+        "POL-REF-02"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "new_orders",
+      "title": "New orders and upsell",
+      "group": "Sales",
+      "version": 1,
+      "status": "live",
+      "when_to_use": "Caller wants to place a new order (COD or UPI link) or asks about products.",
       "steps": [
         "Recommend from the catalogue",
         "Read back items, total and address",
@@ -765,18 +805,20 @@
       "handoff_rules": [
         "order above COD limit and customer refuses UPI"
       ],
-      "version": 1,
-      "status": "live",
+      "policies": [
+        "POL-COD-01",
+        "POL-PAY-01"
+      ],
       "created_by": "seed",
       "source": "editor"
     },
     {
       "area": "damaged_item_partial_refund",
       "title": "Damaged item, partial refund",
+      "group": "Returns and refunds",
       "version": 1,
       "status": "draft",
-      "created_by": "insights_agent",
-      "source": "insights",
+      "when_to_use": "Customer says an item arrived damaged and wants money back for that item, not the whole order.",
       "steps": [
         "Apologise and ask for a photo of the damage, sent on the customer's channel",
         "Verify the caller with an OTP",
@@ -796,7 +838,17 @@
         "no photo after the call",
         "dispute words",
         "refund above limit and customer upset"
-      ]
+      ],
+      "policies": [
+        "POL-REF-01",
+        "POL-REF-02"
+      ],
+      "created_by": "insights_agent",
+      "source": "insights",
+      "drafted_from": {
+        "agent": "insights",
+        "calls": 6
+      }
     }
   ],
   "glossary": [

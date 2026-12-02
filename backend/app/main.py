@@ -10,8 +10,10 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import sys
 import time
 from contextlib import asynccontextmanager
+from pathlib import Path
 
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
@@ -20,6 +22,12 @@ from pydantic import BaseModel
 from . import approvals, calls, config, store
 from .hub import hub
 from .live_session import LiveCall
+
+# testlab/ (and later sop_manager/) live next to backend/ in the repo; in the container they sit next to app/.
+_ROOT = Path(__file__).resolve().parents[2]
+if (_ROOT / "testlab").is_dir() and str(_ROOT) not in sys.path:
+    sys.path.append(str(_ROOT))
+from testlab import personas as tl_personas, runner as tl_runner  # noqa: E402
 
 logging.basicConfig(level=logging.INFO, format="%(asctime)s %(levelname)s %(name)s: %(message)s", datefmt="%H:%M:%S")
 for noisy in ("google_adk", "google.adk", "google_genai", "httpx", "websockets"):
@@ -248,3 +256,46 @@ async def get_audit(call_id: str = "", limit: int = 50):
     if call_id:
         rows = [r for r in rows if r["call_id"] == call_id]
     return rows[:limit]
+
+
+# ---------------------------------------------------------------- REST: Test Call Lab (FR7)
+class TestRunIn(BaseModel):
+    persona_ids: list[str] | None = None   # default: all personas (or those related to `sop`)
+    engine: str = "text"                    # "text" (fast, cheap) | "voice" (two Live sessions per persona)
+    sop: dict | None = None                 # {"area": "refunds", "version": 2}: test that draft instead of the live SOP
+
+
+@app.get("/api/testlab/personas")
+async def testlab_personas():
+    return [tl_personas.public(p) for p in tl_personas.PERSONAS]
+
+
+@app.post("/api/testlab/run")
+async def testlab_run(body: TestRunIn):
+    sop = None
+    if body.sop:
+        area, version = body.sop.get("area"), body.sop.get("version")
+        doc = await store.get_doc("sop_versions", f"{area}@v{version}")
+        if not doc:
+            raise HTTPException(404, f"no SOP version {area}@v{version}")
+        sop = {"area": area, "version": version, "doc": doc}
+    ids = body.persona_ids or (tl_personas.for_sop(sop["area"]) if sop else [p["id"] for p in tl_personas.PERSONAS])
+    try:
+        run_id = await tl_runner.start(ids, engine=body.engine, sop=sop)
+    except ValueError as e:
+        raise HTTPException(400, str(e))
+    return {"run_id": run_id, "persona_ids": ids, "engine": body.engine}
+
+
+@app.get("/api/testlab/runs")
+async def testlab_runs(limit: int = 10):
+    return [tl_runner.public(r, full=False) for r in tl_runner.recent(limit)]
+
+
+@app.get("/api/testlab/runs/{run_id}")
+async def testlab_run_get(run_id: str):
+    run = tl_runner.get(run_id) or await store.get_doc("testlab_runs", run_id)
+    if not run:
+        raise HTTPException(404, "unknown run")
+    return tl_runner.public(run) if "_task" in run else run
+

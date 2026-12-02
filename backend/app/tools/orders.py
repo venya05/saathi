@@ -98,24 +98,31 @@ async def update_address(tool_context: ToolContext, order_id: str, new_address: 
 
 
 @saathi_tool("create_cod_order")
-async def create_cod_order(tool_context: ToolContext, product_id: str, qty: int = 1, address: str = "", pincode: str = "") -> Plan:
+async def create_cod_order(tool_context: ToolContext, product_ids: list[str], quantities: list[int] | None = None,
+                           address: str = "", pincode: str = "", caller_confirmed: bool = False) -> Plan:
     """Place a new cash-on-delivery order (COD allowed up to the COD limit, POL-COD-01).
-    Read back item, total and address before calling.
+    Read back items, total and address before calling. Product ids are in the catalogue in your instructions.
 
     Args:
-        product_id: Catalogue id, e.g. "p02" (Whey Protein Mango 1 kg).
-        qty: Quantity, default 1.
+        product_ids: Catalogue ids, one per line item, e.g. ["p06", "p08"].
+        quantities: Quantity for each product id, same order, e.g. [2, 1]. Empty = 1 each.
         address: Delivery area and city; empty = the caller's last address.
         pincode: 6-digit pincode; empty = the caller's last pincode.
+        caller_confirmed: True only after you read back the items, total and delivery address and the caller said yes.
     """
     call = call_of(tool_context)
     products = await store.get_products()
-    p = products.get(product_id)
-    if not p or qty < 1:
-        return Plan(result={"status": "invalid", "message": "Unknown product or quantity.",
+    qtys = list(quantities or []) + [1] * max(0, len(product_ids) - len(quantities or []))
+    lines: dict[str, int] = {}
+    for pid, q in zip(product_ids, qtys):
+        lines[pid] = lines.get(pid, 0) + int(q)
+    bad = [pid for pid, q in lines.items() if pid not in products or q < 1]
+    if not lines or bad:
+        return Plan(result={"status": "invalid", "message": f"Unknown product or quantity: {bad or 'no items'}.",
                             "catalogue": {k: f'{v["name"]} Rs {v["price_inr"]}' for k, v in products.items()}},
                     ok=False, summary="Unknown product")
-    total = p["price_inr"] * qty
+    total = sum(products[pid]["price_inr"] * q for pid, q in lines.items())
+    names = ", ".join(f"{q} x {products[pid]['name']}" for pid, q in lines.items())
     cfg = await store.config_snapshot()
     cod_max = cfg["limits"].get("cod_max_inr", 5000)
     if total > cod_max:
@@ -124,16 +131,21 @@ async def create_cod_order(tool_context: ToolContext, product_id: str, qty: int 
                     ok=False, policy_id="POL-COD-01", summary=f"Rs {total} over COD limit")
     last = (await store.orders_for(call.customer_id) or [{}])[0]
     addr, pin = address or last.get("address", ""), digits(pincode) or last.get("pincode", "")
+    if not caller_confirmed:  # rule in code: read back before placing (POL-COD-01 / new_orders SOP)
+        return Plan(result={"status": "confirm_first", "items": names, "total_inr": total, "address": f"{addr} {pin}",
+                            "instruction": "Read back the items, total and delivery address to the caller and ask them to "
+                                           "confirm. Call create_cod_order again with caller_confirmed=true only after they say yes."},
+                    policy_id="POL-COD-01", summary=f"Read back first: {names} · Rs {total}")
 
     async def execute() -> dict[str, Any]:
-        oid = await store.next_order_id() if not call.dry_run else "DRYRUN"
+        oid = await store.next_order_id()  # read-only in a dry run: quote a realistic number
         if not call.dry_run:
             await store.set_doc("orders", oid, {
-                "id": oid, "customer_id": call.customer_id, "items": [{"product_id": product_id, "qty": qty}],
+                "id": oid, "customer_id": call.customer_id, "items": [{"product_id": p, "qty": q} for p, q in lines.items()],
                 "amount_inr": total, "status": "placed", "address": addr, "pincode": pin, "payment": "COD",
                 "courier": "Delhivery", "return_status": None, "eta": None, "created_by_call": call.call_id})
-        return {"status": "done", "order_id": oid, "total_inr": total, "address": f"{addr} {pin}",
-                "summary": f"COD order #{oid} · Rs {total}"}
+        return {"status": "done", "order_id": oid, "items": names, "total_inr": total, "address": f"{addr} {pin}",
+                "summary": f"COD order #{oid} · {names} · Rs {total}"}
 
-    return Plan(execute=execute, policy_id="POL-COD-01", summary=f"COD {qty} x {p['name']} · Rs {total}", value_inr=total,
-                approval={"title": "New COD order", "to": f"{qty} x {p['name']} · Rs {total}", "facts": [f"Deliver to {addr} {pin}"]})
+    return Plan(execute=execute, policy_id="POL-COD-01", summary=f"COD {names} · Rs {total}", value_inr=total,
+                approval={"title": "New COD order", "to": f"{names} · Rs {total}", "facts": [f"Deliver to {addr} {pin}"]})

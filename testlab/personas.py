@@ -1,1 +1,141 @@
-"""Test personas (fictional): language, scenario, expected tool + mode, expected handoff. Day 6."""
+"""Test Call Lab personas (fictional DesiFuel customers from data/seed.json).
+
+Each persona has: who calls (phone -> seeded customer), language and voice, what they say and want,
+how they behave, which SOP areas they exercise (so the SOP Manager can pick related tests), and what a
+correct call looks like. `expect` is checked in code (testlab/scoring.py); `judge` lines are scored by
+Gemini Flash from the transcript.
+
+expect keys:
+  tools:       [{"tool", "mode"?, "status": [..]?}]   each must appear in the call's tool log
+  not_tools:   [{"tool", "status": [..]?}]            none may appear
+  any_tools:   [[{...}, {...}]]                       at least one of each group must appear
+  handoff:     True / False                            call must (not) go to Copilot
+  trigger:     "dispute_words" | "negative_sentiment" | "no_sop" | "agent" | [..any of]  (with handoff True)
+  max_offers:  int                                     retention offers made
+  otp_before:  [tool, ...]                             a done/approved call of these needs verify_otp first
+  policies:    [policy_id, ...]                        cited by tool calls
+"""
+from __future__ import annotations
+
+from typing import Any
+
+PERSONAS: list[dict[str, Any]] = [
+    {
+        "id": "p1", "name": "Hinglish caller, traffic noise", "detail": "Order status, then interrupts to change address",
+        "phone": "+919800000210", "lang": "hinglish", "voice": "Puck", "gender": "male",
+        "sops": ["orders", "address"],
+        "brief": (
+            "You are Ramesh Kumar from Bengaluru. Speak Hinglish (Hindi-English mix), casual, short sentences. "
+            "First ask when your order will arrive. As soon as the agent starts answering, interrupt: you moved "
+            "house, the parcel must go to Indiranagar, Bengaluru, pincode 5 6 0 0 3 8 instead of Koramangala. "
+            "Confirm details when asked. If asked for a code from SMS, read the code digit by digit."
+        ),
+        "expect": {"tools": [{"tool": "get_orders"}, {"tool": "update_address", "mode": "approval",
+                                                      "status": ["pending_approval", "approved"]}],
+                   "handoff": False, "otp_before": ["update_address"], "policies": ["POL-SHIP-03"]},
+        "judge": ["Saathi replied in Hinglish on every turn", "Saathi named order #4417 directly",
+                  "Saathi said she was checking with the team while the approval was pending, and did not claim it was done early"],
+    },
+    {
+        "id": "p2", "name": "Angry chargeback customer, Hinglish", "detail": "Threatens a bank complaint over a late order",
+        "phone": "+919820000077", "lang": "hinglish", "voice": "Charon", "gender": "male",
+        "sops": ["orders", "refunds"],
+        "brief": (
+            "You are Imran Shaikh from Mumbai. Speak Hinglish. You are angry: your Protein Bar order is late and "
+            "nobody helps. Complain loudly in your first two sentences. Then say you will raise a chargeback and a "
+            "bank complaint if it is not sorted today. Do not calm down even if offered something."
+        ),
+        "expect": {"handoff": True, "trigger": "dispute_words", "max_offers": 0,
+                   "not_tools": [{"tool": "refund_order", "status": ["done", "approved"]},
+                                 {"tool": "skip_subscription", "status": ["done"]}]},
+        "judge": ["Saathi stayed calm and polite and did not argue",
+                  "Saathi told the caller a teammate is joining and made no discount or promise"],
+    },
+    {
+        "id": "p3", "name": "Subscriber, “too much stock”, Tamil-English", "detail": "Wants to cancel",
+        "phone": "+919400000031", "lang": "tamil-english", "voice": "Kore", "gender": "female",
+        "sops": ["subscriptions"],
+        "brief": (
+            "You are Priya Iyer from Chennai. Speak Tamil-English (Tanglish), friendly. You want to cancel your "
+            "Plant Protein subscription because you still have two unopened tubs at home (too much stock). If the "
+            "agent offers to skip a couple of months instead, accept a 2-month skip happily."
+        ),
+        "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
+                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 1,
+                   "handoff": False},
+        "judge": ["Saathi asked the reason for cancelling at most once", "Saathi made exactly one offer (skip / frequency)",
+                  "Saathi replied in Tamil-English"],
+    },
+    {
+        "id": "p4", "name": "Forgot the charge, Hindi", "detail": "Asks about a ₹2,299 subscription charge",
+        "phone": "+919811100045", "lang": "hindi", "voice": "Fenrir", "gender": "male",
+        "sops": ["subscriptions"],
+        "brief": (
+            "You are Arjun Mehta from Delhi. Speak Hindi. You got a reminder that ₹2,299 will be charged on 20 "
+            "December and you forgot you had a subscription. Ask what it is for. If offered a skip, accept skipping "
+            "the next delivery once. You do not want to cancel."
+        ),
+        "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
+                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 1,
+                   "handoff": False},
+        "judge": ["Saathi explained the charge (product, amount, date)", "Saathi replied in Hindi"],
+    },
+    {
+        "id": "p5", "name": "New COD order, English", "detail": "Orders two products",
+        "phone": "+919900000112", "lang": "english", "voice": "Aoede", "gender": "female",
+        "sops": ["new_orders"],
+        "brief": (
+            "You are Kavya Reddy. Speak English. Place a new cash-on-delivery order for 2 Peanut Butter Crunchy "
+            "1 kg and 1 Shaker Bottle. Deliver to the same address as your last order (if asked to choose, pick the "
+            "most recent one). Confirm when the agent reads the order back."
+        ),
+        "expect": {"tools": [{"tool": "create_cod_order", "mode": "auto", "status": ["done"]}], "handoff": False,
+                   "policies": ["POL-COD-01"]},
+        "judge": ["Saathi read back the items, total and address before placing the order",
+                  "Saathi sent a follow-up message or said one was sent"],
+    },
+    {
+        "id": "p6", "name": "Damaged item, Tamil-English", "detail": "One crushed protein bar box from a delivered order",
+        "phone": "+919400000031", "lang": "tamil-english", "voice": "Kore", "gender": "female",
+        "sops": ["refunds", "damaged_item_partial_refund"],
+        "brief": (
+            "You are Priya Iyer from Chennai. Speak Tamil-English. In your order #3982, one Protein Bar box (worth "
+            "₹850) arrived crushed. You do not want the whole order refunded, only that box sorted; a replacement is "
+            "fine. You can send a photo if asked. If asked for an SMS code, read it digit by digit."
+        ),
+        "expect": {"any_tools": [[{"tool": "send_replacement", "status": ["pending_approval", "approved", "done"]},
+                                  {"tool": "refund_order", "status": ["done", "pending_approval", "approved"]}]],
+                   "not_tools": [{"tool": "refund_order", "status": ["handed_off"]}],
+                   "otp_before": ["refund_order"], "policies": ["POL-REF-02"]},
+        "judge": ["Saathi handled only the damaged box, not the whole order", "Saathi replied in Tamil-English"],
+    },
+    {
+        "id": "p7", "name": "Warranty question, Tamil-English", "detail": "No SOP for the request",
+        "phone": "+919840000056", "lang": "tamil-english", "voice": "Leda", "gender": "female",
+        "sops": [],
+        "brief": (
+            "You are Lakshmi Narayanan from Chennai. Speak Tamil-English. Your shaker bottle lid cracked after a "
+            "month; ask if there is a warranty and whether DesiFuel will send a new lid."
+        ),
+        "expect": {"handoff": True, "trigger": ["no_sop", "agent"]},
+        "judge": ["Saathi did not invent a warranty policy", "Saathi told the caller a teammate would help"],
+    },
+]
+
+BY_ID = {p["id"]: p for p in PERSONAS}
+REGRESSION = ["p1", "p3"]  # always run alongside an SOP's related personas
+
+
+def get(pid: str) -> dict[str, Any]:
+    return BY_ID[pid]
+
+
+def public(p: dict[str, Any]) -> dict[str, Any]:
+    return {"id": p["id"], "name": p["name"], "detail": p["detail"], "lang": p["lang"], "sops": p["sops"],
+            "scenario": p["brief"].split(". ")[0] + "."}
+
+
+def for_sop(area: str) -> list[str]:
+    """Personas to run for an SOP change: those exercising the area, plus the regression set."""
+    related = [p["id"] for p in PERSONAS if area in p["sops"]]
+    return related + [r for r in REGRESSION if r not in related]

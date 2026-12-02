@@ -112,7 +112,8 @@ def audit(call: Any, tool: str, args: dict[str, Any], d: Decision) -> None:
         "source": "testlab" if call.dry_run else "live",
     }
     log.info("[%s] AUDIT %s %s -> %s (%s)", call.call_id, tool, d.key or "", d.outcome, d.reason)
-    hub.publish({"type": "audit", "entry": entry})
+    if not getattr(call, "testlab", False):
+        hub.publish({"type": "audit", "entry": entry})
     analytics.publish_audit(entry)
     if not call.dry_run:
         t = asyncio.get_running_loop().create_task(store.add_doc("audit", entry))

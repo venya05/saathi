@@ -32,7 +32,7 @@ from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
 from . import calls, config, copilot, flash, permissions, store, tools, triggers
-from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary
+from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary, render_sop_areas
 from .hub import hub
 from .privacy import mask_phone, mask_text
 from .tools import masked_args
@@ -140,6 +140,8 @@ class LiveCall:
         self.tool_calls: dict[str, dict[str, Any]] = {}
         self.followups: list[dict[str, Any]] = []
         self.state = "autopilot"
+        self.sop_overrides: dict[str, dict[str, Any]] = {}  # Test Call Lab: area -> draft SOP version
+        self.testlab = False  # Test Call Lab sandbox call: not shown on the console
         # Copilot (app/copilot.py): phase waiting -> active -> handed back
         self.copilot: dict[str, Any] | None = None
         self.ai_muted = False          # Saathi's audio is not sent to the caller
@@ -187,6 +189,8 @@ class LiveCall:
             self.ws_open = False
 
     def _console(self, event: dict[str, Any]) -> None:
+        if self.testlab:  # Test Call Lab calls stay off the supervisor console
+            return
         hub.publish({"call_id": self.call_id, **event})
 
     def _spawn(self, coro) -> None:
@@ -208,6 +212,12 @@ class LiveCall:
             "copilot": ({k: self.copilot[k] for k in ("phase", "trigger", "reason", "by", "since")}
                         if self.copilot else None),
         }
+
+    def sop_list(self, live: list[dict[str, Any]]) -> list[dict[str, Any]]:
+        """Live SOPs, with any test-only overrides (Test Call Lab runs a draft in place of the live one)."""
+        by_area = {s["area"]: s for s in live}
+        by_area.update(self.sop_overrides)
+        return list(by_area.values())
 
     def memory_items(self) -> list[str]:
         """Memory strip. Day 4 replaces this with Memory Bank memories for the caller."""
@@ -504,8 +514,8 @@ class LiveCall:
 
     # ------------------------------------------------------------------ run
     async def run(self) -> None:
-        self.pre, glossary, tool_names = await asyncio.gather(
-            store.preload(self.phone), store.glossary(), permissions.available_tools(list(TOOLS)))
+        self.pre, glossary, tool_names, sops = await asyncio.gather(
+            store.preload(self.phone), store.glossary(), permissions.available_tools(list(TOOLS)), store.live_sops())
         t_pre = time.monotonic()
         if not self.pre:
             await self._send({"type": "error", "message": "Unknown caller number (demo uses seeded customers)."})
@@ -520,7 +530,8 @@ class LiveCall:
             app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
             state={"customer_context": render_customer_context(self.pre),
                    "opening_language": LANG_NAMES.get(self.lang, "Hinglish"),
-                   "glossary": render_glossary(glossary)},
+                   "glossary": render_glossary(glossary),
+                   "sop_areas": render_sop_areas(self.sop_list(sops))},
         )
         # Integrations screen: a switched-off connector removes its tools from this call's agent.
         self.runner = Runner(app_name=APP_NAME, agent=build_agent([TOOLS[n] for n in tool_names]),
@@ -598,8 +609,9 @@ class LiveCall:
         log.info("[%s] call started: %s (%s) lang=%s model=%s@%s prewarm=%s", self.call_id, cust["name"],
                  mask_phone(cust["phone"]), self.lang, config.LIVE_MODEL, config.GEMINI_LOCATION, self.prewarm)
         summary = self._summary()
-        hub.calls[self.call_id] = summary
-        hub.publish({"type": "call_started", "call": summary})
+        if not self.testlab:
+            hub.calls[self.call_id] = summary
+            hub.publish({"type": "call_started", "call": summary})
         self._console({"type": "memory", "items": self.memory_items(), "source": "customer record"})
         # Make Saathi speak first (consent + greeting).
         self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))

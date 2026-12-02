@@ -8,7 +8,6 @@ from google.adk.tools import ToolContext
 from .. import store, triggers
 from . import Plan, call_of, saathi_tool
 
-SOP_AREAS = ("orders", "address", "subscriptions", "returns", "refunds", "new_orders")
 _SYNONYMS = {
     "address": "address change shift move pincode", "refund": "refund money back damaged", "damaged": "damaged tampered broken",
     "return": "return exchange pickup", "cancel": "cancellation cancel subscription", "skip": "skip pause subscription",
@@ -42,7 +41,7 @@ async def search_policy(tool_context: ToolContext, query: str) -> Plan:
     top = [p for s, p in scored[:2] if s > 0]
     if not top:
         return Plan(result={"found": False, "message": "No matching policy. Do not guess; offer a teammate."},
-                    summary="No policy found", ok=False)
+                    summary="No policy found")
     return Plan(result={"found": True, "policies": top}, policy_id=top[0]["id"], summary=f"{top[0]['id']} · {top[0]['title']}")
 
 
@@ -51,16 +50,20 @@ async def get_sop(tool_context: ToolContext, area: str) -> Plan:
     """Load the standard operating procedure for the caller's request before acting on it.
 
     Args:
-        area: One of: orders, address, subscriptions, returns, refunds, new_orders.
+        area: The SOP area id from the list in your instructions, e.g. "address" or "refunds".
     """
     call = call_of(tool_context)
-    sop = await store.get_doc("sops", area.strip().lower())
-    if sop and sop.get("status", "live") != "live":  # only the live version; drafts never reach a call
-        sop = None
+    key = area.strip().lower()
+    sop = call.sop_overrides.get(key)  # Test Call Lab: the draft under test
+    if sop is None:
+        sop = await store.get_doc("sops", key)
+        if sop and sop.get("status", "live") != "live":  # only the live version; drafts never reach a call
+            sop = None
     if not sop:
         call.no_sop_hits += 1
         await triggers.on_no_sop(call, area)
-        return Plan(result={"found": False, "areas": list(SOP_AREAS),
+        areas = sorted({x["area"] for x in await store.live_sops()} | set(call.sop_overrides))
+        return Plan(result={"found": False, "areas": areas,
                             "instruction": "There is no SOP for this request, so a DesiFuel teammate will handle it. "
                                            "Do not improvise. Tell the caller, in their language, in one sentence, that "
                                            "you are bringing in a teammate who can help, and to stay on the line."},

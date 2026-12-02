@@ -31,9 +31,10 @@ async def create(call: Any, tool: str, args: dict[str, Any], plan: Any, tc: dict
         "checks": checks, "created_at": int(time.time() * 1000), "status": "pending",
         "customer": call.pre["customer"]["name"],
     }
-    _pending[approval_id] = {"call": call, "tool": tool, "args": args, "plan": plan, "tc": tc}
-    hub.approvals[approval_id] = approval
-    hub.publish({"type": "approval_requested", "approval": approval})
+    _pending[approval_id] = {"call": call, "tool": tool, "args": args, "plan": plan, "tc": tc, "approval": approval}
+    if not getattr(call, "testlab", False):  # Test Call Lab approvals never reach the console
+        hub.approvals[approval_id] = approval
+        hub.publish({"type": "approval_requested", "approval": approval})
     call.pending_approvals += 1
     call.publish_summary()
     await call.customer_status("checking")
@@ -49,9 +50,10 @@ async def resolve(approval_id: str, decision: str, by: str = "supervisor", reaso
         return False, "approval not found or already resolved"
     call, plan, tc, tool, args = entry["call"], entry["plan"], entry["tc"], entry["tool"], entry["args"]
     t0 = time.monotonic()
-    approval = hub.approvals.get(approval_id, {})
+    approval = hub.approvals.get(approval_id) or entry.get("approval") or {}
     approval.update(status=decision, resolved_by=by, resolved_at=int(time.time() * 1000), reason=reason or None)
-    hub.publish({"type": "approval_resolved", "approval_id": approval_id, "call_id": call.call_id, "decision": decision, "by": by})
+    if not getattr(call, "testlab", False):
+        hub.publish({"type": "approval_resolved", "approval_id": approval_id, "call_id": call.call_id, "decision": decision, "by": by})
     hub.approvals.pop(approval_id, None)
     call.pending_approvals = max(0, call.pending_approvals - 1)
     permissions.audit(call, tool, args, permissions.Decision(

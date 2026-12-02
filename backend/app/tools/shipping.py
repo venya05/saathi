@@ -89,7 +89,7 @@ async def send_replacement(tool_context: ToolContext, order_id: str, reason: str
     eta = "in 3 to 4 days"
 
     async def execute() -> dict[str, Any]:
-        new_id = await store.next_order_id() if not call.dry_run else "DRYRUN"
+        new_id = await store.next_order_id()  # read-only in a dry run: quote a realistic number
         if not call.dry_run:
             await store.set_doc("orders", new_id, {
                 "id": new_id, "customer_id": call.customer_id, "items": lines, "amount_inr": 0, "status": "placed",

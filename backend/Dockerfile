@@ -1,8 +1,10 @@
 FROM python:3.11-slim
 WORKDIR /srv
 ENV PYTHONUNBUFFERED=1
-COPY requirements.txt .
+# Build from the repo root:  docker build -f backend/Dockerfile .   (testlab/ and sop_manager/ sit beside app/)
+COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
-COPY app ./app
-COPY scripts ./scripts
+COPY backend/app ./app
+COPY backend/scripts ./scripts
+COPY testlab ./testlab
 CMD exec uvicorn app.main:app --host 0.0.0.0 --port ${PORT:-8080} --ws-ping-interval 20

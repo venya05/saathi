@@ -278,9 +278,10 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | GET | `/api/dashboard` | `?range=today\|7d\|30d` | tiles + panels (see below) |
 | POST | `/api/insights/ask` | `{ "question": "Why did handoffs rise?" }` | `{ answer_md, bullets[], sources[] }` |
 | POST | `/api/insights/draft_sop` | `{ "topic": "damaged item partial refund" }` | `{ title, steps[], status: "draft" }` |
-| GET | `/api/testlab/personas` | | `[{id, name, lang, scenario}]` |
-| POST | `/api/testlab/run` | `{ "persona_ids": ["p1"] }` | `{ run_id }` |
-| GET | `/api/testlab/runs/{run_id}` | | `{ status, results: [{persona_id, pass, checks:[{label, ok, note}]}] }` |
+| GET | `/api/testlab/personas` | | `[{id, name, detail, lang, sops: [area], scenario}]` (7 personas, p1–p7) |
+| POST | `/api/testlab/run` | `{ "persona_ids": ["p1","p3"], "engine"?: "text"\|"voice", "sop"?: {"area": "refunds", "version": 2} }` | `{ run_id }` at once; the run continues in the background. `engine` default `text` (Flash plays both sides, ~$0.05–0.3 per persona); `voice` = second Gemini Live session plays the caller over audio (FR7). `sop` tests that draft version in place of the live one. Tools always dry-run; max 8 personas. |
+| GET | `/api/testlab/runs` | `?limit=10` | `[TestRun]` without transcripts |
+| GET | `/api/testlab/runs/{run_id}` | | `TestRun` (see below); poll every 2 s while `status == "running"` |
 | | **SOP Manager (FR8, planned)** | | Role for the prototype comes from header `X-Saathi-Role: agent \| manager` (no auth). |
 | GET | `/api/sops` | | `[{area, title, group, live_version, draft_version, status: "live"\|"draft", updated_at}]` (one row per SOP) |
 | GET | `/api/sops/{area}` | | `{ live: SopVersion \| null, draft: SopVersion \| null, history: [SopVersionMeta] }` |
@@ -351,3 +352,28 @@ Dashboard response:
   "recent":    [{ "call_id": "...", "name": "...", "lang": "...", "reason": "...", "handled_by": "ai", "outcome": "resolved", "duration_s": 108, "date": "2026-11-20" }]
 }
 ```
+
+### TestRun (Test Call Lab, FR7)
+
+```jsonc
+{
+  "run_id": "tr_720902", "engine": "text", "status": "running|passed|failed", "by": "console|cli|sop_manager",
+  "created_at": 1796083200000, "finished_at": 1796083320000,
+  "sop": {"area": "refunds", "version": 2} | null,      // draft under test, else null (live SOPs)
+  "passed": 2, "total": 3, "cost_usd": 0.31,
+  "results": [{
+    "persona_id": "p5", "name": "New COD order, English", "detail": "Orders two products", "lang": "english",
+    "sops": ["new_orders"], "scenario": "...",
+    "status": "queued|running|passed|failed|error", "pass": true | false | null,
+    "checks": [{"label": "Right tools and modes", "ok": true, "note": "get_orders Auto, create_cod_order Auto", "by": "code|gemini"}],
+    "latency_median_ms": 820 | null,                       // voice engine only
+    "duration_s": 74.2, "cost_usd": 0.09,
+    "transcript": [Turn], "tool_calls": [ToolCall], "copilot": {...} | null,   // full run only
+    "error": "..."                                          // when status == "error"
+  }]
+}
+```
+Code checks (`by: "code"`): right tool + mode, forbidden tools not used, handoff and its trigger, at most one retention
+offer, discount within the limit, OTP before risky actions, policy IDs cited. Gemini checks (`by: "gemini"`): language,
+tone, read-backs, no invented policy. Test calls never appear on the console, in approvals or in the dashboard.
+

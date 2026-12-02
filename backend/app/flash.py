@@ -53,7 +53,7 @@ async def generate(model: str, contents, cfg: types.GenerateContentConfig):
             return await client(loc).aio.models.generate_content(model=model, contents=contents, config=cfg)
         except Exception as e:
             last = e
-            retryable = any(k in str(e) for k in ("429", "RESOURCE_EXHAUSTED", "503", "UNAVAILABLE", "imeout", "DEADLINE"))
+            retryable = any(k in str(e) for k in ("429", "RESOURCE_EXHAUSTED", "503", "504", "UNAVAILABLE", "imeout", "DEADLINE"))
             if not retryable or i == len(attempts) - 1:
                 raise
             log.info("flash %s on %s -> falling back to global", type(e).__name__, "regional" if loc is None else loc)
@@ -61,8 +61,7 @@ async def generate(model: str, contents, cfg: types.GenerateContentConfig):
 
 
 async def translate_turn(text: str) -> tuple[str, str, int, int, str]:
-    """-> (lang, English, tokens in, tokens out, mood)."""
-    """-> (lang, english, input_tokens, output_tokens). Never raises."""
+    """-> (lang, English, tokens in, tokens out, mood). Never raises."""
     try:
         r = await asyncio.wait_for(generate(
             config.TRANSLATE_MODEL,

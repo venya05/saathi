@@ -180,6 +180,14 @@ async def subscriptions_for(customer_id: str) -> list[dict[str, Any]]:
     return await _by_customer("subscriptions", customer_id)
 
 
+async def live_sops() -> list[dict[str, Any]]:
+    """Live SOPs only (the sops collection never holds drafts)."""
+    hit = _cget("sops:*", STATIC_TTL_S)
+    if hit is None:
+        hit = _cput("sops:*", [x for x in await _all("sops") if x.get("status", "live") == "live"])
+    return hit
+
+
 async def all_policies() -> list[dict[str, Any]]:
     hit = _cget("policies", STATIC_TTL_S)
     return hit if hit is not None else _cput("policies", await _all("policies"))

@@ -1,6 +1,6 @@
 """ADK agent for the voice call.
 
-The instruction is a template; ADK fills {customer_context}, {opening_language} and {glossary} from
+The instruction is a template; ADK fills {customer_context}, {opening_language}, {glossary} and {sop_areas} from
 session state. build_agent() is called per call with only the tools whose connector is switched on
 (Integrations screen). Every tool is wrapped by tools.saathi_tool -> permissions.check()/decide().
 get_sop(area) loads one SOP on demand; search_policy returns policy text + ID.
@@ -47,8 +47,9 @@ SAFETY:
 - Never read out or repeat OTP digits yourself.
 
 HOW YOU WORK (tools):
-- Before acting on a request, call get_sop with its area (orders, address, subscriptions, returns,
-  refunds, new_orders) and follow its steps. If get_sop finds nothing, offer a teammate.
+- Before acting on a request, call get_sop with the area that fits best and follow its steps. Areas:
+{sop_areas}
+  If get_sop finds nothing, a teammate takes over.
 - Use get_orders for order status; search_policy when a rule matters. Mention the policy naturally,
   e.g. "policy ke hisaab se packing se pehle address badal sakte hain".
 - Address changes, refunds and cancellations need an OTP first: send_otp, ask the caller to read the
@@ -118,6 +119,9 @@ def render_customer_context(pre: dict[str, Any]) -> str:
                 f'- {s["id"]}: {products.get(s["product_id"], {}).get("name", s["product_id"])}, Rs {s["price_inr"]} '
                 f'{s["frequency"].replace("_", " ")}, next charge {s["next_charge"]}, {s["status"]}.'
             )
+    if products:
+        lines.append("Catalogue (id: name, price):")
+        lines.append("; ".join(f'{pid}: {p["name"]} Rs {p["price_inr"]}' for pid, p in sorted(products.items())))
     memories = pre.get("memories") or []
     if memories:
         lines.append("Remembered from earlier calls:")
@@ -132,11 +136,18 @@ def render_glossary(entries: list[dict[str, Any]]) -> str:
     return "\n".join(f"- {t}: {', '.join(v)}" for t, v in sorted(by_type.items()))
 
 
-def build_agent(tools: list[Any]) -> Agent:
+def build_agent(tools: list[Any], model: Any = None) -> Agent:
+    """model: the Live native-audio model for calls; Test Call Lab's text engine passes Gemini Flash."""
     return Agent(
         name="saathi",
-        model=config.LIVE_MODEL,
+        model=model or config.LIVE_MODEL,
         description="DesiFuel voice support agent",
         instruction=INSTRUCTION,
         tools=tools,
     )
+
+
+def render_sop_areas(sops: list[dict]) -> str:
+    """One line per SOP Saathi may use on this call: area id, title, when to use."""
+    return "\n".join(f"  - {s['area']}: {s.get('title', s['area'])}. {s.get('when_to_use', '')}".rstrip()
+                     for s in sorted(sops, key=lambda s: s["area"]))

@@ -125,6 +125,8 @@ async def ws_call(ws: WebSocket):
 @app.websocket("/ws/console")
 async def ws_console(ws: WebSocket):
     await ws.accept()
+    if not await guard.ws_code_ok(ws):  # the console can take over calls and talk to callers
+        return
     q = hub.subscribe()
     conn: dict = {"q": q, "role": None, "name": None}  # set by {"type": "hello", "role", "name"}
 

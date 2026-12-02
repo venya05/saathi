@@ -24,7 +24,7 @@ prompt), keeps it in `localStorage`, and sends it:
 | Where | How | Routes |
 |---|---|---|
 | REST | header **`X-Demo-Code: <code>`** | `POST /api/testlab/run`, `POST /api/testlab/personas`, `DELETE /api/testlab/personas/{id}`, `POST /api/sops/{area}/versions/{v}/test`, `POST /api/insights/ask`, `POST /api/insights/draft_sop` |
-| WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop` |
+| WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop`, `/ws/console` (it can take over calls and talk to callers) |
 
 Sending the header/param on every request is harmless (other routes ignore it). Everything else (GETs, Settings,
 `/ws/console`, `/ws/listen`, SOP edits) stays open.

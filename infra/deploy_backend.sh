@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+# Build the backend image with Cloud Build and deploy it to Cloud Run (asia-south1).
+# COSTS MONEY (small): Cloud Build minutes (120 free/day), Artifact Registry storage (~0.5 GB, 0.5 GB free),
+# and Cloud Run while an instance is up. Asks before doing anything.
+#
+#   infra/deploy_backend.sh                      # first deploy or update
+#   AGENT_ENGINE_ID=123 infra/deploy_backend.sh  # turn Memory Bank on (id from infra/create_memory_engine.py)
+#
+# Settings (CLAUDE.md guardrails): min instances 0, max 2, 1 vCPU / 1 GiB, 5-minute call cap.
+# CPU is always allocated while an instance runs (--no-cpu-throttling) because work continues after a response:
+# call-end summaries + memory writes, Test Call Lab runs (started by POST, polled by the page) and SOP tests.
+# With min instances 0 the instance shuts down ~15 min after the last request, so idle days cost $0.
+# Gemini goes through Vertex AI with the service account (no API key; nothing from Secret Manager is needed).
+set -euo pipefail
+
+PROJECT="${GOOGLE_CLOUD_PROJECT:-saathi-prototype-516418}"
+REGION="${RUN_REGION:-asia-south1}"
+SERVICE="${SERVICE:-saathi-backend}"
+REPO="${AR_REPO:-saathi}"
+SA_NAME="saathi-backend"
+SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
+IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/backend:$(git rev-parse --short HEAD 2>/dev/null || date +%s)"
+ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Frontend origins allowed by CORS (Firebase Hosting + local dev).
+CORS="${CORS_ORIGINS:-https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com,http://localhost:5173,http://localhost:5174}"
+
+cat <<EOF
+Deploy ${SERVICE} to Cloud Run
+  project ${PROJECT}, region ${REGION}
+  image   ${IMAGE}
+  service account ${SA}
+  min 0 / max 2 instances, 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public (no login: demo)
+  Memory Bank: ${AGENT_ENGINE_ID:-off (local memory fallback)}
+Cost: Cloud Run ~\$0.08 per hour while an instance is up (\$0 when idle); build ~3 min of Cloud Build.
+EOF
+read -r -p "Type 'deploy' to continue: " ok
+[[ "$ok" == "deploy" ]] || { echo "Cancelled."; exit 1; }
+
+gcloud config set project "$PROJECT" >/dev/null
+
+echo "== Service account + roles (idempotent)"
+gcloud iam service-accounts describe "$SA" >/dev/null 2>&1 || \
+  gcloud iam service-accounts create "$SA_NAME" --display-name "Saathi backend (Cloud Run)"
+for role in roles/aiplatform.user roles/datastore.user roles/pubsub.publisher \
+            roles/bigquery.dataViewer roles/bigquery.jobUser roles/logging.logWriter; do
+  gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$role" \
+    --condition=None >/dev/null
+done
+
+echo "== Artifact Registry repo ${REPO}"
+gcloud artifacts repositories describe "$REPO" --location "$REGION" >/dev/null 2>&1 || \
+  gcloud artifacts repositories create "$REPO" --repository-format docker --location "$REGION" \
+    --description "Saathi images (deleted by infra/teardown.sh)"
+
+echo "== Build (Cloud Build, Dockerfile at backend/Dockerfile, context = repo root)"
+cd "$ROOT"
+CB="$(mktemp -t saathi-cloudbuild.XXXXXX).yaml"
+cat > "$CB" <<EOF
+steps:
+- name: gcr.io/cloud-builders/docker
+  args: ["build", "-f", "backend/Dockerfile", "-t", "${IMAGE}", "."]
+images: ["${IMAGE}"]
+EOF
+gcloud builds submit . --region "$REGION" --config "$CB"
+rm -f "$CB"
+
+echo "== Deploy"
+ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=asia-south1"
+ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=300,AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
+ENV+=",AGENT_ENGINE_LOCATION=${AGENT_ENGINE_LOCATION:-asia-south1}"
+gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-account "$SA" \
+  --min-instances 0 --max-instances 2 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \
+  --no-cpu-throttling --session-affinity --allow-unauthenticated \
+  --set-env-vars "^@^${ENV//,/@}@CORS_ORIGINS=${CORS}"
+
+URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
+echo "== Smoke test ${URL}/healthz"
+curl -fsS "${URL}/healthz" && echo
+echo "Backend URL: ${URL}   (infra/deploy_frontend.sh reads it from Cloud Run)"

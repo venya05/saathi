@@ -1,0 +1,8 @@
+# What Cloud Build uploads for infra/deploy_backend.sh (repo root context). Never upload secrets.
+.git
+.gitignore
+#!include:.gitignore
+frontend/
+design/
+docs/
+**/__pycache__/

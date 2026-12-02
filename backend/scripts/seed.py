@@ -3,6 +3,7 @@
 Usage (from backend/):
     .venv/bin/python -m scripts.seed            # upsert seed docs
     .venv/bin/python -m scripts.seed --reset    # wipe seed + runtime collections first (clean rehearsal)
+    .venv/bin/python -m scripts.seed --only customers,orders,calls   # upsert just these lists
 
 Layout (doc id = natural id):
     customers/{id}  products/{id}  orders/{id}  subscriptions/{id}  policies/{id}
@@ -123,7 +124,12 @@ def wipe(db: firestore.Client, name: str) -> int:
 def main() -> None:
     ap = argparse.ArgumentParser()
     ap.add_argument("--reset", action="store_true", help="delete seed + runtime collections first")
+    ap.add_argument("--only", default="", help="comma list of seed lists to upsert (e.g. customers,orders,calls); "
+                                               "leaves everything else (settings, SOPs, glossary) as it is")
     args = ap.parse_args()
+    only = {x.strip() for x in args.only.split(",") if x.strip()}
+    if only and args.reset:
+        raise SystemExit("--only and --reset don't mix")
 
     data = json.loads(SEED.read_text())
     db = firestore.Client(project=config.PROJECT)
@@ -139,6 +145,8 @@ def main() -> None:
     counts: dict[str, int] = {}
     batch, pending = db.batch(), 0
     for key, (coll, idf) in LISTS.items():
+        if only and key not in only:
+            continue
         for item in data.get(key, []):
             doc_id = slug(item[idf]) if coll == "glossary" else str(item[idf])
             doc = dict(item)
@@ -163,9 +171,10 @@ def main() -> None:
             if pending >= 400:
                 batch.commit()
                 batch, pending = db.batch(), 0
-    batch.set(db.collection("config").document("limits"), data["limits"])
+    if not only:
+        batch.set(db.collection("config").document("limits"), data["limits"])
+        counts["config"] = 1
     batch.commit()
-    counts["config"] = 1
 
     # verify by reading back
     print("Seeded (written / read back):")

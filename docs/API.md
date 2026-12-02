@@ -88,6 +88,8 @@ The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancel
 
 // "Saathi is listening · <language>" label
 { "type": "language", "lang": "hinglish", "label": "Hinglish" }
+// lang values everywhere (turns, language, personas, dashboard): hinglish | hindi | tamil-english | tamil | telugu |
+// marathi | bengali | english | other. Use the label the server sends; new values may appear.
 
 // follow-up message the customer would get on their channel (mock), shown as the white card
 { "type": "followup", "channel": "whatsapp", "text": "Address updated for order #4417 ...", "ts": 1764660000000 }

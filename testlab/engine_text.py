@@ -24,7 +24,8 @@ MAX_CALLER_TURNS = 8
 
 _PERSONA_SYS = """You play a customer phone-calling DesiFuel (an Indian nutrition brand) support, talking to its AI agent.
 Stay in character. Say only what the customer says next: 1-2 short spoken sentences, in the persona's
-language and style (Hinglish / Tamil-English in Latin script; Hindi may be Devanagari or Latin). Never
+language and style (Hinglish / Tamil-English in Latin script; Hindi, Tamil, Telugu, Marathi and Bengali
+in their own script or Latin, with common English words like order, OTP, delivery). Never
 describe actions. Return JSON only: {"say": "...", "done": true|false}. Set done=true (with a short
 goodbye in "say") once your issue is solved, or once you are told a teammate is joining."""
 

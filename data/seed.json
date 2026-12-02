@@ -90,6 +90,24 @@
       "preferred_language": "english",
       "channel": "whatsapp",
       "ltv_inr": 2600
+    },
+    {
+      "id": "c11",
+      "name": "Srinivas Rao",
+      "phone": "+919848000071",
+      "email": "srinivas@example.com",
+      "preferred_language": "telugu",
+      "channel": "whatsapp",
+      "ltv_inr": 6400
+    },
+    {
+      "id": "c12",
+      "name": "Snehal Patil",
+      "phone": "+919822000052",
+      "email": "snehal@example.com",
+      "preferred_language": "marathi",
+      "channel": "whatsapp",
+      "ltv_inr": 4300
     }
   ],
   "products": [
@@ -526,6 +544,42 @@
       "return_status": null,
       "note": "box arrived damaged",
       "delivered_on": "2026-11-30"
+    },
+    {
+      "id": "4420",
+      "customer_id": "c11",
+      "items": [
+        {
+          "product_id": "p01",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 2499,
+      "status": "shipped",
+      "address": "Banjara Hills, Hyderabad",
+      "pincode": "500034",
+      "payment": "UPI",
+      "courier": "Delhivery",
+      "return_status": null,
+      "eta": "2026-12-05"
+    },
+    {
+      "id": "4421",
+      "customer_id": "c12",
+      "items": [
+        {
+          "product_id": "p05",
+          "qty": 1
+        }
+      ],
+      "amount_inr": 549,
+      "status": "delivered",
+      "address": "Kothrud, Pune",
+      "pincode": "411038",
+      "payment": "COD",
+      "courier": "Shadowfax",
+      "return_status": null,
+      "delivered_on": "2026-11-29"
     }
   ],
   "subscriptions": [
@@ -2220,6 +2274,104 @@
       "date": "2026-12-01",
       "handoff_trigger": "dispute_words",
       "summary_en": "Late Protein Bar order; caller threatened a chargeback. Copilot: teammate shared the courier update and a new ETA; caller calmed down."
+    },
+    {
+      "id": "call068",
+      "customer_id": "c11",
+      "language": "telugu",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 831,
+      "duration_s": 151,
+      "cost_usd": 0.13,
+      "date": "2026-11-28",
+      "summary_en": "Asked in Telugu where the Whey Protein order was; Saathi gave the status and ETA and sent tracking on WhatsApp."
+    },
+    {
+      "id": "call069",
+      "customer_id": "c11",
+      "language": "telugu",
+      "reason": "subscription",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 838,
+      "duration_s": 137,
+      "cost_usd": 0.106,
+      "date": "2026-12-02",
+      "summary_en": "Asked in Telugu to change subscription frequency to every two months; done at once."
+    },
+    {
+      "id": "call070",
+      "customer_id": "c12",
+      "language": "marathi",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 697,
+      "duration_s": 103,
+      "cost_usd": 0.126,
+      "date": "2026-11-30",
+      "summary_en": "Asked in Marathi about the Electrolyte Mix delivery; Saathi confirmed it was delivered and sent the proof of delivery."
+    },
+    {
+      "id": "call071",
+      "customer_id": "c12",
+      "language": "marathi",
+      "reason": "new_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 843,
+      "duration_s": 160,
+      "cost_usd": 0.113,
+      "date": "2026-12-03",
+      "summary_en": "Placed a COD order for a Shaker Bottle in Marathi; Saathi read it back and sent the confirmation."
+    },
+    {
+      "id": "call072",
+      "customer_id": "c09",
+      "language": "bengali",
+      "reason": "return",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 695,
+      "duration_s": 92,
+      "cost_usd": 0.101,
+      "date": "2026-11-29",
+      "summary_en": "Asked in Bengali to return an unopened Plant Protein tub within 7 days; pickup slot booked."
+    },
+    {
+      "id": "call073",
+      "customer_id": "c09",
+      "language": "bengali",
+      "reason": "where_is_my_order",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 672,
+      "duration_s": 91,
+      "cost_usd": 0.108,
+      "date": "2026-12-01",
+      "summary_en": "Asked in Bengali when the order would arrive; Saathi gave the ETA and sent tracking."
+    },
+    {
+      "id": "call074",
+      "customer_id": "c06",
+      "language": "tamil",
+      "reason": "other",
+      "handled_by": "ai",
+      "outcome": "resolved",
+      "revenue_saved_inr": 0,
+      "median_latency_ms": 621,
+      "duration_s": 156,
+      "cost_usd": 0.139,
+      "date": "2026-12-02",
+      "summary_en": "Asked in Tamil about ingredients in the multivitamin; Saathi cited the product page policy."
     }
   ]
 }

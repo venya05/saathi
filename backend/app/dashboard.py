@@ -24,7 +24,8 @@ REASON_LABELS = {
     "return": "Return or exchange", "address_change": "Address change", "refund": "Refund or replacement",
     "new_order": "New order", "other": "Other",
 }
-LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "english": "English"}
+LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "tamil": "Tamil",
+               "telugu": "Telugu", "marathi": "Marathi", "bengali": "Bengali", "english": "English"}
 RETENTION_LABELS = {
     "too_much_product": "Too much product", "too_expensive": "Too expensive", "not_working": "Not working for them",
     "forgot_charge": "Forgot the charge", "medical_or_hardship": "Medical or hardship", "other": "Other",

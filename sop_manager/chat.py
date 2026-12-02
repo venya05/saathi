@@ -23,8 +23,9 @@ from . import agent as sm
 log = logging.getLogger("saathi.sop_manager")
 
 _TRANSCRIBE_SYS = """Transcribe this voice note from a customer-support agent exactly as spoken (it may mix Hindi,
-Tamil and English; write Hindi/Tamil words in Latin script as spoken in Hinglish/Tanglish, keep ₹ amounts as
-digits). Return JSON only: {"text": "...", "lang": "hinglish|hindi|tamil-english|english|other"}"""
+Tamil, Telugu, Marathi, Bengali and English; write Indian-language words in Latin script as spoken, e.g.
+Hinglish/Tanglish, keep ₹ amounts as digits). Return JSON only:
+{"text": "...", "lang": "hinglish|hindi|tamil-english|tamil|telugu|marathi|bengali|english|other"}"""
 _OPTIONS = re.compile(r"\n?\s*OPTIONS:\s*(.+)\s*$", re.I)
 MAX_AUDIO_S = 60
 

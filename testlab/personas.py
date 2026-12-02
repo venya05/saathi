@@ -155,9 +155,39 @@ PERSONAS += [
     },
 ]
 
+PERSONAS += [
+    {
+        "id": "p10", "name": "Order status, Telugu", "detail": "Where is my Whey Protein order",
+        "phone": "+919848000071", "lang": "telugu", "voice": "Charon", "gender": "male",
+        "sops": ["orders"],
+        "brief": (
+            "You are Srinivas Rao from Hyderabad. Speak Telugu (everyday Telugu with English words like order, "
+            "delivery, tracking). Ask when your Whey Protein order will arrive. When told, ask for the tracking "
+            "link on WhatsApp, then thank them and end."
+        ),
+        "expect": {"tools": [{"tool": "get_orders"}], "handoff": False},
+        "judge": ["Saathi replied in Telugu on every turn (English product words are fine)",
+                  "Saathi named order #4420 and its expected delivery date"],
+    },
+    {
+        "id": "p11", "name": "Return request, Marathi", "detail": "Return an unopened Electrolyte Mix",
+        "phone": "+919822000052", "lang": "marathi", "voice": "Leda", "gender": "female",
+        "sops": ["returns"],
+        "brief": (
+            "You are Snehal Patil from Pune. Speak Marathi (everyday Marathi with English words like return, "
+            "pickup). Your Electrolyte Mix (order #4421, delivered on 29 November) is unopened and you want to "
+            "return it. Accept the first pickup slot offered. If asked for an SMS code, read it digit by digit."
+        ),
+        "expect": {"tools": [{"tool": "create_return", "status": ["done"]}], "handoff": False},
+        "judge": ["Saathi replied in Marathi on every turn, not Hindi (English product words are fine)",
+                  "Saathi booked a pickup for order #4421"],
+    },
+]
+
 BY_ID = {p["id"]: p for p in PERSONAS}
 VOICES = {"male": ["Puck", "Charon", "Fenrir"], "female": ["Kore", "Aoede", "Leda"]}
-LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "english": "English"}
+LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "tamil": "Tamil",
+               "telugu": "Telugu", "marathi": "Marathi", "bengali": "Bengali", "english": "English"}
 REGRESSION = ["p1", "p3", "p5"]  # always run alongside an SOP's related personas
 
 

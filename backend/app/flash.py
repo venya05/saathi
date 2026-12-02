@@ -19,14 +19,16 @@ def cost_usd(tok_in: int, tok_out: int) -> float:
     return (tok_in * config.FLASH_USD_PER_MTOK_IN + tok_out * config.FLASH_USD_PER_MTOK_OUT) / 1e6
 
 
-LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English",
-               "tamil": "Tamil", "english": "English", "other": "Other"}
+LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-English", "tamil": "Tamil",
+               "telugu": "Telugu", "marathi": "Marathi", "bengali": "Bengali", "english": "English", "other": "Other"}
 
 _SYS = (
     "You label one turn of an Indian customer-support phone call. Return JSON only: "
-    '{"lang": one of "hinglish","hindi","tamil-english","tamil","english","other", "en": English translation, '
+    '{"lang": one of "hinglish","hindi","tamil-english","tamil","telugu","marathi","bengali","english","other", '
+    '"en": English translation, '
     '"mood": the speaker\'s mood, one of "positive","neutral","negative" (negative = angry, frustrated, upset)}. '
-    "hinglish = Hindi/English mix (any script). tamil-english = Tamil/English mix (Tanglish). "
+    "hinglish = Hindi/English mix (any script). tamil-english = Tamil/English mix (Tanglish). Telugu, Marathi, "
+    "Bengali (in any script, with English words mixed in) get their own label; Marathi is not Hindi. "
     "If the text is already English, en is the same text. Keep names, numbers, order ids, pincodes exact."
 )
 

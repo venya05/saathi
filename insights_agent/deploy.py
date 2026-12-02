@@ -45,7 +45,8 @@ AGENTS = {
         "description": "Saathi SOP Manager: change how Saathi handles calls by talking to it; drafts SOP versions, "
                        "tests them and publishes with rollback. Fictional DesiFuel demo data.",
         "extra": [ROOT / "backend" / "app", ROOT / "testlab"],
-        "requirements": (ROOT / "backend" / "requirements.txt").read_text().split(),
+        "requirements": [ln.split("#", 1)[0].strip() for ln in (ROOT / "backend" / "requirements.txt").read_text().splitlines()
+                         if ln.split("#", 1)[0].strip()],
     },
 }
 

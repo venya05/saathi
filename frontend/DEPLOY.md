@@ -10,7 +10,7 @@ Vite bakes these into the bundle at `npm run build`; changing one means rebuildi
 
 | Variable | Production value | What it does |
 |---|---|---|
-| `VITE_API_BASE` | **Required.** The Cloud Run service URL, e.g. `https://saathi-backend-xxxx.a.run.app` (no path; a trailing `/` is ignored) | REST goes to `${VITE_API_BASE}/api/…` and `/healthz`; WebSockets go to the same host with `https://` → `wss://` (`http://` → `ws://`). **Empty = same origin**: that's the dev setup, where the Vite proxy forwards `/api`, `/healthz` and `/ws` to the local backend (`BACKEND_PORT`, default 8080). |
+| `VITE_API_BASE` | **Required.** The Cloud Run service URL, e.g. `https://saathi-backend-xxxx.a.run.app` (no path; a trailing `/` is ignored) | REST (including the `/api/health` check) goes to `${VITE_API_BASE}/api/…`; WebSockets go to the same host with `https://` → `wss://` (`http://` → `ws://`). **Empty = same origin**: that's the dev setup, where the Vite proxy forwards `/api`, `/healthz` and `/ws` to the local backend (`BACKEND_PORT`, default 8080). |
 | `VITE_USE_MOCKS` | not needed (ignored) | Dev server only. A production build **never** uses sample data, whatever this says. `VITE_USE_MOCKS=0 npm run dev` turns the dev fallbacks off. |
 
 Use the `https://` URL. The page is served over HTTPS, so an `http://` backend would be blocked as mixed content
@@ -41,7 +41,9 @@ And on the backend side (`infra/deploy_backend.sh`), for the deployed page to wo
    the browser blocks every REST call and the page shows **"Backend offline"**: from inside the page a CORS refusal
    looks the same as a server that's down. (Checked: a production build on `http://localhost:4173` against the local
    backend, whose `.env` allows only `http://localhost:5173`, shows the banner on every page.)
-2. `/healthz` stays public (no auth) and covered by CORS: the banner polls it.
+2. `/api/health` stays public (no auth) and covered by CORS: the banner polls it. (Not `/healthz`: on Cloud Run that
+   path is reserved by Google's front end, which answers with its own 404 page. The frontend falls back to `/healthz`
+   only when `/api/health` is 404, i.e. a local backend started before the route existed.)
 3. `--allow-unauthenticated` (set), and a request `--timeout` above the 5-minute call cap (set: 900 s). Long-lived
    sockets (`/ws/console`, `/ws/sop`) are closed at the timeout and the pages reconnect by themselves.
 4. **Risk to check: `--max-instances 2` with an in-process console hub** (`backend/app/hub.py`: "Single Cloud Run
@@ -80,7 +82,7 @@ message; "Call DesiFuel" → same message, no call. No console errors.
 Every page (including `/call`) shows a red **Backend offline** banner when the backend can't be reached, with a
 "Retry now" button. Pages never fall back to sample data in production.
 
-- The banner checks `GET /healthz` at page load, again whenever a REST call can't reach the server (network error,
+- The banner checks `GET /api/health` at page load, again whenever a REST call can't reach the server (network error,
   CORS refusal, or a 502–504 from a proxy), and every 10 s while offline. It hides itself when the backend answers.
 - Cold start: with min instances 0, the first request can take several seconds. The health check waits up to 15 s
   before it calls the backend offline, so a normal cold start shows no banner.

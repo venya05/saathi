@@ -1,5 +1,5 @@
 // Is the backend reachable? One shared status for the whole tab, shown as the "Backend offline" banner.
-// Checks GET /healthz at start, again whenever a REST call fails to reach the server, and every 10 s while
+// Checks GET /api/health at start, again whenever a REST call fails to reach the server, and every 10 s while
 // offline (so the banner clears by itself when the backend comes back, e.g. after a Cloud Run cold start).
 import { useSyncExternalStore } from 'react'
 import { apiUrl } from './ws'
@@ -17,10 +17,19 @@ function set(s: BackendStatus) {
   subs.forEach((f) => f())
 }
 
-/** Ping /healthz. Cloud Run with min instances 0 can take a few seconds to wake up, so allow 15 s. */
+/** GET /api/health (on Cloud Run /healthz is taken by Google's front end and answers with its own 404 page).
+ *  A backend from before /api/health existed answers 404 there, so fall back to /healthz for it. */
+async function healthy(): Promise<boolean> {
+  const get = (path: string) => fetch(apiUrl(path), { signal: AbortSignal.timeout(15000), cache: 'no-store' })
+  let r = await get('/api/health')
+  if (r.status === 404) r = await get('/healthz')
+  return r.ok && (await r.json().catch(() => null))?.ok === true
+}
+
+/** Cloud Run with min instances 0 can take a few seconds to wake up, so allow 15 s. */
 export function checkBackend(): Promise<void> {
-  inflight ??= fetch(apiUrl('/healthz'), { signal: AbortSignal.timeout(15000), cache: 'no-store' })
-    .then((r) => set(r.ok ? 'online' : 'offline'))
+  inflight ??= healthy()
+    .then((ok) => set(ok ? 'online' : 'offline'))
     .catch(() => set('offline'))
     .finally(() => {
       inflight = null

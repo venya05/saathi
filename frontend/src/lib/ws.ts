@@ -32,6 +32,7 @@ export type CallSummary = {
   mood: Mood; dispute_risk: 'low' | 'medium' | 'high'
   started_at: number; median_latency_ms: number | null
   customer: { ltv_inr: number; channel: string; subscriptions: string[] }
+  copilot?: null | { phase: 'waiting' | 'active' | 'handed_back'; trigger: string; reason: string; by: string | null; since: number }
 }
 export type Approval = {
   approval_id: string; call_id: string; tool: string; args: Record<string, unknown>
@@ -62,7 +63,7 @@ export type ConsoleServerMsg =
   | { type: 'otp_status'; call_id: string; verified: boolean }
   | { type: 'memory'; call_id: string; items: string[]; source?: string }
   | { type: 'signals'; call_id: string; mood: Mood; negative_streak: number; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
-  | { type: 'copilot_brief'; call_id: string; summary: string; suggested_reply: string; suggested_policy?: string; prepared_action?: { tool: string; args: Record<string, unknown>; label: string }; trigger: string }
+  | { type: 'copilot_brief'; call_id: string; phase?: 'waiting' | 'active'; summary: string; suggested_reply: string; suggested_reply_en?: string; suggested_policy?: string | null; prepared_action?: { tool: string; args: Record<string, unknown>; label: string } | null; trigger: string }
   | { type: 'followup'; call_id: string; channel: string; text: string; ts: number }
   | { type: 'audit'; entry: AuditEntry }
   | { type: 'ack'; req: string; ok: boolean; error?: string }
@@ -71,9 +72,9 @@ export type ConsoleClientMsg =
   | { type: 'approve'; approval_id: string; req?: string }
   | { type: 'reject'; approval_id: string; reason?: string; req?: string }
   | { type: 'whisper'; call_id: string; text: string; req?: string }
-  | { type: 'take_over'; call_id: string; req?: string }
-  | { type: 'run_prepared'; call_id: string; req?: string }
-  | { type: 'hand_back'; call_id: string; note: string; req?: string }
+  | { type: 'take_over'; call_id: string; by?: string; req?: string }
+  | { type: 'run_prepared'; call_id: string; by?: string; req?: string }
+  | { type: 'hand_back'; call_id: string; note: string; by?: string; req?: string }
   | { type: 'end_call'; call_id: string; req?: string }
 
 // ---- helpers ----

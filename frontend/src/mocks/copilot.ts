@@ -27,11 +27,12 @@ function initial(): CallView {
       reason: 'Refund ₹4,000', state: 'copilot', pending_approvals: 0, otp_verified: true, mood: 'negative', dispute_risk: 'medium',
       started_at: T0, median_latency_ms: 690,
       customer: { ltv_inr: 18400, channel: 'whatsapp', subscriptions: ['Protein subscription ₹899/month'] },
+      copilot: { phase: 'active', trigger: 'refund_above_limit', reason: 'Refund ₹4,000 above ₹1,500 + damaged item', by: 'Asha', since: T0 + 60_000 },
     },
     items, memory: ['Prefers Tamil-English', 'Subscribed since March'],
     signals: { mood: 'negative', dispute_risk: 'medium', dispute_words: [] },
     brief: {
-      type: 'copilot_brief', call_id: CALL_ID, trigger: 'refund_above_limit',
+      type: 'copilot_brief', call_id: CALL_ID, phase: 'active', trigger: 'refund_above_limit',
       summary: 'Wanted to cancel; accepted a 2-month skip instead.\nLast box (order #3982) arrived damaged; asks for ₹4,000.\nMood: upset but polite · Dispute risk: medium',
       suggested_reply: "I'm sorry about the damaged box, Priya. I'm approving a full refund of ₹4,000 to your original payment method now.",
       suggested_policy: 'POL-REF-02',
@@ -46,10 +47,10 @@ export function useMockCopilot() {
   const send = useCallback(async (m: ConsoleClientMsg): Promise<Ack> => {
     await new Promise((r) => setTimeout(r, 300))
     if (m.type === 'run_prepared') {
-      setCall((c) => ({ ...c, items: { ...c.items, tc4: { kind: 'tool', seq: 50, call_id: CALL_ID, id: 'tc4', turn_id: 't3', tool: 'refund_order',
+      setCall((c) => ({ ...c, brief: c.brief && { ...c.brief, prepared_action: null }, items: { ...c.items, tc4: { kind: 'tool', seq: 50, call_id: CALL_ID, id: 'tc4', turn_id: 't3', tool: 'refund_order',
         args: { order_id: '3982', amount_inr: 4000 }, mode: 'copilot', status: 'done', summary: 'refunded ₹4,000 by supervisor', policy_id: 'POL-REF-02', ts: Date.now() } } }))
     } else if (m.type === 'hand_back') {
-      setCall((c) => ({ ...c, summary: { ...c.summary, state: 'autopilot', mood: 'positive' } }))
+      setCall((c) => ({ ...c, summary: { ...c.summary, state: 'autopilot', mood: 'positive', copilot: c.summary.copilot && { ...c.summary.copilot, phase: 'handed_back' } } }))
       setTimeout(() => setCall((c) => ({ ...c, items: { ...c.items,
         t4: { kind: 'turn', seq: 60, turn_id: 't4', role: 'agent', lang: 'tamil-english', latency_ms: 640, ts: Date.now(),
           text: 'Priya, unga ₹4,000 refund approve aayiduchu. Confirmation message anuppirukken.',
@@ -57,7 +58,7 @@ export function useMockCopilot() {
         f1: { kind: 'followup', seq: 61, channel: 'whatsapp', ts: Date.now(), text: 'Refund of ₹4,000 for order #3982 approved. It reaches your UPI account in 3–5 working days. – DesiFuel' },
       } })), 900)
     } else if (m.type === 'take_over') {
-      setCall((c) => ({ ...c, summary: { ...c.summary, state: 'copilot' } }))
+      setCall((c) => ({ ...c, summary: { ...c.summary, state: 'copilot', copilot: c.summary.copilot && { ...c.summary.copilot, phase: 'active' } } }))
     }
     return { ok: true }
   }, [])

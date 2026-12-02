@@ -5,6 +5,7 @@ import { useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL, sortedItems, useConsole, type Ack, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
 import { USE_MOCKS } from '../lib/mock'
+import { getName } from '../lib/sop'
 import type { ConsoleClientMsg } from '../lib/ws'
 import { useMockCopilot } from '../mocks/copilot'
 
@@ -39,27 +40,35 @@ function MockCopilot() {
   return <CopilotView call={call} send={send} sample />
 }
 
-/** ?call= wins; otherwise the newest live call in copilot mode. */
+/** ?call= wins; otherwise the newest live call waiting for or led by a person. */
 function pickCall(s: ConsoleState, wanted: string | null): string | undefined {
   if (wanted && s.calls[wanted]) return wanted
-  return s.order.find((id) => !s.calls[id].summary.ended && s.calls[id].summary.state === 'copilot')
+  const needs = (id: string) => { const c = s.calls[id].summary; return !c.ended && (c.state === 'copilot' || c.copilot?.phase === 'waiting' || c.copilot?.phase === 'active') }
+  return s.order.find((id) => needs(id) && s.calls[id].summary.copilot?.phase === 'waiting') ?? s.order.find(needs)
 }
 
 function CopilotView({ call, send, sample }: { call: CallView; send: Send; sample: boolean }) {
   const s = call.summary
   const first = s.name.split(' ')[0]
   const brief = call.brief
-  const prepared = brief?.prepared_action
   const items = sortedItems(call)
   const [ranPrepared, setRanPrepared] = useState(false)
-  const [handedBack, setHandedBack] = useState(false)
+  const [handedBackLocal, setHandedBack] = useState(false)
+  // The backend nulls prepared_action once it has run; keep the last one so the card can say "approved".
+  const [seen, setSeen] = useState(brief?.prepared_action ?? null)
+  if (brief?.prepared_action && brief.prepared_action !== seen) setSeen(brief.prepared_action)
+  const prepared = brief?.prepared_action ?? seen
+  const phase = s.copilot?.phase ?? (s.state === 'copilot' ? 'active' : null)
+  const handedBack = handedBackLocal || phase === 'handed_back'
+  const by = getName()
   const [busy, setBusy] = useState<string | null>(null)
   const [err, setErr] = useState<string | null>(null)
   const [note, setNote] = useState('')
 
   // The prepared action counts as done once we ran it, or the backend reports that tool finished.
-  const approved = ranPrepared || (!!prepared && items.some((i) => i.kind === 'tool' && i.tool === prepared.tool && (i.status === 'done' || i.status === 'approved') && i.mode === 'copilot'))
-  const leading = s.state === 'copilot' && !handedBack && !s.ended
+  const approved = ranPrepared || (!!seen && !brief?.prepared_action && phase === 'active')
+    || (!!prepared && items.some((i) => i.kind === 'tool' && i.tool === prepared.tool && (i.status === 'done' || i.status === 'approved') && i.mode === 'copilot'))
+  const leading = phase === 'active' && !handedBack && !s.ended
   const canHandBack = leading && (approved || !prepared)
   const defaultNote = prepared && approved ? `${prepared.label} approved by the supervisor` : 'Supervisor handled the request'
 
@@ -104,11 +113,13 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
         </section>
 
         <aside aria-label="Copilot panel" style={{ flex: '1 1 340px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 14 }}>
-          {s.state !== 'copilot' && !handedBack && !s.ended && (
+          {phase !== 'active' && !handedBack && !s.ended && (
             <div style={{ ...card, border: '2px solid var(--maroon)' }}>
-              <h2 style={{ ...h2, color: 'var(--maroon)' }}>Saathi is leading</h2>
-              <p style={{ margin: 0, fontSize: 14 }}>Take over to speak to {first} yourself. Saathi keeps translating and prepares actions for you.</p>
-              <button type="button" disabled={busy != null} onClick={() => act('take', { type: 'take_over', call_id: s.call_id })} style={{ ...bigBtn, width: '100%', marginTop: 14, background: 'var(--maroon)' }}>Take over</button>
+              <h2 style={{ ...h2, color: 'var(--maroon)' }}>{phase === 'waiting' ? `${first} is waiting for you` : 'Saathi is leading'}</h2>
+              <p style={{ margin: 0, fontSize: 14 }}>{phase === 'waiting'
+                ? `Saathi told ${first} a teammate is coming${s.copilot?.reason ? ` (${s.copilot.reason})` : ''}. Take over to speak and act.`
+                : `Take over to speak to ${first} yourself. Saathi keeps translating and prepares actions for you.`}</p>
+              <button type="button" disabled={busy != null} onClick={() => act('take', { type: 'take_over', call_id: s.call_id, by })} style={{ ...bigBtn, width: '100%', marginTop: 14, background: 'var(--maroon)' }}>Take over</button>
             </div>
           )}
 
@@ -126,6 +137,7 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
             <div style={card}>
               <h2 style={h2}>Suggested reply</h2>
               <p style={{ margin: 0, fontSize: 14, lineHeight: 1.5 }}>“{brief.suggested_reply}”</p>
+              {brief.suggested_reply_en && brief.suggested_reply_en !== brief.suggested_reply && <p style={{ margin: '6px 0 0', fontSize: 13, lineHeight: 1.5, color: '#3A4152' }}>English: “{brief.suggested_reply_en}”</p>}
               {brief.suggested_policy && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 8 }}>Based on {brief.suggested_policy}</div>}
             </div>
           )}
@@ -135,13 +147,14 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
               <h2 style={{ ...h2, color: 'var(--maroon)' }}>Prepared action</h2>
               <div style={{ fontSize: 17, fontWeight: 600 }}>{prepared.label}</div>
               <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{actionDetail(prepared.args, s.otp_verified || !!call.otp?.verified)}</div>
+              {!approved && !leading && !handedBack && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>Take over first to approve this.</div>}
               {!approved ? (
-                <button type="button" disabled={busy != null || !leading} onClick={() => act('run', { type: 'run_prepared', call_id: s.call_id }, () => setRanPrepared(true))}
+                <button type="button" disabled={busy != null || !leading} onClick={() => act('run', { type: 'run_prepared', call_id: s.call_id, by }, () => setRanPrepared(true))}
                   style={{ width: '100%', marginTop: 14, minHeight: 44, border: 0, borderRadius: 10, background: 'var(--green)', color: '#fff', font: "600 15px 'Inter', sans-serif" }}>
                   {busy === 'run' ? 'Running…' : approveLabel(prepared.label)}
                 </button>
               ) : (
-                <div style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: 12 }}>{doneLabel(prepared.tool)}</div>
+                <div role="status" style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: 12 }}>{doneLabel(prepared.tool)}</div>
               )}
             </div>
           )}
@@ -152,7 +165,7 @@ function CopilotView({ call, send, sample }: { call: CallView; send: Send; sampl
               <input id="hb-note" value={note} onChange={(e) => setNote(e.target.value)} placeholder={defaultNote}
                 style={{ minHeight: 44, border: '1px solid #C3CADB', borderRadius: 10, padding: '0 12px', font: "14px 'Inter', sans-serif" }} />
               <button type="button" disabled={busy != null} style={bigBtn}
-                onClick={() => act('back', { type: 'hand_back', call_id: s.call_id, note: note.trim() || defaultNote }, () => setHandedBack(true))}>
+                onClick={() => act('back', { type: 'hand_back', call_id: s.call_id, note: note.trim() || defaultNote, by }, () => setHandedBack(true))}>
                 {busy === 'back' ? 'Handing back…' : 'Hand back to Saathi'}
               </button>
             </>

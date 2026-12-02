@@ -358,6 +358,18 @@ Dashboard response:
   "recent":    [{ "call_id": "...", "name": "...", "lang": "...", "reason": "...", "handled_by": "ai", "outcome": "resolved", "duration_s": 108, "date": "2026-11-20" }]
 }
 ```
+Built from Firestore `calls` (one record per finished call; Test Call Lab calls are never stored there) and
+`audit`. `range`: `today` (since midnight IST, the default) | `7d` | `30d`; 400 otherwise.
+- `resolved_by_ai_pct`: calls handled by Saathi alone (`handled_by` `ai` or `ai_approval`) with outcome resolved.
+- `median_latency_ms`: median over every turn in range; `null` with no calls. `approvals`: approval cards raised
+  (audit `decision == "queued"`). `handoffs`: calls that went to Copilot. `revenue_saved_inr`: retention saves + upsells.
+  `cost_per_call_usd`: mean Gemini cost per call.
+- `reasons[].reason`: `where_is_my_order | subscription | return | address_change | refund | new_order | other`
+  (from the tools used), sorted by count, `other` last. `languages[].lang`: `hinglish | hindi | tamil-english | english | other`.
+- `retention.top_reason`: the commonest cancel reason among saves + cancels, or `null`.
+- `recent`: last 10 calls. `handled_by`: `ai | ai_approval | copilot | copilot_ai` (handed back).
+  `outcome`: `resolved | escalated | abandoned | cancelled | order_placed | handed_off` or `"Saved ₹1,798"`.
+- Empty range: zeros, empty lists, `headline` "No calls yet in this range."
 
 ### TestRun (Test Call Lab, FR7)
 

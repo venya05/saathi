@@ -20,7 +20,7 @@ from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, store
+from . import approvals, calls, config, dashboard, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -259,6 +259,13 @@ async def get_audit(call_id: str = "", limit: int = 50):
     if call_id:
         rows = [r for r in rows if r["call_id"] == call_id]
     return rows[:limit]
+
+
+@app.get("/api/dashboard")
+async def get_dashboard(range: str = "today"):  # noqa: A002 (query name from the API contract)
+    if range not in dashboard.RANGES:
+        raise HTTPException(400, f"range must be one of {list(dashboard.RANGES)}")
+    return await dashboard.get(range)
 
 
 # ---------------------------------------------------------------- REST: Test Call Lab (FR7)

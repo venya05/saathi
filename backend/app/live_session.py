@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import calls, config, copilot, flash, permissions, store, tools, triggers
+from . import calls, config, copilot, dashboard, flash, permissions, store, tools, triggers
 from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary, render_sop_areas
 from .hub import hub
 from .privacy import mask_phone, mask_text
@@ -211,6 +211,37 @@ class LiveCall:
                          "subscriptions": [s["id"] for s in self.pre["subscriptions"]]},
             "copilot": ({k: self.copilot[k] for k in ("phase", "trigger", "reason", "by", "since")}
                         if self.copilot else None),
+        }
+
+    REASON_KEYS = [  # dashboard "why customers called": first matching tool wins
+        ("refund", ("refund_order", "send_replacement")), ("address_change", ("update_address",)),
+        ("subscription", ("cancel_subscription", "skip_subscription", "add_to_next_box")),
+        ("return", ("create_return",)), ("new_order", ("create_cod_order", "send_payment_link")),
+        ("where_is_my_order", ("get_orders",)),
+    ]
+
+    def record(self, dur_s: float, cost_usd: float, outcome: str) -> dict[str, Any]:
+        """One row per finished call (Firestore `calls`), the source of GET /api/dashboard."""
+        c = self.pre["customer"]
+        tcs = [tc for tc in self.tool_calls.values() if tc.get("status") != "running"]
+        used = {tc["tool"] for tc in tcs}
+        reason_key = next((k for k, tools in self.REASON_KEYS if used & set(tools)), "other")
+        approvals_n = sum(1 for tc in tcs if tc.get("mode") == "approval" and tc.get("status") in ("pending_approval", "approved", "rejected", "done"))
+        cop = self.copilot
+        handled_by = ("copilot_ai" if cop and cop.get("phase") == "handed_back" else "copilot" if cop
+                      else "ai_approval" if approvals_n else "ai")
+        return {
+            "call_id": self.call_id, "customer_id": c["id"], "name": c["name"], "phone_masked": mask_phone(c["phone"]),
+            "lang": self.lang, "reason": self.reason() or "Call", "reason_key": reason_key,
+            "started_at": self.started_ms, "ended_at": int(time.time() * 1000), "duration_s": round(dur_s),
+            "date": dashboard.ist_date(self.started_ms),
+            "outcome": outcome, "handled_by": handled_by, "handoff": bool(cop),
+            "trigger": cop["trigger"] if cop else None, "approvals": approvals_n,
+            "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None,
+            "latencies": list(self.latencies), "interruptions": self.interruptions,
+            "cost_usd": round(cost_usd, 4), "outcomes": list(self.outcomes),
+            "tools": [f"{tc['tool']}:{tc.get('mode')}:{tc.get('status')}" for tc in tcs],
+            "end_reason": self.end_reason, "dry_run": self.dry_run, "synthetic": False,
         }
 
     def sop_list(self, live: list[dict[str, Any]]) -> list[dict[str, Any]]:
@@ -656,6 +687,11 @@ class LiveCall:
         self._console({"type": "call_ended", "outcome": outcome, "cost_usd": round(cost["total_usd"], 4),
                        "duration_s": round(dur), "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None})
         hub.calls.pop(self.call_id, None)
+        if not self.testlab:  # the call record the dashboard (and later BigQuery) reads
+            try:
+                await store.set_doc("calls", self.call_id, self.record(dur, cost["total_usd"], outcome))
+            except Exception as e:
+                log.warning("[%s] call record write failed: %s", self.call_id, e)
         if self.ws_open:
             try:
                 await self.ws.close()

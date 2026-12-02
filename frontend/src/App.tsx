@@ -7,6 +7,7 @@ import Settings from './pages/Settings'
 import Dashboard from './pages/Dashboard'
 import Insights from './pages/Insights'
 import TestLab from './pages/TestLab'
+import SOPs from './pages/SOPs'
 
 export default function App() {
   return (
@@ -20,6 +21,7 @@ export default function App() {
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/settings" element={<Settings />} />
+          <Route path="/sops" element={<SOPs />} />
           <Route path="/testlab" element={<TestLab />} />
         </Route>
       </Routes>

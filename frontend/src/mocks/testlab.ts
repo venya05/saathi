@@ -31,21 +31,23 @@ export const MOCK_PERSONAS: (Persona & { result: Omit<RunResult, 'persona_id'> }
       { label: 'Follow-up message', ok: true, note: 'Sent on the customer’s channel' }] } },
 ]
 
-const runs = new Map<string, { started: number; ids: string[] }>()
+const runs = new Map<string, { started: number; results: RunResult[] }>()
+
+/** Register a run whose results reveal one at a time (used by SOP draft tests too). */
+export function registerMockRun(run_id: string, results: RunResult[]): number {
+  runs.set(run_id, { started: Date.now(), results })
+  return Date.now() + results.length * 900   // when the run finishes
+}
 
 export function mockStartRun(ids: string[]): { run_id: string } {
   const run_id = `mock_${Date.now().toString(36)}`
-  runs.set(run_id, { started: Date.now(), ids })
+  registerMockRun(run_id, ids.map((id) => ({ persona_id: id, ...MOCK_PERSONAS.find((x) => x.id === id)!.result })))
   return { run_id }
 }
 
-/** Results appear one persona at a time, ~0.9 s apart, like the real runner. */
+/** Results appear one persona at a time, ~0.9 s apart, like the real runner. Unknown ids = the finished sample run. */
 export function mockGetRun(run_id: string): TestRun {
-  const r = runs.get(run_id) ?? { started: 0, ids: MOCK_PERSONAS.map((p) => p.id) }
-  const done = Math.floor((Date.now() - r.started) / 900)
-  const results = r.ids.slice(0, done).map((id) => {
-    const p = MOCK_PERSONAS.find((x) => x.id === id)!
-    return { persona_id: id, ...p.result }
-  })
-  return { status: results.length === r.ids.length ? 'done' : 'running', results }
+  const r = runs.get(run_id) ?? { started: 0, results: MOCK_PERSONAS.map((p) => ({ persona_id: p.id, ...p.result })) }
+  const results = r.results.slice(0, Math.floor((Date.now() - r.started) / 900))
+  return { status: results.length === r.results.length ? 'done' : 'running', results }
 }

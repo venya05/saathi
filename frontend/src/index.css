@@ -29,3 +29,4 @@ a { color: var(--navy); }
 a:hover { color: #0F1A3D; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; opacity: 0.6; }
+.sr { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }

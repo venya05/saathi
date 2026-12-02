@@ -6,6 +6,7 @@ const NAV = [
   ['/dashboard', 'Dashboard'],
   ['/insights', 'Insights'],
   ['/settings', 'Settings'],
+  ['/sops', 'SOPs'],
   ['/testlab', 'Test Call Lab'],
 ] as const
 

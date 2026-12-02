@@ -49,4 +49,11 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 | 3 Dec | Agent Runtime `saathi-insights` (own Agent Identity), `reasoningEngines/2750547084137463808` (asia-south1), min 0 / max 1, 1 vCPU / 1 GiB; principal `agents.global.org-331173503647.system.id.goog/resources/aiplatform/projects/600330135806/locations/asia-south1/reasoningEngines/2750547084137463808` with aiplatform.user, datastore.user, bigquery.dataViewer, bigquery.jobUser, logging.logWriter | `teardown.sh`; then remove the principal's IAM bindings |
 | 3 Dec | Gemini Enterprise registration "Saathi Insights agent" in app `saathi-insights_1796162126086` (`.../agents/12900226144948890599`) | `register_gemini_enterprise.py --delete <name>` or console |
 | 3 Dec | APIs enabled: agentidentity, agentidentitycredentials; Discovery Engine service agent granted aiplatform.user | leave |
-| 3 Dec | Agent Runtime `saathi-sop-manager`, `reasoningEngines/3793693347827154944`: created with Agent Identity, **code deploy failed** (requirements bug, fixed); empty, no compute. Reuse with `deploy.py --agent sop_manager --engine-id 3793693347827154944` | `teardown.sh` |
+| 3 Dec | Agent Runtime `saathi-sop-manager` (own Agent Identity), `reasoningEngines/3793693347827154944`, min 0 / max 1, 1 vCPU / 1 GiB; principal granted aiplatform.user, datastore.user, logging.logWriter. Registered in Gemini Enterprise (`.../agents/2237688065404462638`). **Firestore calls fail with 401** under Agent Identity (see below) | `teardown.sh`; remove IAM bindings + registration |
+| 3 Dec | Budget "Saathi hackathon (about USD 60)": ₹5,100 (billing account is INR), alerts at 50/80/100% | `gcloud billing budgets delete` (optional) |
+
+**Open issue (3 Dec): Agent Identity + Firestore.** Under Agent Identity, google-auth requests certificate-bound tokens.
+BigQuery (REST, mTLS) accepts them, but Firestore's gRPC client doesn't present the certificate, so every Firestore
+call from both agents returns `401 Unauthenticated`. Options: set `GOOGLE_API_ENABLE_RUNTIME_BOUND_TOKEN=false`
+(unbound tokens, still the agent's identity), or run the agents as the `saathi-agents@` service account.
+Awaiting a decision.

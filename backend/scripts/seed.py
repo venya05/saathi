@@ -46,6 +46,37 @@ LISTS = {
 RUNTIME = ["approvals", "audit", "otps", "live_calls", "followups", "tickets", "sop_audit"]
 
 
+CANCEL_REASONS = ["too_much_product", "too_expensive", "forgot_charge"]
+REASON_TEXT = {"where_is_my_order": "Order status", "subscription": "Subscription", "return": "Return",
+               "address_change": "Address change", "refund": "Refund", "new_order": "New order", "other": "Other"}
+
+
+def synthetic_call(c: dict, data: dict) -> dict:
+    """A seeded past call in the same shape as LiveCall.record() (what GET /api/dashboard reads)."""
+    from datetime import datetime
+    from zoneinfo import ZoneInfo
+    n = int(re.sub(r"\D", "", c["id"]) or 0)
+    day = datetime.strptime(c["date"], "%Y-%m-%d").replace(hour=10, tzinfo=ZoneInfo("Asia/Kolkata"))
+    started = int(day.timestamp() * 1000) + n * 17 * 60_000  # spread through the day
+    cust = next((x for x in data["customers"] if x["id"] == c["customer_id"]), {})
+    handled = {"ai+approval": "ai_approval"}.get(c["handled_by"], c["handled_by"])
+    outcomes = []
+    if c["outcome"] == "saved":
+        outcomes.append({"kind": "saved", "reason": "too_much_product", "value_inr": c.get("revenue_saved_inr", 0), "detail": ""})
+    elif c["outcome"] == "cancelled":
+        outcomes.append({"kind": "cancelled", "reason": CANCEL_REASONS[n % 3], "value_inr": 0, "detail": ""})
+    return {
+        "call_id": c["id"], "customer_id": c["customer_id"], "name": cust.get("name", ""), "lang": c["language"],
+        "reason": REASON_TEXT.get(c["reason"], "Call"), "reason_key": c["reason"],
+        "started_at": started, "ended_at": started + c["duration_s"] * 1000, "duration_s": c["duration_s"],
+        "date": c["date"], "outcome": "handed_off" if handled == "copilot" else "resolved",
+        "handled_by": handled, "handoff": handled.startswith("copilot"), "trigger": None,
+        "approvals": 1 if handled == "ai_approval" else 0, "median_latency_ms": c["median_latency_ms"],
+        "latencies": [c["median_latency_ms"]], "cost_usd": c["cost_usd"], "outcomes": outcomes,
+        "tools": [], "synthetic": True, "source": "seed",
+    }
+
+
 def slug(s: str) -> str:
     return re.sub(r"[^a-z0-9]+", "-", s.lower()).strip("-")
 
@@ -88,7 +119,7 @@ def main() -> None:
             doc_id = slug(item[idf]) if coll == "glossary" else str(item[idf])
             doc = dict(item)
             if coll == "calls":
-                doc.setdefault("source", "seed")
+                doc = synthetic_call(doc, data)
             writes = []
             if coll == "sops":
                 doc.setdefault("version", 1)

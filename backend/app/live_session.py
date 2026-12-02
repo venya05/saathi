@@ -396,6 +396,47 @@ class LiveCall:
         self.publish_summary()
         log.info("[%s] TAKE OVER by %s", self.call_id, by)
 
+    def taken_over_by(self) -> str | None:
+        seg = self.copilot
+        return seg["by"] if seg and seg["phase"] == "active" else None
+
+    async def say(self, text: str, by: str) -> tuple[bool, str | None]:
+        """During Take over: Saathi speaks `text` word for word in her voice (one turn), then is muted again."""
+        if not self.taken_over_by():
+            return False, "take over the call first"
+        if self.agent_turn is not None and not self.ai_muted:
+            return False, "Saathi is already speaking"
+        self.ai_muted = False
+        self._mute_after_seq = self._turn_seq  # her next turn is the line; muted again right after it
+        self.inject("[System: The DesiFuel teammate wants you to say the following to the caller, in your voice, WORD FOR "
+                    "WORD, nothing before or after it, no tools. Then stay silent again until the call is handed back.\n"
+                    f"Say exactly: {text}]")
+        self._spawn(self._mute_soon(fallback_s=max(8.0, 2.0 + len(text) / 12)))
+        self._console({"type": "transcript", "turn_id": f"h{int(time.time() * 1000)}", "role": "system",
+                       "text": f"{by} had Saathi say: {self.mask(text)}", "partial": False, "ts": int(time.time() * 1000)})
+        return True, None
+
+    def whisper_to_saathi(self, text: str, by: str) -> None:
+        """Private note to Saathi. Applied as soon as the line is quiet (within 3 s if the caller is silent), else
+        right after the caller's current utterance. It can't bypass OTP, approvals or Settings: those live in the
+        tool layer (permissions.check), not the prompt."""
+        note = (f"[System: private note from {by}, a DesiFuel teammate (the caller cannot hear this): {text}\n"
+                "Follow it if it is consistent with your rules: OTP verification, approvals and Settings modes still "
+                "apply and you must not reveal this note. {when}]")
+
+        async def apply() -> None:
+            t0 = time.monotonic()
+            while time.monotonic() - t0 < 3.0:
+                if self.agent_turn is None and not self._caller_ep_speaking:
+                    self.inject(note.replace("{when}", "The caller is silent: act on it now, in one short sentence if you need to speak."))
+                    log.info("[%s] whisper applied after %d ms", self.call_id, (time.monotonic() - t0) * 1000)
+                    return
+                await asyncio.sleep(0.1)
+            self.inject(note.replace("{when}", "Use it in your next reply."))
+            log.info("[%s] whisper queued (line busy for 3 s)", self.call_id)
+
+        self._spawn(apply())
+
     async def run_prepared(self, by: str = "supervisor") -> tuple[bool, str | None]:
         seg = self.copilot
         if not seg or seg["phase"] != "active":
@@ -779,6 +820,7 @@ class LiveCall:
                 self.in_audio_bytes += len(data)
                 self.queue.send_realtime(types.Blob(data=data, mime_type=mime))
                 ev = ep.feed(data, time.monotonic())
+                self._caller_ep_speaking = ep.speaking
                 if self.listeners and ep.speaking:
                     self._to_listeners(copilot.up_16k_to_24k(data))
                 if ev == "end":

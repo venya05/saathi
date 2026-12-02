@@ -14,6 +14,7 @@ RECENT_ENDED = 5
 class Hub:
     def __init__(self) -> None:
         self._subs: set[asyncio.Queue] = set()
+        self.who: dict[asyncio.Queue, dict[str, str]] = {}  # console socket -> {"role", "name"} (from "hello")
         self.calls: dict[str, dict[str, Any]] = {}       # call_id -> CallSummary
         self.approvals: dict[str, dict[str, Any]] = {}   # approval_id -> Approval
         # Replayed to a console that connects mid-call or after the call ended.
@@ -27,6 +28,22 @@ class Hub:
 
     def unsubscribe(self, q: asyncio.Queue) -> None:
         self._subs.discard(q)
+        self.who.pop(q, None)
+
+    def identify(self, q: asyncio.Queue, role: str, name: str) -> None:
+        self.who[q] = {"role": role, "name": name}
+
+    def send_to(self, name: str, event: dict[str, Any]) -> int:
+        """Deliver to the console(s) of one person only (private: not broadcast, not replayed). -> sockets reached."""
+        n = 0
+        for q, w in list(self.who.items()):
+            if w["name"].casefold() == name.casefold() and q in self._subs:
+                try:
+                    q.put_nowait(event)
+                    n += 1
+                except asyncio.QueueFull:
+                    log.warning("console of %s too slow; dropping private %s", name, event.get("type"))
+        return n
 
     def snapshot(self) -> dict[str, Any]:
         return {"type": "snapshot", "calls": list(self.calls.values()),

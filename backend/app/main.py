@@ -8,11 +8,14 @@
 from __future__ import annotations
 
 import asyncio
+import base64
+import binascii
 import json
 import logging
 import sys
 import time
 import uuid
+from typing import Any
 from contextlib import asynccontextmanager
 from pathlib import Path
 
@@ -23,7 +26,7 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, dashboard, guard, sop_api, sops, store
+from . import approvals, calls, config, copilot, dashboard, guard, permissions, sop_api, sops, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -123,6 +126,7 @@ async def ws_call(ws: WebSocket):
 async def ws_console(ws: WebSocket):
     await ws.accept()
     q = hub.subscribe()
+    conn: dict = {"q": q, "role": None, "name": None}  # set by {"type": "hello", "role", "name"}
 
     async def pump():
         while True:
@@ -138,7 +142,9 @@ async def ws_console(ws: WebSocket):
                 msg = json.loads(raw)
             except ValueError:
                 continue
-            ok, err = await console_action(msg)
+            ok, err = await console_action(msg, conn)
+            if msg.get("type") == "agent_audio" and ok:
+                continue  # audio frames: ack only errors
             await ws.send_json({"type": "ack", "req": msg.get("req"), "ok": ok, "error": err})
     except WebSocketDisconnect:
         pass
@@ -147,24 +153,63 @@ async def ws_console(ws: WebSocket):
         hub.unsubscribe(q)
 
 
-async def console_action(msg: dict) -> tuple[bool, str | None]:
+CONSOLE_ROLES = ("supervisor", "agent", "manager")
+MAX_WHISPER_AUDIO_S = 30
+
+
+def _pcm(msg: dict) -> tuple[bytes, int]:
+    """base64 PCM16 mono from a console message -> (bytes, sample rate)."""
+    rate = int(msg.get("rate") or 24000)
+    if rate not in (16000, 24000):
+        raise ValueError("rate must be 16000 or 24000")
+    data = base64.b64decode(msg.get("audio") or "", validate=True)
+    if len(data) % 2:
+        data = data[:-1]
+    return data, rate
+
+
+async def console_action(msg: dict, conn: dict | None = None) -> tuple[bool, str | None]:
+    conn = conn if conn is not None else {}
     t = msg.get("type")
+    if t == "hello":
+        role, name = (msg.get("role") or "supervisor").strip().lower(), (msg.get("name") or "").strip()[:40]
+        if role not in CONSOLE_ROLES or not name:
+            return False, f"hello needs a name and a role ({' | '.join(CONSOLE_ROLES)})"
+        conn.update(role=role, name=name)
+        if conn.get("q") is not None:
+            hub.identify(conn["q"], role, name)
+        return True, None
     if t in ("approve", "reject"):
         return await approvals.resolve(msg.get("approval_id", ""), "approved" if t == "approve" else "rejected",
                                        by="supervisor", reason=msg.get("reason", ""))
     call = calls.get(msg.get("call_id", ""))
     if call is None:
         return False, "call not found"
-    if t == "whisper":
-        text = (msg.get("text") or "").strip()
-        if not text:
-            return False, "empty whisper"
-        call.inject(f"[System: private note from your supervisor (the caller cannot hear this): {text}. "
-                    "Use it in your next reply if relevant.]")
-        hub.publish({"type": "transcript", "call_id": call.call_id, "turn_id": f"w{int(time.time() * 1000)}",
-                     "role": "system", "text": f"Whisper to Saathi: {text}", "partial": False, "ts": int(time.time() * 1000)})
+    by = (conn.get("name") or msg.get("by") or "Supervisor").strip()[:40]
+    if t in ("whisper", "whisper_audio"):
+        return await whisper(call, msg, by, conn.get("role") or "supervisor")
+    if t in ("agent_audio", "say"):
+        owner = call.taken_over_by()
+        if not owner:
+            return False, "take over the call first"
+        if owner.casefold() != by.casefold():
+            return False, f"only {owner}, who took over, can speak on this call"
+        if t == "say":
+            text = (msg.get("text") or "").strip()[:500]
+            if not text:
+                return False, "empty text"
+            ok, err = await call.say(text, by)
+            if ok:
+                permissions.audit_note(call, "say", "caller", by, f"{by} had Saathi say {len(text)} chars", call.mask(text))
+            return ok, err
+        try:
+            pcm, rate = _pcm(msg)
+        except (ValueError, binascii.Error) as e:
+            return False, f"bad audio: {e}"
+        if rate != 24000:
+            pcm = copilot.up_16k_to_24k(pcm)
+        await call.human_audio(pcm)
         return True, None
-    by = (msg.get("by") or "Supervisor").strip()[:40]
     if t == "take_over":
         await call.take_over(by=by)
         return True, None
@@ -178,6 +223,58 @@ async def console_action(msg: dict) -> tuple[bool, str | None]:
         await call.ws.close()
         return True, None
     return False, f"unknown action '{t}'"
+
+
+async def whisper(call: Any, msg: dict, by: str, role: str) -> tuple[bool, str | None]:
+    """Private whisper. target "saathi": a note to the AI (text, or voice transcribed by Flash). target "agent": only
+    to the console of the person who took over the call; never to the caller or Saathi. Every whisper is audited."""
+    target = (msg.get("target") or "saathi").strip().lower()
+    if target not in ("saathi", "agent"):
+        return False, "target must be 'saathi' or 'agent'"
+    audio = msg.get("type") == "whisper_audio"
+    text, pcm, rate = (msg.get("text") or "").strip()[:1000], b"", 24000
+    if audio:
+        try:
+            pcm, rate = _pcm(msg)
+        except (ValueError, binascii.Error) as e:
+            return False, f"bad audio: {e}"
+        secs = len(pcm) / (rate * 2)
+        if secs < 0.3:
+            return False, "whisper audio too short"
+        if secs > MAX_WHISPER_AUDIO_S:
+            return False, f"whisper audio longer than {MAX_WHISPER_AUDIO_S} s"
+    elif not text:
+        return False, "empty whisper"
+    ts = int(time.time() * 1000)
+
+    if target == "agent":
+        owner = call.taken_over_by()
+        if not owner:
+            return False, "nobody has taken over this call"
+        ev = {"type": "whisper", "call_id": call.call_id, "from": by, "from_role": role, "target": "agent", "ts": ts}
+        if audio:
+            ev.update(audio=msg.get("audio"), rate=rate, duration_s=round(len(pcm) / (rate * 2), 1))
+        else:
+            ev["text"] = call.mask(text)
+        if hub.send_to(owner, ev) == 0:
+            return False, f"{owner}'s console is not connected (it must send hello with name '{owner}')"
+        what = f"{ev['duration_s']} s of audio" if audio else f"{len(text)} chars"
+        permissions.audit_note(call, "whisper", f"agent:{owner}", by, f"whisper {by} -> {owner}: {what}",
+                               "" if audio else call.mask(text))
+        return True, None
+
+    if audio:  # to Saathi: transcribe first (Flash), so the AI gets text and the audit has it
+        r = await copilot.transcribe(call, pcm, rate)
+        text = (r.get("text") or "").strip()
+        if not text:
+            return False, "could not hear any words in the whisper"
+    masked = call.mask(text)
+    call.whisper_to_saathi(text, by)
+    hub.publish({"type": "transcript", "call_id": call.call_id, "turn_id": f"w{ts}", "role": "system",
+                 "text": f"Whisper to Saathi from {by}: {masked}", "partial": False, "ts": ts})
+    permissions.audit_note(call, "whisper", "saathi", by, f"whisper {by} -> Saathi ({'voice' if audio else 'text'}, "
+                                                          f"{len(text)} chars)", masked)
+    return True, None
 
 
 @app.websocket("/ws/listen/{call_id}")

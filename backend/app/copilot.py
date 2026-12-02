@@ -35,8 +35,9 @@ done; the suggested reply should move the decision forward (e.g. confirm details
 Never suggest asking for card numbers, UPI PINs or OTPs."""
 
 _TRANSCRIBE_SYS = """Transcribe what the customer-support agent says in this audio, exactly. They may speak Hindi,
-Tamil, English or a mix: write Hindi and Tamil words in Latin script as spoken (Hinglish / Tamil-English).
-Return JSON only: {"lang": "hinglish|hindi|tamil-english|tamil|english|other", "text": "...", "en": "English translation"}.
+Tamil, Telugu, Marathi, Bengali, English or a mix: write Indian-language words in Latin script as spoken
+(Hinglish / Tamil-English). Return JSON only:
+{"lang": "hinglish|hindi|tamil-english|tamil|telugu|marathi|bengali|english|other", "text": "...", "en": "English translation"}.
 If there is no speech, return {"lang": "other", "text": "", "en": ""}."""
 
 
@@ -80,13 +81,13 @@ async def make_brief(call: Any, trigger: str, reason: str) -> dict[str, Any]:
         return {"summary": reason, "suggested_reply": "", "suggested_reply_en": "", "suggested_policy": None}
 
 
-async def transcribe(call: Any, pcm24k: bytes) -> dict[str, str]:
-    """The human's speech (24 kHz PCM16 from the supervisor's mic) -> {lang, text, en}."""
+async def transcribe(call: Any, pcm24k: bytes, rate: int = 24000) -> dict[str, str]:
+    """The human's speech (PCM16 from the supervisor's mic, 24 kHz unless `rate`) -> {lang, text, en}."""
     buf = io.BytesIO()
     with wave.open(buf, "wb") as w:
         w.setnchannels(1)
         w.setsampwidth(2)
-        w.setframerate(24000)
+        w.setframerate(rate)
         w.writeframes(pcm24k)
     try:
         r = await flash.generate(config.FLASH_MODEL, [types.Part.from_bytes(data=buf.getvalue(), mime_type="audio/wav")],

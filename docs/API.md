@@ -193,11 +193,36 @@ Console actions are sent on the socket; each gets an `ack`.
 ```jsonc
 { "type": "approve", "approval_id": "ap_3", "req": "r1" }
 { "type": "reject",  "approval_id": "ap_3", "reason": "Order already packed", "req": "r2" }
-{ "type": "whisper", "call_id": "...", "text": "Offer free shipping instead", "req": "r3" }   // private hint to the AI
+{ "type": "hello", "role": "agent" | "supervisor" | "manager", "name": "Asha", "req": "r0" }   // send first: who this console is
+{ "type": "whisper", "call_id": "...", "target": "saathi" | "agent", "text": "Offer free shipping instead", "req": "r3" }
+{ "type": "whisper_audio", "call_id": "...", "target": "saathi" | "agent", "audio": "<base64 PCM16 mono>", "rate": 24000, "req": "r3" }
+{ "type": "agent_audio", "call_id": "...", "audio": "<base64 PCM16 mono>", "rate": 24000 }   // Take over: your voice → caller (~100-200 ms frames; acked only on error)
+{ "type": "say", "call_id": "...", "text": "Aapka refund 2 din mein aa jayega.", "req": "r7" }   // Take over: Saathi speaks this word for word in her voice
 { "type": "take_over", "call_id": "...", "by": "Asha", "req": "r4" }   // → copilot "active": Saathi stops at once (caller's player is flushed); talk via /ws/listen
 { "type": "run_prepared", "call_id": "...", "by": "Asha", "req": "r5" }   // execute copilot_brief.prepared_action as the human (needs take_over first; once)
 { "type": "hand_back", "call_id": "...", "note": "Refund ₹4,000 approved as one-time exception", "by": "Asha", "req": "r6" }
 // hand_back: Saathi resumes in the same Live session with a note of what the teammate said, did and decided
+
+**Take over + Whisper (3 Dec).**
+- `hello` first. The name is who you are for `by` (it replaces `by` on later messages) and the address for agent
+  whispers. Re-send it after a reconnect. Without `hello`, `by` from each message is used and you get no agent
+  whispers.
+- `agent_audio` / `say`: only while the call is taken over, and only from the console whose `hello` name took it over
+  (others get `ack ok:false` "only Asha, who took over, can speak on this call"). `agent_audio` is the same relay as
+  binary frames on `/ws/listen` (either works); `rate` 24000 (default) or 16000. `say` unmutes Saathi for exactly one
+  turn with the given words, then she is muted again; it appears in the transcript as system "Asha had Saathi say: …"
+  and as Saathi's turn.
+- `whisper` target `"saathi"` (default): a private note to the AI. Text, or voice (`whisper_audio`, ≤ 30 s, transcribed
+  by Gemini Flash). It is applied within 3 s when the line is quiet (Saathi not speaking, caller silent), otherwise
+  in her next reply. OTP, approvals and Settings still apply (they are enforced in the tool layer). Consoles see a
+  system transcript line "Whisper to Saathi from Ravi: …".
+- `whisper` target `"agent"`: delivered ONLY to the console(s) whose `hello` name took over the call, never to the
+  caller, Saathi or other consoles. Error if nobody has taken over or their console isn't connected. They receive:
+  `{ "type": "whisper", "call_id", "from": "Ravi", "from_role": "supervisor", "target": "agent", "ts", "text" }`, or
+  for voice `"audio"` (base64 PCM16), `"rate"`, `"duration_s"` in place of `text`. Not replayed on reconnect.
+- Every whisper and `say` is audited: an `audit` event (`tool` "whisper" | "say", `action_key` "saathi" |
+  "agent:<name>" | "caller", `agent_identity` "human:<name>", `reason` = who → whom + length, never the text).
+  The Firestore audit doc also keeps the masked text for review. OTP-like numbers and phone numbers are masked.
 { "type": "end_call", "call_id": "...", "req": "r7" }
 ```
 ```jsonc

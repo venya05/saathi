@@ -104,6 +104,22 @@ def args_hash(args: dict[str, Any]) -> str:
     return hashlib.sha256(json.dumps(args, sort_keys=True, default=str).encode()).hexdigest()[:16]
 
 
+def audit_note(call: Any, kind: str, target: str, by: str, public: str, private: str = "") -> None:
+    """Audit a whisper / say. Consoles and BigQuery get `public` (who -> whom, length); the Firestore audit doc also
+    keeps the masked text (`private`) for review."""
+    entry = {
+        "ts": int(time.time() * 1000), "call_id": call.call_id, "tool": kind, "action_key": target, "mode": "-",
+        "decision": "delivered", "reason": public, "agent_identity": f"human:{by}", "args_hash": args_hash({"t": private}),
+        "source": "testlab" if call.dry_run else "live",
+    }
+    log.info("[%s] AUDIT %s -> %s by %s: %s", call.call_id, kind, target, by, public)
+    hub.publish({"type": "audit", "entry": entry})
+    analytics.publish_audit(entry)
+    if not call.dry_run:
+        t = asyncio.get_running_loop().create_task(store.add_doc("audit", {**entry, "by": by, "text": private}))
+        t.add_done_callback(lambda f: f.exception() and log.warning("audit write failed: %s", f.exception()))
+
+
 def audit(call: Any, tool: str, args: dict[str, Any], d: Decision) -> None:
     entry = {
         "ts": int(time.time() * 1000), "call_id": call.call_id, "tool": tool, "action_key": d.key,

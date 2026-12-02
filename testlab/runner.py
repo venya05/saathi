@@ -35,6 +35,10 @@ TEXT_PARALLEL = 4  # Flash quota: bursts of 7+ parallel agents hit 429s
 MAX_PERSONAS = 8
 
 
+class DailyLimit(ValueError):
+    """Voice run would exceed today's voice-call cap."""
+
+
 def get(run_id: str) -> dict[str, Any] | None:
     return RUNS.get(run_id)
 
@@ -85,6 +89,11 @@ async def start(persona_ids: list[str], engine: str = "text", sop: dict[str, Any
         raise ValueError("no known personas")
     if engine not in ("text", "voice"):
         raise ValueError("engine must be 'text' or 'voice'")
+    if engine == "voice":  # each persona is a voice call against the daily cap (app/guard.py)
+        from app import guard
+        if await guard.voice_left() < len(ids):
+            raise DailyLimit(guard.limit_message())
+        await guard.count_voice(len(ids), "testlab run")
     run_id = "tr_" + uuid.uuid4().hex[:6]
     run = {"run_id": run_id, "engine": engine, "status": "running", "by": by, "created_at": int(time.time() * 1000),
            "sop": {"area": sop["area"], "version": sop.get("version")} if sop else None,

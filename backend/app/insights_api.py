@@ -10,7 +10,7 @@ import re
 import uuid
 from typing import Any
 
-from fastapi import APIRouter, HTTPException
+from fastapi import APIRouter, Depends, HTTPException
 from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
@@ -18,7 +18,7 @@ from pydantic import BaseModel
 
 from insights_agent.insights_agent import agent as ins_agent, core as ins_core
 
-from . import flash
+from . import flash, guard
 
 log = logging.getLogger("saathi.insights")
 router = APIRouter()
@@ -49,7 +49,7 @@ def _parse(text: str) -> dict[str, Any]:
         return {}
 
 
-@router.post("/api/insights/ask")
+@router.post("/api/insights/ask", dependencies=[Depends(guard.require_code)])
 async def ask(body: AskIn):
     q = body.question.strip()[:500]
     if not q:
@@ -79,7 +79,7 @@ async def ask(body: AskIn):
     return out
 
 
-@router.post("/api/insights/draft_sop")
+@router.post("/api/insights/draft_sop", dependencies=[Depends(guard.require_code)])
 async def draft_sop(body: DraftIn):
     r = await ins_core.draft_sop(body.topic, via="console")
     log.info("insights draft_sop %r -> %s v%s (%d calls, Flash %s tok)", body.topic, r["area"], r["version"], r["calls"], r["tok"])

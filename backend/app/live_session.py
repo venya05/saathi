@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import analytics, calls, config, copilot, dashboard, flash, memory, permissions, store, tools, triggers
+from . import analytics, calls, config, copilot, dashboard, flash, guard, memory, permissions, store, tools, triggers
 from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary, render_sop_areas
 from .hub import hub
 from .privacy import mask_phone, mask_text
@@ -641,6 +641,8 @@ class LiveCall:
 
     def begin(self, t_pre: float) -> None:
         cust = self.pre["customer"]
+        if not self.testlab:  # counts against VOICE_CALLS_PER_DAY (guard.py) when the call really starts
+            asyncio.create_task(guard.count_voice(1, self.call_id))
         self.t_start = time.monotonic()
         self.started = self.t_start
         self.started_ms = int(time.time() * 1000)

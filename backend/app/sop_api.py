@@ -8,11 +8,11 @@ import asyncio
 import logging
 from typing import Any
 
-from fastapi import APIRouter, Header, HTTPException, Query, Request
+from fastapi import APIRouter, Depends, Header, HTTPException, Query, Request
 from fastapi.responses import JSONResponse
 from pydantic import BaseModel
 
-from . import sops, store
+from . import guard, sops, store
 
 log = logging.getLogger("saathi.sops")
 router = APIRouter()
@@ -126,7 +126,7 @@ async def start_test(area: str, v: int, by: str, role: str, via: str = "console"
     return {"run_id": run_id, "persona_ids": ids, "engine": engine}
 
 
-@router.post("/api/sops/{area}/versions/{v}/test")
+@router.post("/api/sops/{area}/versions/{v}/test", dependencies=[Depends(guard.require_code)])
 async def test_version(area: str, v: int, body: TestIn | None = None, x_saathi_role: str | None = Header(None),
                        x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
@@ -134,6 +134,8 @@ async def test_version(area: str, v: int, body: TestIn | None = None, x_saathi_r
     try:
         return await start_test(area, v, by, role, persona_ids=body.persona_ids, engine=body.engine)
     except ValueError as e:
+        if type(e).__name__ == "DailyLimit":
+            raise HTTPException(429, str(e))
         raise HTTPException(400, str(e))
 
 

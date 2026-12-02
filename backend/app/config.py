@@ -28,7 +28,9 @@ BQ_TABLE = os.getenv("BQ_TABLE", "calls")
 AGENT_ENGINE_ID = os.getenv("AGENT_ENGINE_ID", "")  # Memory Bank + Sessions (empty = local memory fallback)
 AGENT_ENGINE_LOCATION = os.getenv("AGENT_ENGINE_LOCATION", "asia-south1")
 
-CALL_MAX_SECONDS = int(os.getenv("CALL_MAX_SECONDS", "300"))
+CALL_MAX_SECONDS = int(os.getenv("CALL_MAX_SECONDS", "360"))  # 6-minute cap per voice call
+DEMO_ACCESS_CODE = os.getenv("DEMO_ACCESS_CODE", "").strip()  # empty = no code (local dev); see guard.py
+VOICE_CALLS_PER_DAY = int(os.getenv("VOICE_CALLS_PER_DAY", "40"))  # customer calls + Test Call Lab voice personas
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
 AGENT_IDENTITY = os.getenv("AGENT_IDENTITY", "saathi-voice@desifuel")
 

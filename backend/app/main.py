@@ -16,14 +16,14 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, dashboard, sop_api, sops, store
+from . import approvals, calls, config, dashboard, guard, sop_api, sops, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -63,8 +63,10 @@ app.add_exception_handler(sops.SopError, sop_api.sop_error_handler)  # type: ign
 @app.exception_handler(StarletteHTTPException)
 async def http_error(_: Request, e: StarletteHTTPException) -> JSONResponse:
     """Every error is { "error": "message" } (docs/API.md), not FastAPI's { "detail": ... }."""
-    return JSONResponse({"error": e.detail if isinstance(e.detail, str) else str(e.detail)}, status_code=e.status_code,
-                        headers=getattr(e, "headers", None))
+    body = {"error": e.detail if isinstance(e.detail, str) else str(e.detail)}
+    if e.status_code in (401, 429):  # demo guards (guard.py)
+        body["code"] = "access_code" if e.status_code == 401 else "daily_limit"
+    return JSONResponse(body, status_code=e.status_code, headers=getattr(e, "headers", None))
 
 
 @app.exception_handler(RequestValidationError)
@@ -93,6 +95,11 @@ async def demo_customers():
 @app.websocket("/ws/call")
 async def ws_call(ws: WebSocket):
     await ws.accept()
+    if not await guard.ws_code_ok(ws):
+        return
+    if await guard.voice_left() <= 0:
+        await guard.ws_reject(ws, "daily_limit", guard.limit_message(), 4429)
+        return
     phone = ws.query_params.get("phone", "")
     if not phone:
         await ws.send_json({"type": "error", "message": "phone query param required"})
@@ -199,6 +206,8 @@ async def ws_listen(ws: WebSocket, call_id: str):
 async def ws_sop(ws: WebSocket):
     """Train Saathi chat (FR8, docs/API.md §3b): JSON messages + binary PCM16 16 kHz voice notes."""
     await ws.accept()
+    if not await guard.ws_code_ok(ws):
+        return
     q = dict(ws.query_params)
     out_lock = asyncio.Lock()
 
@@ -355,7 +364,7 @@ class PersonaIn(BaseModel):
     by: str | None = None
 
 
-@app.post("/api/testlab/personas")
+@app.post("/api/testlab/personas", dependencies=[Depends(guard.require_code)])
 async def testlab_persona_create(body: PersonaIn):
     if not body.name.strip() or not body.scenario.strip():
         raise HTTPException(400, "name and scenario are required")
@@ -373,7 +382,7 @@ async def testlab_persona_create(body: PersonaIn):
     return tl_personas.public(p)
 
 
-@app.delete("/api/testlab/personas/{pid}")
+@app.delete("/api/testlab/personas/{pid}", dependencies=[Depends(guard.require_code)])
 async def testlab_persona_delete(pid: str):
     if not tl_personas.remove(pid):
         raise HTTPException(404, "no custom persona with that id (built-in personas can't be deleted)")
@@ -381,7 +390,7 @@ async def testlab_persona_delete(pid: str):
     return {"deleted": pid}
 
 
-@app.post("/api/testlab/run")
+@app.post("/api/testlab/run", dependencies=[Depends(guard.require_code)])
 async def testlab_run(body: TestRunIn):
     sop = None
     if body.sop:
@@ -393,6 +402,8 @@ async def testlab_run(body: TestRunIn):
     ids = body.persona_ids or (tl_personas.for_sop(sop["area"]) if sop else [p["id"] for p in tl_personas.PERSONAS])
     try:
         run_id = await tl_runner.start(ids, engine=body.engine, sop=sop)
+    except tl_runner.DailyLimit as e:
+        raise HTTPException(429, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
     return {"run_id": run_id, "persona_ids": ids, "engine": body.engine}

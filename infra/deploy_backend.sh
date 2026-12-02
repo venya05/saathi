@@ -6,7 +6,9 @@
 #   infra/deploy_backend.sh                      # first deploy or update
 #   AGENT_ENGINE_ID=123 infra/deploy_backend.sh  # turn Memory Bank on (id from infra/create_memory_engine.py)
 #
-# Settings (CLAUDE.md guardrails): min instances 0, max 2, 1 vCPU / 1 GiB, 5-minute call cap.
+# Settings: min instances 0, max 1 (the console feed is per instance; frontend/DEPLOY.md), 1 vCPU / 1 GiB,
+# 6-minute call cap, 40 voice calls per day, and a demo access code (DEPLOY_DEMO_ACCESS_CODE in .env -> Secret Manager
+# secret demo-access-code; see backend/app/guard.py).
 # CPU is always allocated while an instance runs (--no-cpu-throttling) because work continues after a response:
 # call-end summaries + memory writes, Test Call Lab runs (started by POST, polled by the page) and SOP tests.
 # With min instances 0 the instance shuts down ~15 min after the last request, so idle days cost $0.
@@ -29,7 +31,8 @@ Deploy ${SERVICE} to Cloud Run
   project ${PROJECT}, region ${REGION}
   image   ${IMAGE}
   service account ${SA}
-  min 0 / max 2 instances, 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public (no login: demo)
+  min 0 / max 1 instance, 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public URL + demo access code
+  6-minute calls, ${VOICE_CALLS_PER_DAY:-40} voice calls per day
   Memory Bank: ${AGENT_ENGINE_ID:-off (local memory fallback)}
 Cost: Cloud Run ~\$0.08 per hour while an instance is up (\$0 when idle); build ~3 min of Cloud Build.
 EOF
@@ -46,6 +49,17 @@ for role in roles/aiplatform.user roles/datastore.user roles/pubsub.publisher \
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$role" \
     --condition=None >/dev/null
 done
+
+echo "== Demo access code -> Secret Manager (value from .env, never printed)"
+CODE="$(grep -E '^DEPLOY_DEMO_ACCESS_CODE=' "$ROOT/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]"' || true)"
+[[ -n "$CODE" ]] || { echo "Set DEPLOY_DEMO_ACCESS_CODE in .env first (local dev stays code-free)."; exit 1; }
+gcloud secrets describe demo-access-code >/dev/null 2>&1 || \
+  gcloud secrets create demo-access-code --replication-policy automatic --labels app=saathi >/dev/null
+CUR="$(gcloud secrets versions access latest --secret demo-access-code 2>/dev/null || true)"
+[[ "$CUR" == "$CODE" ]] || printf '%s' "$CODE" | gcloud secrets versions add demo-access-code --data-file=- >/dev/null
+unset CUR
+gcloud secrets add-iam-policy-binding demo-access-code --member "serviceAccount:${SA}" \
+  --role roles/secretmanager.secretAccessor --condition=None >/dev/null
 
 echo "== Artifact Registry repo ${REPO}"
 gcloud artifacts repositories describe "$REPO" --location "$REGION" >/dev/null 2>&1 || \
@@ -66,12 +80,14 @@ rm -f "$CB"
 
 echo "== Deploy"
 ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD_LOCATION=asia-south1"
-ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=300,AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
+ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=360,VOICE_CALLS_PER_DAY=${VOICE_CALLS_PER_DAY:-40}"
+ENV+=",AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
 ENV+=",AGENT_ENGINE_LOCATION=${AGENT_ENGINE_LOCATION:-asia-south1}"
 gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-account "$SA" \
-  --min-instances 0 --max-instances 2 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \
+  --min-instances 0 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \
   --no-cpu-throttling --session-affinity --allow-unauthenticated \
-  --set-env-vars "^@^${ENV//,/@}@CORS_ORIGINS=${CORS}"
+  --set-env-vars "^@^${ENV//,/@}@CORS_ORIGINS=${CORS}" \
+  --set-secrets DEMO_ACCESS_CODE=demo-access-code:latest
 
 URL="$(gcloud run services describe "$SERVICE" --region "$REGION" --format 'value(status.url)')"
 echo "== Smoke test ${URL}/healthz"

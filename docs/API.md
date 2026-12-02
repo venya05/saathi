@@ -15,6 +15,30 @@ Timestamps are epoch milliseconds (`ts`). Money is integer rupees (`*_inr`).
 
 ---
 
+## Demo access code + daily voice cap (deployed backend)
+
+The Cloud Run backend is public, so everything that spends Gemini money needs a shared **demo access code**
+(`DEMO_ACCESS_CODE` on the server; empty locally, so local dev needs no code). The frontend asks once (a one-time
+prompt), keeps it in `localStorage`, and sends it:
+
+| Where | How | Routes |
+|---|---|---|
+| REST | header **`X-Demo-Code: <code>`** | `POST /api/testlab/run`, `POST /api/testlab/personas`, `DELETE /api/testlab/personas/{id}`, `POST /api/sops/{area}/versions/{v}/test`, `POST /api/insights/ask`, `POST /api/insights/draft_sop` |
+| WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop` |
+
+Sending the header/param on every request is harmless (other routes ignore it). Everything else (GETs, Settings,
+`/ws/console`, `/ws/listen`, SOP edits) stays open.
+
+Errors:
+- Missing/wrong code: REST **401** `{ "error": "This demo needs an access code. Enter the code you were given.", "code": "access_code" }`;
+  WebSocket: `{ "type": "error", "code": "access_code", "message": "..." }`, then close **4401**. On this, clear the
+  stored code and show the prompt again.
+- Daily voice cap (`VOICE_CALLS_PER_DAY`, 40 per IST day; a customer call counts when it starts, a Test Call Lab
+  voice run counts one per persona): REST **429** `{ "error": "Today's demo voice calls are used up (40 per day). Please try again tomorrow.", "code": "daily_limit" }`;
+  `/ws/call`: `{ "type": "error", "code": "daily_limit", "message": "..." }`, then close **4429**. Show the message as is.
+- Calls are capped at **6 minutes** (`CALL_MAX_SECONDS=360`; `max_seconds` in `call_started`), ending with
+  `call_ended` reason `time_cap`.
+
 ## 1. Customer call socket — `GET /ws/call`
 
 Query params:

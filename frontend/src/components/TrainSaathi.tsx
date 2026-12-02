@@ -61,6 +61,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
           case 'published': setLog((l) => [...l, { k: 'published', version: m.version, note: m.note }]); changeRef.current(m.area); break
           case 'rolled_back': setLog((l) => [...l, { k: 'rolled_back', live_version: m.live_version, discarded_version: m.discarded_version }]); changeRef.current(m.area); break
           // Sent after any change, including a discarded draft (which has no message of its own): reload the editor.
+          case 'draft_discarded': case 'removed': changeRef.current(m.area); break
           case 'versions': setHistory({ area: m.area, items: m.history }); changeRef.current(m.area); break
           case 'error': setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
         }

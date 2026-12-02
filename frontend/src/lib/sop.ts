@@ -34,6 +34,7 @@ export type SopServerMsg =
   | { type: 'test_run'; run_id: string; area: string; version: number; status: 'running' | 'passed' | 'failed'; results: PersonaResult[] }
   | { type: 'published'; area: string; version: number; published_at: number; note?: string }
   | { type: 'rolled_back'; area: string; live_version: number; discarded_version: number }
+  | { type: 'draft_discarded' | 'removed'; area: string; discarded_version: number }
   | { type: 'versions'; area: string; history: SopVersionMeta[] }
   | { type: 'error'; req?: string; code: string; message: string }
 export type SopClientMsg =

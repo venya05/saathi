@@ -53,8 +53,8 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
   check). Draft v3 was discarded with Undo. Not re-run, so **Publish from the chat's quick reply was not checked
   end to end** (the editor's Publish button was).
 - End state: Live v1, no draft; v2 remains in history as *retired*.
-- **The demo will say "Draft v3", not "Draft v2"**: a rollback keeps version numbers, so the next draft is v3. For a
-  clean "Live v1 → Draft v2" take, reseed before recording (backend, Session 1 / you):
+- ~~The demo will say "Draft v3"~~: fixed in `dee4b6b` (rolled-back numbers are reused; restart the backend). To
+  reset everything else before recording (backend, Session 1 / you):
   `cd backend && .venv/bin/python -m scripts.seed --reset`, then restart the backend. That also wipes approvals,
   audit, OTPs, live calls, follow-ups, tickets and `sop_audit`, and reseeds the 30 past calls.
 - Audit rows show the acting name (`X-Saathi-Name`; the name is `localStorage["saathi.name"]`, default "Asha"); the one publish before that fix shows "Agent".
@@ -80,14 +80,16 @@ End state: all 7 SOPs on live v1, no drafts (`damaged_item_partial_refund`: live
 integrations, POL-COD-01 and the glossary as seeded; no custom personas.
 
 ## Backend issues for Session 1 (not fixed here)
-1. **Rollback keeps version numbers**: after rolling back v2, the next draft is v3, so the demo shows
+Issues 1–5 are fixed in `dee4b6b` (needs a backend restart: the `:8080` checked on 3 Dec at 01:20 predates it).
+The frontend also handles the new `/ws/sop` messages `draft_discarded` and `removed` (it reloads the SOP list/editor).
+1. *(fixed in `dee4b6b`)* **Rollback keeps version numbers**: after rolling back v2, the next draft is v3, so the demo shows
    "Live v1 → Draft v3". Reseed (`scripts.seed --reset`) before recording, or reuse the number of a rolled-back version.
-2. **`GET /api/testlab/runs` lists only runs in memory**: empty after a restart although runs are in Firestore
+2. *(fixed in `dee4b6b`)* **`GET /api/testlab/runs` lists only runs in memory**: empty after a restart although runs are in Firestore
    (`GET /api/testlab/runs/{id}` still finds them). Test Call Lab then opens with "No test run yet".
-3. **Discarding a brand-new SOP** replies "Discarded Draft v1. The live SOP is unchanged." though there is no live SOP,
+3. *(fixed in `dee4b6b`)* **Discarding a brand-new SOP** replies "Discarded Draft v1. The live SOP is unchanged." though there is no live SOP,
    and sends no message saying the SOP is gone (the frontend now copes).
-4. **`POST /api/sops` needs at least one step** (`400 invalid`), which `docs/API.md` doesn't say.
-5. **Error shape**: Test Call Lab persona routes return FastAPI's `{ "detail": … }`, not `{ "error": … }` as
+4. *(documented in `dee4b6b`)* **`POST /api/sops` needs at least one step** (`400 invalid`), which `docs/API.md` doesn't say.
+5. *(fixed in `dee4b6b`)* **Error shape**: Test Call Lab persona routes return FastAPI's `{ "detail": … }`, not `{ "error": … }` as
    `docs/API.md` says (the frontend reads both).
 6. **"Undo last change" with no draft rolls back the live SOP** (as documented). Worth knowing on camera: a second Undo
    after discarding a draft would roll back the last publish.
@@ -98,9 +100,8 @@ integrations, POL-COD-01 and the glossary as seeded; no custom personas.
 - **Draft an SOP saves a real draft** on the SOP it matches (`damaged_item_partial_refund` for the handoffs question).
   That is the same SOP the Train Saathi segment edits: if you show both, the second one finds the draft already open
   (409 `draft_open` for Insights). Discard it (SOPs → Undo last change) between takes, or show Insights after Train Saathi.
-- Each discarded draft uses up a version number too (this test made v3), so reseed before recording (see above).
-- Backend (Session 1): `POST /api/insights/ask` with an empty question returns `{ "detail": … }`, not `{ "error": … }`
-  (same as issue 5 below; the frontend reads both).
+- This test made Draft v3 because the backend on `:8080` predates `dee4b6b`; after a restart, discarded and
+  rolled-back drafts give their numbers back, so the demo shows "Live v1 → Draft v2" without a reseed.
 
 ## Known gaps
 - **Listen** is wired to `/ws/listen/{call_id}` (plays the PCM16 24 kHz frames; listen only, no talk-back yet).

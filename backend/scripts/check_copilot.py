@@ -84,7 +84,7 @@ async def main() -> None:
     res = await tool(p, "refund_order", order_id="3982", amount_inr=4000, reason="damaged")
     expect("refund ₹4,000 damaged -> handed to a human", res["status"] == "handed_to_human", res)
     expect("Copilot phase 'waiting', Saathi still speaking (mutes after her sentence)",
-           p.copilot and p.copilot["phase"] == "waiting" and not p.ai_muted and p._mute_after_turn, p.copilot)
+           p.copilot and p.copilot["phase"] == "waiting" and not p.ai_muted and p._mute_after_seq is not None, p.copilot)
     await asyncio.sleep(5)  # Flash brief
     drain()
     briefs = [e for e in events if e.get("type") == "copilot_brief" and e.get("call_id") == p.call_id]

@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import calls, config, copilot, flash, permissions, store, tools
+from . import calls, config, copilot, flash, permissions, store, tools, triggers
 from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary
 from .hub import hub
 from .privacy import mask_phone, mask_text
@@ -122,12 +122,14 @@ class LiveCall:
         self.customer_id = ""
         self.otp: dict[str, Any] | None = None
         self.otp_codes: list[str] = []  # in memory only, so transcripts can mask them
-        self._pending_inject: list[str] = []
+        self._pending_inject: list[Any] = []  # callables run when Saathi's turn ends
         self.otp_verified = False
         self.offers_made = 0
         self.upsell_done = False
         self.escalated = False
         self.mood = "neutral"
+        self.negative_streak = 0
+        self.dispute_words: list[str] = []
         self.cancel_intent = False
         self.cancel_reason: str | None = None
         self.actions_done = 0
@@ -141,7 +143,8 @@ class LiveCall:
         # Copilot (app/copilot.py): phase waiting -> active -> handed back
         self.copilot: dict[str, Any] | None = None
         self.ai_muted = False          # Saathi's audio is not sent to the caller
-        self._mute_after_turn = False  # mute once she finishes telling the caller a teammate is coming
+        # Mute once a turn numbered above this finishes (her "a teammate is joining" sentence).
+        self._mute_after_seq: int | None = None
         self.listeners: set[Any] = set()  # /ws/listen sockets (supervisor Listen / Take over)
         self._caller_ep_speaking = False
         self._human_ep = Endpointer(500, 900, 800)
@@ -197,7 +200,7 @@ class LiveCall:
             "call_id": self.call_id, "customer_id": c["id"], "name": c["name"],
             "phone_masked": mask_phone(c["phone"]), "lang": self.lang, "reason": self.reason(), "state": self.state,
             "pending_approvals": self.pending_approvals, "otp_verified": self.otp_verified, "mood": self.mood,
-            "dispute_risk": "low",
+            "dispute_risk": triggers.dispute_risk(self),
             "started_at": self.started_ms,
             "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None,
             "customer": {"ltv_inr": c["ltv_inr"], "channel": c["channel"],
@@ -278,10 +281,14 @@ class LiveCall:
 
     def inject_after_turn(self, text: str, max_wait_s: float = 2.5) -> None:
         """Like inject(), but lets Saathi finish her current sentence first (max max_wait_s)."""
+        self.after_turn(lambda: self.inject(text), max_wait_s)
+
+    def after_turn(self, fn: Any, max_wait_s: float = 2.5) -> None:
+        """Run fn when Saathi's current turn ends (or after max_wait_s); at once if she is not speaking."""
         if self.agent_turn is None:
-            self.inject(text)
+            fn()
             return
-        self._pending_inject.append(text)
+        self._pending_inject.append(fn)
 
         async def flush_later() -> None:
             await asyncio.sleep(max_wait_s)
@@ -291,7 +298,7 @@ class LiveCall:
 
     def _flush_injects(self) -> None:
         while self._pending_inject:
-            self.inject(self._pending_inject.pop(0))
+            self._pending_inject.pop(0)()
 
     def inject(self, text: str) -> None:
         """System message into the live conversation (approval results, supervisor notes)."""
@@ -304,9 +311,10 @@ class LiveCall:
 
     # ------------------------------------------------------------------ Copilot (see app/copilot.py)
     async def handoff(self, reason: str, trigger: str, prepared: dict[str, Any] | None = None,
-                      plan: Any = None, by: str | None = None, immediate: bool = False) -> None:
+                      plan: Any = None, by: str | None = None, immediate: bool = False, announce: str | None = None) -> None:
         """Switch the call to Copilot. Saathi first tells the caller a teammate is coming (unless
-        `immediate`, i.e. a supervisor pressed Take over), then goes quiet."""
+        `immediate`, i.e. a supervisor pressed Take over), then goes quiet. From a tool, the tool result
+        tells her what to say; from a trigger, `announce` is injected once her current sentence ends."""
         if self.copilot and self.copilot["phase"] in ("waiting", "active"):
             if prepared and not self.copilot.get("prepared"):
                 self.copilot.update(prepared=prepared, plan=plan)
@@ -318,9 +326,16 @@ class LiveCall:
         await self.customer_status("human")
         if immediate:
             await self._mute_now()
-        else:
-            self._mute_after_turn = True
-            self._spawn(self._mute_soon(fallback_s=6.0))
+        elif announce:
+            def send_announcement() -> None:
+                self.inject(announce)
+                self._mute_after_seq = self._turn_seq  # her NEXT turn is the announcement
+            self._mute_after_seq = 10 ** 9  # not before the announcement
+            self.after_turn(send_announcement)
+            self._spawn(self._mute_soon(fallback_s=12.0))
+        else:  # tool result: the current (or next) turn carries the announcement
+            self._mute_after_seq = (int(self.agent_turn["turn_id"][1:]) - 1) if self.agent_turn else self._turn_seq
+            self._spawn(self._mute_soon(fallback_s=8.0))
         # Fast placeholder now; the Flash brief replaces it a moment later.
         self._emit_brief({"summary": reason, "suggested_reply": "", "suggested_reply_en": "", "suggested_policy": None})
         self._spawn(self._brief())
@@ -369,7 +384,7 @@ class LiveCall:
         seg.update(phase="handed_back", note=note)
         self.state = "autopilot"
         self.ai_muted = False
-        self._mute_after_turn = False
+        self._mute_after_seq = None
         self._resume_t0 = time.monotonic()
         await self.customer_status("ai")
         self.inject(copilot.hand_back_note(self, note))
@@ -444,7 +459,7 @@ class LiveCall:
         if self.ai_muted:
             return
         self.ai_muted = True
-        self._mute_after_turn = False
+        self._mute_after_seq = None
         if self.agent_turn is not None:  # cut her off and flush the caller's player
             await self._send({"type": "interrupted", "turn_id": self.agent_turn["turn_id"]})
             await self.finish_agent_turn(time.monotonic(), interrupted=True)
@@ -455,7 +470,7 @@ class LiveCall:
         """Mute after the announcement turn, or after fallback_s if she never started one."""
         if fallback_s:
             await asyncio.sleep(fallback_s)
-            if not self._mute_after_turn:
+            if self._mute_after_seq is None:  # already muted (or handed back)
                 return
         if self.copilot and self.copilot["phase"] in ("waiting", "active"):
             await self._mute_now()
@@ -791,8 +806,8 @@ class LiveCall:
         if self.ai_muted:  # the caller never heard this turn
             log.info("[%s] %s AI (muted, not heard): %s", self.call_id, t["turn_id"], t["text"].strip()[:120])
             return
-        if self._mute_after_turn and not interrupted:
-            self._mute_after_turn = False
+        if self._mute_after_seq is not None and not interrupted and int(t["turn_id"][1:]) > self._mute_after_seq:
+            self._mute_after_seq = None
             self._spawn(self._mute_soon())
         text = self.mask(t["text"].strip())
         if t["latency_ms"] is not None:
@@ -827,6 +842,7 @@ class LiveCall:
         turn = {"turn_id": cp["turn_id"], "role": "customer", "text": masked, "ts": int(time.time() * 1000)}
         self.turns.append(turn)
         self._console({"type": "transcript", **turn, "partial": False})
+        self._spawn(triggers.on_caller_text(self, cp["text"]))
         self._spawn(self._translate_then_suggest(turn))
 
     async def _translate_then_suggest(self, turn: dict[str, Any]) -> None:
@@ -834,7 +850,9 @@ class LiveCall:
         await self.suggest_next()
 
     async def translate(self, turn: dict[str, Any], update_language: bool = False) -> None:
-        lang, en, ti, to = await flash.translate_turn(turn["text"])
+        lang, en, ti, to, mood = await flash.translate_turn(turn["text"])
+        if turn["role"] == "customer" and mood:
+            await triggers.on_caller_mood(self, mood, en)
         self.flash_tok_in += ti
         self.flash_tok_out += to
         turn["lang"], turn["text_en"] = lang, en

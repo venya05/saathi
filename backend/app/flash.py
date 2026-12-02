@@ -24,7 +24,8 @@ LANG_LABELS = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil
 
 _SYS = (
     "You label one turn of an Indian customer-support phone call. Return JSON only: "
-    '{"lang": one of "hinglish","hindi","tamil-english","tamil","english","other", "en": English translation}. '
+    '{"lang": one of "hinglish","hindi","tamil-english","tamil","english","other", "en": English translation, '
+    '"mood": the speaker\'s mood, one of "positive","neutral","negative" (negative = angry, frustrated, upset)}. '
     "hinglish = Hindi/English mix (any script). tamil-english = Tamil/English mix (Tanglish). "
     "If the text is already English, en is the same text. Keep names, numbers, order ids, pincodes exact."
 )
@@ -59,7 +60,8 @@ async def generate(model: str, contents, cfg: types.GenerateContentConfig):
     raise last  # type: ignore[misc]
 
 
-async def translate_turn(text: str) -> tuple[str, str, int, int]:
+async def translate_turn(text: str) -> tuple[str, str, int, int, str]:
+    """-> (lang, English, tokens in, tokens out, mood)."""
     """-> (lang, english, input_tokens, output_tokens). Never raises."""
     try:
         r = await asyncio.wait_for(generate(
@@ -74,7 +76,8 @@ async def translate_turn(text: str) -> tuple[str, str, int, int]:
         u = r.usage_metadata
         return (data.get("lang", "other"), data.get("en", text),
                 (u.prompt_token_count or 0) if u else 0,
-                ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0)
+                ((u.candidates_token_count or 0) + (u.thoughts_token_count or 0)) if u else 0,
+                data.get("mood", "neutral"))
     except Exception as e:  # translation must never break the call
         log.warning("translate failed: %s", repr(e)[:200])
-        return "other", text, 0, 0
+        return "other", text, 0, 0, ""

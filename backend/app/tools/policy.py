@@ -5,7 +5,7 @@ import re
 
 from google.adk.tools import ToolContext
 
-from .. import store
+from .. import store, triggers
 from . import Plan, call_of, saathi_tool
 
 SOP_AREAS = ("orders", "address", "subscriptions", "returns", "refunds", "new_orders")
@@ -59,9 +59,11 @@ async def get_sop(tool_context: ToolContext, area: str) -> Plan:
         sop = None
     if not sop:
         call.no_sop_hits += 1
+        await triggers.on_no_sop(call, area)
         return Plan(result={"found": False, "areas": list(SOP_AREAS),
-                            "instruction": "There is no SOP for this request. Do not improvise: offer to connect a "
-                                           "teammate (handoff_to_human with reason 'no SOP')."},
-                    summary=f"No SOP for '{area}'", ok=False)
+                            "instruction": "There is no SOP for this request, so a DesiFuel teammate will handle it. "
+                                           "Do not improvise. Tell the caller, in their language, in one sentence, that "
+                                           "you are bringing in a teammate who can help, and to stay on the line."},
+                    summary=f"No SOP for '{area}' · teammate", ok=False)
     call.sops_loaded.add(sop["area"])
     return Plan(result=sop, summary=f"SOP: {sop['area']}")

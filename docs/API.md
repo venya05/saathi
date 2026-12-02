@@ -137,8 +137,11 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"],
   "source": "customer record" | "memory bank" }
 
+// after every final caller turn. dispute_risk: high = dispute words heard; medium = last turn negative.
+// Triggers (app/triggers.py) hand the call to Copilot: dispute words (from limits.dispute_words, incl.
+// Hinglish/Hindi/Tamil-English variants), negative mood twice in a row, or no live SOP for the request.
 { "type": "signals", "call_id": "...", "mood": "positive" | "neutral" | "negative",
-  "negative_streak": 1, "dispute_risk": "low" | "medium" | "high", "dispute_words": [] }
+  "negative_streak": 1, "dispute_risk": "low" | "medium" | "high", "dispute_words": ["chargeback"] }
 
 // Copilot: sent at once when a call enters copilot (summary = plain reason), then again with the
 // Gemini Flash brief, and again after every caller turn while in copilot (fresh suggested_reply).

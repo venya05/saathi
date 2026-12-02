@@ -153,7 +153,7 @@ async def get_settings():
 
 SETTINGS_ORDER = ["get_orders", "search_policy", "update_address", "create_return", "skip_subscription",
                   "cancel_subscription", "add_to_next_box", "refund_small", "refund_large", "damaged_item",
-                  "create_cod_order", "send_payment_link", "change_payment"]
+                  "create_cod_order", "send_payment_link", "send_replacement", "change_payment"]
 
 
 @app.put("/api/settings/tools/{key}")

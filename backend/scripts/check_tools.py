@@ -127,6 +127,21 @@ async def main() -> None:
     await approvals.resolve(approvals.pending()[-1]["approval_id"], "rejected", reason="test")
     expect("reject -> call told it was not approved", "did NOT approve" in p2.injected[-1], p2.injected)
 
+    print("send_replacement (tool #15)")
+    p3 = await make_call("+919400000031")
+    res = await tool(p3, "send_replacement", order_id="3982", reason="damaged", product_id="p03")
+    expect("replacement for damaged #3982 -> Approval card", res["status"] == "pending_approval", res)
+    ap = approvals.pending()[-1]
+    expect("replacement card shows item, ₹0 and photo status", ap["title"] == "Send replacement" and "₹0" in ap["to"]
+           and "No photo yet" in ap["facts"], ap)
+    ok, _ = await approvals.resolve(ap["approval_id"], "approved")
+    expect("approve -> replacement order created (dry run)", ok and "Replacement" in p3.injected[-1], p3.injected[-1:])
+    res = await tool(p3, "send_replacement", order_id="4411", reason="damaged", product_id="p99")
+    expect("replacement for an item not in the order -> refused", res["status"] in ("item_not_in_order", "not_delivered_yet"), res)
+    r2 = await make_call("+919800000210")
+    res = await tool(r2, "send_replacement", order_id="4417", reason="damaged")
+    expect("replacement for an undelivered order -> refused", res["status"] == "not_delivered_yet", res)
+
     print("Integrations")
     names = await permissions.available_tools(list(TOOLS))
     expect("Helpdesk not connected -> create_ticket not offered to the agent", "create_ticket" not in names, names)

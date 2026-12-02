@@ -261,6 +261,10 @@ async def do_undo(ctx: Ctx, area: str, to_version: int | None) -> dict[str, Any]
     if res["undone"] == "publish":
         await ctx.emit({"type": "rolled_back", "area": area, "live_version": res["live_version"],
                         "discarded_version": res["discarded_version"]})
+    elif res.get("removed"):  # a never-published SOP: nothing is left
+        await ctx.emit({"type": "removed", "area": area, "discarded_version": res["discarded_version"]})
+    else:
+        await ctx.emit({"type": "draft_discarded", "area": area, "discarded_version": res["discarded_version"]})
     await emit_versions(ctx, area)
     return res
 

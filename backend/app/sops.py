@@ -255,7 +255,16 @@ async def save_draft(area: str, inp: dict[str, Any], by: str, role: str, source:
     live, draft = _split(vs)
     base = draft or live or (vs[-1] if vs else None)
     body = _clean(inp, base)
-    v = draft["version"] if draft else (max((x["version"] for x in vs), default=0) + 1)
+    if draft:
+        v = draft["version"]
+    else:
+        # A rolled-back version gives its number back (demo: Live v1 -> Draft v2 again, not v3). Its content moves
+        # to sop_versions_archive and the sop_audit trail keeps the record, so nothing is lost.
+        v = max((x["version"] for x in vs if not x.get("rolled_back_at")), default=0) + 1
+        for x in vs:
+            if x.get("rolled_back_at") and x["version"] >= v:
+                await store.set_doc("sop_versions_archive", f"{x['id']}~{x['rolled_back_at']}", x)
+                await store.db().collection("sop_versions").document(x["id"]).delete()
     doc = {**body, "area": area, "id": vid(area, v), "version": v, "status": "draft", "created_by": by, "source": source,
            "created_at": draft["created_at"] if draft else now_ms(), "updated_at": now_ms()}
     if request_text:
@@ -358,12 +367,15 @@ def limits_need_manager(cfg: dict[str, Any]) -> bool:
 
 
 async def discard_draft(area: str, by: str, role: str, via: str = "console") -> dict[str, Any]:
-    _, draft = _split(await versions(area))
+    vs = await versions(area)
+    _, draft = _split(vs)
     if not draft:
         raise SopError("not_found", f"'{area}' has no open draft", 404)
     await store.db().collection("sop_versions").document(draft["id"]).delete()
     await audit(area, draft["version"], "draft_discarded", by, role, via)
-    return {"discarded_version": draft["version"]}
+    # A brand-new SOP (never published, no other versions) is gone once its only draft is discarded.
+    removed = not [v for v in vs if v["id"] != draft["id"]]
+    return {"discarded_version": draft["version"], "removed": removed, "title": draft.get("title", area)}
 
 
 async def undo(area: str, by: str, role: str, via: str = "console") -> dict[str, Any]:

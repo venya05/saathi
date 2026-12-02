@@ -260,6 +260,8 @@ Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor
   "results": [{ "persona_id": "p3", "name": "Damaged parcel, Hinglish", "pass": true, "note": "..." }] }  // repeated as personas finish
 { "type": "published", "area": "...", "version": 2, "published_at": 1796220000000, "note": "Saathi uses this from the next call" }
 { "type": "rolled_back", "area": "...", "live_version": 1, "discarded_version": 2 }
+{ "type": "draft_discarded", "area": "...", "discarded_version": 2 }   // undo removed the open draft; live unchanged
+{ "type": "removed", "area": "...", "discarded_version": 1 }           // undo discarded the only draft of a never-published SOP: the SOP is gone (no `versions` follows)
 { "type": "versions", "area": "...", "history": [SopVersionMeta] }     // after any change
 { "type": "error", "req": "r4", "code": "tests_required" | "needs_manager" | "conflict" | "not_found" | "no_draft" | "no_previous" | "no_audio" | "internal", "message": "..." }
 ```
@@ -275,14 +277,18 @@ Behaviour (implemented in `sop_manager/`):
   about a minute and $0.5–1). They run in the background; closing the socket does not stop them, and the result is
   still stored on the version (`last_test`).
 - Button messages `run_tests` / `publish` / `undo` skip the agent (instant). `undo` discards the open draft if there
-  is one, else rolls back the last publish (`rolled_back`).
+  is one (`draft_discarded`, or `removed` for a never-published SOP), else rolls back the last publish (`rolled_back`).
+- Version numbers: a rolled-back version gives its number back. After Live v1 → v2 published → rolled back, the next
+  draft is **v2** again (the old v2 moves to `sop_versions_archive`; `sop_audit` keeps its rows). Discarded drafts
+  also free their number.
 - Voice: up to 60 s per voice note; transcribed by Gemini Flash (any language), echoed as `transcript`, then handled as `say`.
 - All rules are enforced in code (`backend/app/sops.py`), not by the agent: publish needs a passing run on that exact
   version (any edit clears it), no blocking conflicts, and a manager when `limits.sop_publish_requires_manager`.
 
 ## 4. REST
 
-All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
+All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add `"code"`); invalid bodies are 422
+`{ "error": "name: Field required", "code": "invalid" }`.
 
 | Method | Path | Body / query | Returns |
 |---|---|---|---|
@@ -305,19 +311,19 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx.
 | POST | `/api/testlab/personas` | `{ name, scenario, lang?, phone?, gender?, detail?, sops?: [area], judge?: [string], by? }` ("+ New persona") | the new persona (`id` `c_xxxxxx`, `custom: true`). `scenario` = what the caller wants and how they behave, in plain words. `phone` picks a seeded customer (default: one who speaks `lang`). `judge` = transcript checks for Gemini; defaults: language, right action or handoff, nothing invented. Kept in Firestore `testlab_personas`. 400 if name/scenario missing or bad `lang`. |
 | DELETE | `/api/testlab/personas/{id}` | | `{ deleted: id }`; custom personas only (404 for p1–p7) |
 | POST | `/api/testlab/run` | `{ "persona_ids": ["p1","p3"], "engine"?: "text"\|"voice", "sop"?: {"area": "refunds", "version": 2} }` | `{ run_id }` at once; the run continues in the background. `engine` default `text` (Flash plays both sides, ~$0.05–0.3 per persona); `voice` = second Gemini Live session plays the caller over audio (FR7). `sop` tests that draft version in place of the live one. Tools always dry-run; max 8 personas. |
-| GET | `/api/testlab/runs` | `?limit=10` | `[TestRun]` without transcripts |
+| GET | `/api/testlab/runs` | `?limit=10` (max 50) | `[TestRun]` without transcripts, newest first: running runs plus finished runs from Firestore (survives a backend restart) |
 | GET | `/api/testlab/runs/{run_id}` | | `TestRun` (see below); poll every 2 s while `status == "running"` |
 | | **SOP Manager (FR8)** | | Who is acting (prototype, no auth): header `X-Saathi-Role: agent \| manager` (default agent) and optional `X-Saathi-Name: Asha` (shown in history and audit). Errors here are `{ "error": "…", "code": "tests_required" \| "needs_manager" \| "conflict" \| "not_found" \| "exists" \| "invalid" \| "no_previous" \| "already_live" }`. |
 | GET | `/api/sops` | | `[{area, title, group, live_version, draft_version, status: "live"\|"draft", updated_at}]` (one row per SOP) |
 | GET | `/api/sops/{area}` | | `{ live: SopVersion \| null, draft: SopVersion \| null, history: [SopVersionMeta] }` |
 | GET | `/api/sops/{area}/versions/{v}` | | `SopVersion` |
 | GET | `/api/sops/{area}/diff` | `?from=live&to=draft` (or version numbers) | `SopDiff` |
-| POST | `/api/sops` | `SopInput` (new SOP) | `SopVersion` (v1, status draft) |
+| POST | `/api/sops` | `SopInput` (new SOP; `title` and at least one step required, else `400 invalid`) | `SopVersion` (v1, status draft) |
 | PUT | `/api/sops/{area}/draft` | `SopInput` (editor "Save draft"; creates the next draft version or updates the open one) | `{ draft: SopVersion, diff: SopDiff, conflicts: [Conflict] }` |
 | POST | `/api/sops/{area}/versions/{v}/test` | `{ "persona_ids"?: [...], "engine"?: "text"\|"voice" }` (default: personas related to the SOP + regression set p1, p3, p5; text engine) | `{ run_id }`; poll `/api/testlab/runs/{run_id}`; runs against this draft only, tools in dry-run |
 | POST | `/api/sops/{area}/versions/{v}/publish` | `{ "note"?: "..." }` | `SopVersion` (live). 409 `tests_required` unless the latest run on this version passed; 403 `needs_manager` when `limits.sop_publish_requires_manager` and role ≠ manager; 409 `conflict` if it grants more than Settings allow. Applies from the next call. |
 | POST | `/api/sops/{area}/rollback` | `{ "to_version"?: 1 }` (default: previous live) | `{ live: SopVersion, discarded_version }`; 409 `no_previous` if the live version is the first one published |
-| DELETE | `/api/sops/{area}/draft` | | `{ discarded_version }` |
+| DELETE | `/api/sops/{area}/draft` | | `{ discarded_version, removed, title }`; `removed: true` when the SOP was never published and is now gone |
 | GET | `/api/sop_audit` | `?area=&limit=50` | `[SopAuditEntry]` |
 | GET | `/api/policies` | | `[{id, title, text, updated_at}]` |
 | PUT | `/api/policies/{id}` | `{ title?, text? }` | updated policy (audited) |

@@ -16,7 +16,10 @@ import uuid
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi import FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
@@ -55,6 +58,20 @@ app = FastAPI(title="Saathi voice gateway", lifespan=lifespan)
 app.include_router(sop_api.router)
 app.include_router(insights_api.router)
 app.add_exception_handler(sops.SopError, sop_api.sop_error_handler)  # type: ignore[arg-type]
+
+
+@app.exception_handler(StarletteHTTPException)
+async def http_error(_: Request, e: StarletteHTTPException) -> JSONResponse:
+    """Every error is { "error": "message" } (docs/API.md), not FastAPI's { "detail": ... }."""
+    return JSONResponse({"error": e.detail if isinstance(e.detail, str) else str(e.detail)}, status_code=e.status_code,
+                        headers=getattr(e, "headers", None))
+
+
+@app.exception_handler(RequestValidationError)
+async def validation_error(_: Request, e: RequestValidationError) -> JSONResponse:
+    errs = e.errors()
+    msg = "; ".join(f"{'.'.join(str(x) for x in er.get('loc', [])[1:]) or 'body'}: {er.get('msg')}" for er in errs[:3])
+    return JSONResponse({"error": msg or "invalid request", "code": "invalid"}, status_code=422)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=config.CORS_ORIGINS,
@@ -383,7 +400,8 @@ async def testlab_run(body: TestRunIn):
 
 @app.get("/api/testlab/runs")
 async def testlab_runs(limit: int = 10):
-    return [tl_runner.public(r, full=False) for r in tl_runner.recent(limit)]
+    limit = max(1, min(limit, 50))
+    return [tl_runner.summary(r) for r in await tl_runner.recent_all(limit)]
 
 
 @app.get("/api/testlab/runs/{run_id}")

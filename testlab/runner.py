@@ -43,6 +43,19 @@ def recent(limit: int = 10) -> list[dict[str, Any]]:
     return sorted(RUNS.values(), key=lambda r: r["created_at"], reverse=True)[:limit]
 
 
+async def recent_all(limit: int = 10) -> list[dict[str, Any]]:
+    """Runs in memory (incl. running ones) merged with finished runs in Firestore, so a restart keeps history."""
+    from google.cloud import firestore
+    by_id = {r["run_id"]: public(r) for r in recent(limit)}
+    try:
+        q = store.db().collection("testlab_runs").order_by("created_at", direction=firestore.Query.DESCENDING).limit(limit)
+        async for d in q.stream():
+            by_id.setdefault(d.id, d.to_dict())
+    except Exception as e:
+        log.warning("could not list stored test runs: %s", e)
+    return sorted(by_id.values(), key=lambda r: r.get("created_at", 0), reverse=True)[:limit]
+
+
 def subscribe(run_id: str, fn: Callable[[dict[str, Any]], Awaitable[None] | None]) -> None:
     _listeners.setdefault(run_id, []).append(fn)
 

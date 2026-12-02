@@ -98,6 +98,9 @@ class SopChat:
                 r = await sm.do_undo(self.ctx, area, None)
                 if r.get("error"):
                     await self._error(req, r)
+                elif r["undone"] == "draft" and r.get("removed"):
+                    await self.reply(f"Discarded Draft v{r['discarded_version']}. “{r['title']}” was never published, "
+                                     "so the SOP is removed.", "done")
                 elif r["undone"] == "draft":
                     await self.reply(f"Discarded Draft v{r['discarded_version']}. The live SOP is unchanged.", "done")
                 else:

@@ -64,7 +64,7 @@ needs **no build setting** for this: it asks when the server says so.
   pre-warm socket), `/ws/sop`, `/ws/console` (`6b5a883`) and `/ws/listen/{call_id}` (`1219ab9`). Nothing is sent until a code has been entered, so the local backend (no code) never
   shows the dialog.
 - **Daily voice cap** (40/day): REST 429 `daily_limit` and `/ws/call` close **4429** show the server's message as is
-  ("Today's demo voice calls are used up …"); on `/call` it shows as soon as the page pre-warms, and "Call DesiFuel"
+  ("Today's demo voice calls are used up …"); on `/call` it shows as soon as the page pre-warms, and "Call NutriPunch"
   stops there.
 - Calls are capped at 6 minutes by the server; the page has no limit of its own (`call_ended` `time_cap` shows
   "Call reached the time limit.").
@@ -75,7 +75,7 @@ Checked 3 Dec on a temporary backend with `DEMO_ACCESS_CODE=demo-test VOICE_CALL
 rejects `/ws/call` before any Gemini session): "+ New persona" → dialog → wrong code → dialog again → right code →
 persona created (`POST` 401, 401, 200), then deleted; `/sops` with a stale stored code → dialog → SOP Manager
 reconnects with `&code=`; `/call` with no code → pre-warm 4401 → dialog → pre-warm again with `&code=` → daily-limit
-message; "Call DesiFuel" → same message, no call. No console errors.
+message; "Call NutriPunch" → same message, no call. No console errors.
 
 ## "Backend offline" banner
 
@@ -92,7 +92,7 @@ Every page (including `/call`) shows a red **Backend offline** banner when the b
 `getUserMedia` and `AudioWorklet` exist only in a secure context: `https://`, or `http://localhost` in dev. Firebase
 Hosting is HTTPS, so nothing extra is needed there. Checked on a production build:
 
-| Origin | Secure context | Mic (`getUserMedia`, fake device) | AudioWorklet | "Call DesiFuel" |
+| Origin | Secure context | Mic (`getUserMedia`, fake device) | AudioWorklet | "Call NutriPunch" |
 |---|---|---|---|---|
 | `https://localhost:4443` (self-signed) | yes | track returned | loads | not pressed (no voice runs); page and pre-warm socket OK |
 | `http://192.168.0.195:4180` (plain HTTP on a LAN IP) | no | `navigator.mediaDevices` missing | missing | stops before any socket: "The microphone needs a secure page. Open this site over https:// (or http://localhost in dev)." |
@@ -100,7 +100,7 @@ Hosting is HTTPS, so nothing extra is needed there. Checked on a production buil
 Notes:
 - Opening the site on a phone over the LAN in dev (`http://<ip>:5173`) will **not** get the mic. Use the Firebase URL
   (or an HTTPS tunnel) for phone tests.
-- The browser asks for mic permission on the first "Call DesiFuel". If it was denied, the page says
+- The browser asks for mic permission on the first "Call NutriPunch". If it was denied, the page says
   "Microphone permission is needed for the call."; re-allow it in the site settings (the padlock).
 - Both AudioContexts are created inside the click, as browser autoplay rules require. Checked in Chrome only.
 

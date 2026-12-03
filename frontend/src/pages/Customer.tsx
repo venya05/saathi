@@ -1,5 +1,6 @@
 // Customer call page. Ports design/mockups/Customer.dc.html (390×844 phone) and runs the live call:
 // mic -> /ws/call (PCM16 16 kHz) -> Gemini Live -> 24 kHz playback, captions, barge-in.
+import Footer from '../components/Footer'
 import { useEffect, useRef, useState } from 'react'
 import { MicCapture, Player } from '../lib/audio'
 import { requestCode } from '../lib/access'
@@ -18,7 +19,7 @@ const DUCK_LEVEL = 0.06 // mic RMS that counts as the caller talking over Saathi
 const DUCK_RELEASE_MS = 700
 
 const S = {
-  page: { minHeight: '100vh', background: '#0F1A3D', display: 'flex', justifyContent: 'center', alignItems: 'center' } as const,
+  page: { minHeight: '100vh', background: '#0F1A3D', display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center' } as const,
   phone: {
     width: '100%', maxWidth: 390, height: '100vh', maxHeight: 844, boxSizing: 'border-box', background: 'var(--navy)',
     color: '#fff', display: 'flex', flexDirection: 'column', padding: '28px 22px 24px', gap: 18, overflowY: 'auto',
@@ -193,7 +194,7 @@ export default function Customer() {
           if (e.code === WS_ACCESS_CODE) {
             // No call happened: back to the start, ask for the code, then the caller taps Call again.
             setPhase('idle')
-            void requestCode(accessRefused.current).then((c) => setError(c ? 'Access code saved. Tap “Call DesiFuel” again.' : 'This call needs the demo access code.'))
+            void requestCode(accessRefused.current).then((c) => setError(c ? 'Access code saved. Tap “Call NutriPunch” again.' : 'This call needs the demo access code.'))
           } else setPhase((ph) => (ph === 'ended' ? ph : 'ended'))
         },
         () => setError('Could not reach Saathi. The backend may be offline.'))
@@ -246,7 +247,7 @@ export default function Customer() {
       <div style={S.phone}>
         <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
           <div>
-            <div style={{ fontFamily: 'var(--font-head)', fontSize: 20, fontWeight: 700 }}>DesiFuel Help</div>
+            <div style={{ fontFamily: 'var(--font-head)', fontSize: 20, fontWeight: 700 }}>NutriPunch Help</div>
             <div style={{ fontSize: 13, color: 'var(--on-navy)' }}>Talking to Saathi, AI assistant</div>
           </div>
           <span style={{ fontSize: 12, fontWeight: 600, background: 'var(--navy-2)', borderRadius: 999, padding: '5px 10px' }}>
@@ -270,7 +271,7 @@ export default function Customer() {
             ))}
           </div>
           <div style={{ fontSize: 14, color: 'var(--on-navy-2)' }} aria-live="polite">
-            {phase === 'idle' ? 'Tap “Call DesiFuel” to start' : phase === 'ended' ? 'Call ended' : statusText}
+            {phase === 'idle' ? 'Tap “Call NutriPunch” to start' : phase === 'ended' ? 'Call ended' : statusText}
           </div>
           {live && (latency != null || answered != null) && (
             <div style={{ fontSize: 12, color: 'var(--on-navy)' }}>{latency != null ? `Last reply in ${latency} ms` : `Answered in ${answered} ms`}</div>
@@ -301,7 +302,7 @@ export default function Customer() {
 
         {followup && (
           <div style={{ background: '#fff', color: 'var(--ink)', borderRadius: 16, padding: 14 }}>
-            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Message from DesiFuel · just now</div>
+            <div style={{ fontSize: 12, color: 'var(--muted)' }}>Message from NutriPunch · just now</div>
             <div style={{ fontSize: 14, marginTop: 6 }}>{followup.text}</div>
           </div>
         )}
@@ -320,11 +321,12 @@ export default function Customer() {
             </div>
           ) : (
             <button type="button" onClick={startCall} style={{ ...S.btn, border: 0, background: 'var(--green)' }}>
-              {phase === 'ended' ? 'Call again' : 'Call DesiFuel'}
+              {phase === 'ended' ? 'Call again' : 'Call NutriPunch'}
             </button>
           )}
         </div>
       </div>
+      <Footer dark />
     </div>
   )
 }

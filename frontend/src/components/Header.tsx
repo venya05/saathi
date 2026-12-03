@@ -16,7 +16,7 @@ export default function Header() {
     <header style={{ display: 'flex', flexWrap: 'wrap', alignItems: 'center', justifyContent: 'space-between', gap: '12px 28px', padding: '14px 32px', background: 'var(--navy)', color: '#fff' }}>
       <div style={{ display: 'flex', alignItems: 'baseline', gap: 10 }}>
         <span style={{ fontFamily: 'var(--font-head)', fontSize: 22, fontWeight: 700 }}>Saathi</span>
-        <span style={{ fontSize: 13, color: 'var(--on-navy)' }}>DesiFuel support</span>
+        <span style={{ fontSize: 13, color: 'var(--on-navy)' }}>NutriPunch support</span>
       </div>
       <nav aria-label="Main" style={{ display: 'flex', flexWrap: 'wrap', gap: '4px 22px', fontSize: 14, fontWeight: 500 }}>
         {NAV.map(([to, label]) => (

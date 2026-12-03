@@ -46,7 +46,7 @@ export default function Console() {
       ) : (
         <section style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 32, textAlign: 'center', color: 'var(--muted)' }}>
           <p style={{ margin: 0, fontSize: 15 }}>{state.connected ? 'No calls yet.' : 'Connecting to Saathi…'}</p>
-          <p style={{ margin: '8px 0 0', fontSize: 13 }}>Open the <Link to="/call" target="_blank">customer call page</Link> and tap “Call DesiFuel”. The call shows up here live.</p>
+          <p style={{ margin: '8px 0 0', fontSize: 13 }}>Open the <Link to="/call" target="_blank">customer call page</Link> and tap “Call NutriPunch”. The call shows up here live.</p>
         </section>
       )}
     </main>

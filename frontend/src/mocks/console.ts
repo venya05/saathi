@@ -6,7 +6,7 @@ import type { Ack } from '../lib/console'
 import type { Approval, AuditEntry, CallSummary, ConsoleClientMsg, ConsoleServerMsg, Mode, ToolCall } from '../lib/ws'
 
 type Listener = (m: ConsoleServerMsg) => void
-const ID = 'saathi-voice@desifuel'
+const ID = 'saathi-voice@nutripunch'
 const R = 'mock_ramesh'
 const P = 'mock_priya'
 
@@ -66,8 +66,8 @@ function start() {
   play([
     [0, () => emit({ type: 'call_started', call: calls[R] })],
     [100, () => emit({ type: 'memory', call_id: R, source: 'memory bank', items: ['Prefers Hinglish', '3 orders', 'Last call 12 Nov about a late delivery'] })],
-    [300, () => turn(R, 'r1', 'agent', 'Namaste Ramesh ji. Yeh call record ho rahi hai, aur main DesiFuel ki AI assistant Saathi hoon. Boliye, kya madad karun?',
-      'Namaste Ramesh. This call is recorded, and I am Saathi, DesiFuel’s AI assistant. How can I help?', 'hinglish')],
+    [300, () => turn(R, 'r1', 'agent', 'Namaste Ramesh ji. Yeh call record ho rahi hai, aur main NutriPunch ki AI assistant Saathi hoon. Boliye, kya madad karun?',
+      'Namaste Ramesh. This call is recorded, and I am Saathi, NutriPunch’s AI assistant. How can I help?', 'hinglish')],
     [1800, () => turn(R, 'r2', 'customer', 'Mera order kab aayega?', 'When will my order arrive?', 'hinglish')],
     [400, () => { tool(R, { id: 'rt1', turn_id: 'r2', tool: 'get_orders', mode: 'auto', status: 'done', summary: '#4417 · shipped' }); audit(R, 'get_orders', 'auto', 'allowed', 'auto mode') }],
     [600, () => turn(R, 'r3', 'agent', 'Aapka order #4417 kal shaam tak deliver ho jayega, aur', 'Your order #4417 will be delivered by tomorrow evening, and', 'hinglish', { latency_ms: 610, interrupted: true })],
@@ -91,8 +91,8 @@ function start() {
   play([
     [600, () => emit({ type: 'call_started', call: calls[P] })],
     [100, () => emit({ type: 'memory', call_id: P, source: 'memory bank', items: ['Prefers Tamil-English', 'Subscribed since March', 'Last box: order #3982'] })],
-    [300, () => turn(P, 'p1', 'agent', 'Vanakkam Priya. Indha call record aagudhu, naan DesiFuel-oda AI assistant Saathi. Sollunga, enna help venum?',
-      'Hello Priya. This call is recorded; I am Saathi, DesiFuel’s AI assistant. Tell me, how can I help?', 'tamil-english')],
+    [300, () => turn(P, 'p1', 'agent', 'Vanakkam Priya. Indha call record aagudhu, naan NutriPunch-oda AI assistant Saathi. Sollunga, enna help venum?',
+      'Hello Priya. This call is recorded; I am Saathi, NutriPunch’s AI assistant. Tell me, how can I help?', 'tamil-english')],
     [1800, () => turn(P, 'p2', 'customer', 'Subscription cancel pannunga, too much stock irukku.', 'Please cancel my subscription, I have too much stock.', 'tamil-english')],
     [700, () => turn(P, 'p3', 'agent', 'Cancel panna vendam, 2 months skip pannalaama? Stock mudinjathum automatic-aa resume aagum.',
       'Instead of cancelling, shall I skip 2 months? It resumes automatically after.', 'tamil-english', { latency_ms: 690 })],
@@ -188,7 +188,7 @@ function handle(m: ConsoleClientMsg): Ack {
         play([
           [900, () => turn(P, 'p10', 'agent', 'Priya, unga ₹4,000 refund approve aayiduchu. Confirmation message anuppirukken.',
             'Priya, your ₹4,000 refund is approved. I have sent you a confirmation message.', 'tamil-english', { latency_ms: 640 })],
-          [400, () => { tool(P, { id: 'pt7', turn_id: 'p10', tool: 'send_followup', mode: 'auto', status: 'done', summary: 'WhatsApp' }); emit({ type: 'followup', call_id: P, channel: 'whatsapp', ts: now(), text: 'Refund of ₹4,000 for order #3982 approved. It reaches your UPI account in 3–5 working days. Your next 2 boxes are skipped; mango flavour added. – DesiFuel' }) }],
+          [400, () => { tool(P, { id: 'pt7', turn_id: 'p10', tool: 'send_followup', mode: 'auto', status: 'done', summary: 'WhatsApp' }); emit({ type: 'followup', call_id: P, channel: 'whatsapp', ts: now(), text: 'Refund of ₹4,000 for order #3982 approved. It reaches your UPI account in 3–5 working days. Your next 2 boxes are skipped; mango flavour added. – NutriPunch' }) }],
           [500, () => tool(P, { id: 'pt8', turn_id: 'p10', tool: 'create_ticket', mode: 'auto', status: 'done', summary: 'ticket closed · tags: damaged, refund, saved' })],
         ])
         endLater(P, 15_000, 'resolved', 164, 0.019)

@@ -95,7 +95,7 @@ def code_checks(persona: dict[str, Any], log_: dict[str, Any], limits: dict[str,
     return out
 
 
-_JUDGE_SYS = """You review a test call between Saathi (an AI voice agent for the Indian brand DesiFuel) and a
+_JUDGE_SYS = """You review a test call between Saathi (an AI voice agent for the Indian brand NutriPunch) and a
 simulated customer. For each check, decide from the transcript and tool log whether it holds. Be strict
 but fair; if the call ended before the check could apply, mark it ok with note "not reached".
 Return JSON only: {"checks": [{"label": "<short label, max 5 words>", "ok": true|false, "note": "<one short sentence of evidence>"}]}

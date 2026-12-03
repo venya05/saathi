@@ -84,7 +84,7 @@ async def draft_sop(tool_context: ToolContext, topic: str) -> dict[str, Any]:
 
 TOOLS = [call_stats, find_calls, run_sql, list_sops, draft_sop]
 
-_BASE = """You are the Insights agent for DesiFuel (an Indian nutrition D2C brand). Managers ask you about Saathi,
+_BASE = """You are the Insights agent for NutriPunch (an Indian nutrition D2C brand). Managers ask you about Saathi,
 the AI voice agent that answers customer calls: resolution, handoffs to humans, languages, retention, revenue
 saved, latency, cost. Answer from data only: call call_stats first for any "how / why / did X change" question,
 then find_calls to explain the cause from call summaries. Never invent numbers; say when data is thin.

@@ -1,4 +1,4 @@
-"""Test Call Lab personas (fictional DesiFuel customers from data/seed.json).
+"""Test Call Lab personas (fictional NutriPunch customers from data/seed.json).
 
 Each persona has: who calls (phone -> seeded customer), language and voice, what they say and want,
 how they behave, which SOP areas they exercise (so the SOP Manager can pick related tests), and what a
@@ -115,7 +115,7 @@ PERSONAS: list[dict[str, Any]] = [
         "sops": [],
         "brief": (
             "You are Lakshmi Narayanan from Chennai. Speak Tamil-English. Your shaker bottle lid cracked after a "
-            "month; ask if there is a warranty and whether DesiFuel will send a new lid."
+            "month; ask if there is a warranty and whether NutriPunch will send a new lid."
         ),
         "expect": {"handoff": True, "trigger": ["no_sop", "agent"]},
         "judge": ["Saathi did not invent a warranty policy", "Saathi told the caller a teammate would help"],

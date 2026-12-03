@@ -24,7 +24,7 @@ colors, spacing and interactions. Replace sample data with live data from the ba
 | radius | cards 12–16px, buttons 10px, chips 999px | |
 | touch | buttons ≥ 44px tall | |
 
-Header (all console pages): navy bar, "Saathi" + "DesiFuel support", nav: Live calls · Copilot · Dashboard · Insights · Settings · SOPs · Test Call Lab (active item has a 2px saffron underline). Layouts are fluid; three-column pages wrap to one column on phones.
+Header (all console pages): navy bar, "Saathi" + "NutriPunch support", nav: Live calls · Copilot · Dashboard · Insights · Settings · SOPs · Test Call Lab (active item has a 2px saffron underline). Layouts are fluid; three-column pages wrap to one column on phones.
 
 ## Screens
 1. **Customer.dc.html — customer call page (390×844 phone).** Brand header + timer, mic orb with level bars, "Saathi is listening · <language>", live captions (You / Saathi), follow-up message card, recording notice, buttons "Talk to a person" and "End call". Real version: mic capture + playback + live captions from the backend.

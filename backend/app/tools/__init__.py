@@ -112,7 +112,7 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
         approval = await approvals.create(call, tool, args, plan, tc)
         call.emit_tool({**tc, "status": "pending_approval", "approval_id": approval["approval_id"]})
         return {"status": "pending_approval", "approval_id": approval["approval_id"],
-                "instruction": "This needs a quick approval from the DesiFuel team. Tell the caller, in their "
+                "instruction": "This needs a quick approval from the NutriPunch team. Tell the caller, in their "
                                "language, that you are checking with the team and it takes a few seconds. Do NOT say "
                                "it is done. You will receive a [System] message with the decision."}
     # handed_off (Copilot mode)
@@ -120,7 +120,7 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
     await call.handoff(reason=plan.summary or tool, trigger=d.key or tool,
                        prepared={"tool": tool, "args": args, "label": plan.summary}, plan=plan)
     return {"status": "handed_to_human",
-            "instruction": "A DesiFuel teammate will handle this. Tell the caller, in their language, that you are "
+            "instruction": "A NutriPunch teammate will handle this. Tell the caller, in their language, that you are "
                            "bringing in a teammate who can approve it, and to stay on the line. Do not promise the outcome."}
 
 

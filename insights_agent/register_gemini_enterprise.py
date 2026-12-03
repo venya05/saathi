@@ -30,11 +30,11 @@ AGENTS = {
     "insights": ("Saathi Insights agent",
                  "Ask about Saathi's calls: resolution, handoffs and why they rose, languages, retention, revenue saved, "
                  "latency, cost. Drafts an SOP from calls a teammate resolved (drafts are tested and published on the "
-                 "SOPs page). Fictional DesiFuel demo data."),
+                 "SOPs page). Fictional NutriPunch demo data."),
     "sop_manager": ("Saathi SOP Manager",
                     "Change how Saathi handles calls by telling it, in any language. It drafts a new SOP version, shows "
                     "the diff and conflicts with Settings, runs test calls on the draft and publishes with rollback. "
-                    "Fictional DesiFuel demo data."),
+                    "Fictional NutriPunch demo data."),
 }
 
 

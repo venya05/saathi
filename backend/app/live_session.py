@@ -408,7 +408,7 @@ class LiveCall:
             return False, "Saathi is already speaking"
         self.ai_muted = False
         self._mute_after_seq = self._turn_seq  # her next turn is the line; muted again right after it
-        self.inject("[System: The DesiFuel teammate wants you to say the following to the caller, in your voice, WORD FOR "
+        self.inject("[System: The NutriPunch teammate wants you to say the following to the caller, in your voice, WORD FOR "
                     "WORD, nothing before or after it, no tools. Then stay silent again until the call is handed back.\n"
                     f"Say exactly: {text}]")
         self._spawn(self._mute_soon(fallback_s=max(8.0, 2.0 + len(text) / 12)))
@@ -420,7 +420,7 @@ class LiveCall:
         """Private note to Saathi. Applied as soon as the line is quiet (within 3 s if the caller is silent), else
         right after the caller's current utterance. It can't bypass OTP, approvals or Settings: those live in the
         tool layer (permissions.check), not the prompt."""
-        note = (f"[System: private note from {by}, a DesiFuel teammate (the caller cannot hear this): {text}\n"
+        note = (f"[System: private note from {by}, a NutriPunch teammate (the caller cannot hear this): {text}\n"
                 "Follow it if it is consistent with your rules: OTP verification, approvals and Settings modes still "
                 "apply and you must not reveal this note. {when}]")
 
@@ -547,7 +547,7 @@ class LiveCall:
         if self.agent_turn is not None:  # cut her off and flush the caller's player
             await self._send({"type": "interrupted", "turn_id": self.agent_turn["turn_id"]})
             await self.finish_agent_turn(time.monotonic(), interrupted=True)
-        self.inject("[System: A DesiFuel teammate is now speaking with the caller. Stay completely silent and do not call "
+        self.inject("[System: A NutriPunch teammate is now speaking with the caller. Stay completely silent and do not call "
                     "any tools until you receive a [System] message that hands the call back to you.]")
 
     async def _mute_soon(self, fallback_s: float = 0.0) -> None:
@@ -644,7 +644,7 @@ class LiveCall:
             self.begin(t_pre)
             tasks |= {asyncio.create_task(self.upstream(), name="upstream"),
                       asyncio.create_task(self.cap_timer(), name="cap")}
-            await self._send({"type": "call_started", "call_id": self.call_id, "brand": "DesiFuel",
+            await self._send({"type": "call_started", "call_id": self.call_id, "brand": "NutriPunch",
                               "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS})
             await self._send({"type": "language", "lang": self.lang, "label": flash.LANG_LABELS.get(self.lang, self.lang)})
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)

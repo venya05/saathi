@@ -34,7 +34,7 @@ CALL_MAX_SECONDS = int(os.getenv("CALL_MAX_SECONDS", "360"))  # 6-minute cap per
 DEMO_ACCESS_CODE = os.getenv("DEMO_ACCESS_CODE", "").strip()  # empty = no code (local dev); see guard.py
 VOICE_CALLS_PER_DAY = int(os.getenv("VOICE_CALLS_PER_DAY", "40"))  # customer calls + Test Call Lab voice personas
 CORS_ORIGINS = [o.strip() for o in os.getenv("CORS_ORIGINS", "http://localhost:5173").split(",") if o.strip()]
-AGENT_IDENTITY = os.getenv("AGENT_IDENTITY", "saathi-voice@desifuel")
+AGENT_IDENTITY = os.getenv("AGENT_IDENTITY", "saathi-voice@nutripunch")
 
 # Hybrid end-of-speech: after this much caller silence the backend sends audio_stream_end
 # so Gemini replies without waiting for its own VAD (measured: ~1.25 s -> ~0.9 s).

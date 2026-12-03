@@ -1,5 +1,5 @@
 {
-  "_note": "Fictional demo data for the DesiFuel brand. Not real customers.",
+  "_note": "Fictional demo data for the NutriPunch brand. Not real customers.",
   "customers": [
     {
       "id": "c01",
@@ -980,7 +980,7 @@
       "type": "courier"
     },
     {
-      "term": "DesiFuel",
+      "term": "NutriPunch",
       "type": "brand"
     },
     {

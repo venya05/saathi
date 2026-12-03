@@ -33,7 +33,7 @@ async def send_otp(tool_context: ToolContext) -> Plan:
         call.otp_verified = False
         call.otp_codes.append(code)
         hub.publish({"type": "otp_sent", "call_id": call.call_id, "code": code, "channel": "sms", "expires_s": OTP_TTL_S})
-        await call.push_followup(f"DesiFuel verification code: {code}. Valid for 5 minutes.", channel="sms")
+        await call.push_followup(f"NutriPunch verification code: {code}. Valid for 5 minutes.", channel="sms")
         if not call.dry_run:
             await store.set_doc("otps", call.call_id, {"hash": call.otp["hash"], "expires": call.otp["expires"]})
         return {"status": "sent", "to": mask_phone(phone),

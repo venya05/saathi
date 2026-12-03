@@ -62,7 +62,7 @@ async def generate(model: str, contents, cfg: types.GenerateContentConfig):
     raise last  # type: ignore[misc]
 
 
-_SUMMARY_SYS = """Summarise this DesiFuel support call for the call log in 1-2 plain English sentences: what the
+_SUMMARY_SYS = """Summarise this NutriPunch support call for the call log in 1-2 plain English sentences: what the
 customer wanted, what was done (tools/actions, amounts), and whether Saathi (the AI agent) or a teammate resolved it. No phone
 numbers or codes. Return JSON only: {"summary": "..."}"""
 

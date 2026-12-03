@@ -22,7 +22,7 @@ from .common import NullWS, approver_bot, call_log, cleanup, preload, sandbox_ca
 
 MAX_CALLER_TURNS = 8
 
-_PERSONA_SYS = """You play a customer phone-calling DesiFuel (an Indian nutrition brand) support, talking to its AI agent.
+_PERSONA_SYS = """You play a customer phone-calling NutriPunch (an Indian nutrition brand) support, talking to its AI agent.
 Stay in character. Say only what the customer says next: 1-2 short spoken sentences, in the persona's
 language and style (Hinglish / Tamil-English in Latin script; Hindi, Tamil, Telugu, Marathi and Bengali
 in their own script or Latin, with common English words like order, OTP, delivery). Never
@@ -71,7 +71,7 @@ async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] 
         lines = [f"{'Agent' if t['role'] == 'agent' else 'You'}: {t['text']}" for t in c.turns if t["role"] in ("agent", "customer")]
         code = sms_code(c)
         prompt = "\n".join([f"Persona: {persona['brief']}",
-                            f"An SMS on your phone says: 'DesiFuel verification code {code}'." if code else "",
+                            f"An SMS on your phone says: 'NutriPunch verification code {code}'." if code else "",
                             "Conversation so far:", *lines, "What do you say next?"])
         r = await flash.generate(config.FLASH_MODEL, prompt, types.GenerateContentConfig(
             system_instruction=_PERSONA_SYS, response_mime_type="application/json", temperature=0.4,

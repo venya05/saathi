@@ -30,7 +30,7 @@ async def create_ticket(tool_context: ToolContext, subject: str, summary: str, t
 
 @saathi_tool("handoff_to_human")
 async def handoff_to_human(tool_context: ToolContext, reason: str) -> Plan:
-    """Bring a DesiFuel teammate onto the call (Copilot). Use when the caller asks for a person, when
+    """Bring a NutriPunch teammate onto the call (Copilot). Use when the caller asks for a person, when
     a tool says you are not allowed, when there is no SOP, or when the caller is upset or mentions a
     dispute (chargeback, bank complaint, consumer court/forum).
 

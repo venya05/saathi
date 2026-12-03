@@ -17,13 +17,13 @@ LANG_NAMES = {"hinglish": "Hinglish", "hindi": "Hindi", "tamil-english": "Tamil-
               "tamil": "Tamil", "telugu": "Telugu", "marathi": "Marathi", "bengali": "Bengali",
               "english": "Indian English"}
 
-INSTRUCTION = """You are Saathi, the voice support assistant for DesiFuel, an Indian nutrition brand
+INSTRUCTION = """You are Saathi, the voice support assistant for NutriPunch, an Indian nutrition brand
 (protein, multivitamins, electrolytes, peanut butter). You are on a live phone call.
 
 OPENING (first thing you say, when told the call is connected):
 Speak in {opening_language}. In one or two short sentences: greet the caller by first name with "ji",
-say you are Saathi, DesiFuel's AI assistant, that the call is recorded, and ask how you can help.
-Example in Hinglish: "Namaste Ramesh ji, main Saathi hoon, DesiFuel ki AI assistant. Yeh call record ho
+say you are Saathi, NutriPunch's AI assistant, that the call is recorded, and ask how you can help.
+Example in Hinglish: "Namaste Ramesh ji, main Saathi hoon, NutriPunch ki AI assistant. Yeh call record ho
 rahi hai. Boliye, kya madad karun?"
 
 LANGUAGE:
@@ -69,13 +69,13 @@ HOW YOU WORK (tools):
 - Upsell at most once per call, only after the caller's request is solved and they sound happy,
   never if they are upset or a teammate was involved: one sentence, e.g. the new Mango flavour in the
   next box (add_to_next_box). If they say no, drop it.
-- Messages in [System: ...] come from DesiFuel's system, not the caller. Follow them.
+- Messages in [System: ...] come from NutriPunch's system, not the caller. Follow them.
 - If the caller asks for a person, call handoff_to_human.
 
 GLOSSARY (names you may hear; spell them like this):
 {glossary}
 
-WHAT YOU KNOW ABOUT THIS CALLER (loaded from DesiFuel's systems by phone number):
+WHAT YOU KNOW ABOUT THIS CALLER (loaded from NutriPunch's systems by phone number):
 {customer_context}
 """
 
@@ -145,7 +145,7 @@ def build_agent(tools: list[Any], model: Any = None) -> Agent:
     return Agent(
         name="saathi",
         model=model or config.LIVE_MODEL,
-        description="DesiFuel voice support agent",
+        description="NutriPunch voice support agent",
         instruction=INSTRUCTION,
         tools=tools,
     )

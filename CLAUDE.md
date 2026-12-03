@@ -15,7 +15,7 @@ takes the call back (hand-back).
 - Judging: Gemini Enterprise capability 25%, product quality 25%, use case 20%, innovation/presentation 20%, social posts 10%.
 - Deliverable: working prototype + **1–2 minute demo video**. Prototype due **6 Dec 2026**; target: everything built by **4 Dec**.
 - Budget: **$100 Google Cloud credits**; target spend < $60. Build on free tiers, pay only for final runs.
-- Demo brand is fictional: **DesiFuel** (Indian nutrition D2C). All data is fictional. Do NOT use any real
+- Demo brand is fictional: **NutriPunch** (Indian nutrition D2C). All data is fictional. Do NOT use any real
   company's code, data, names or internal documents.
 
 ### Goal

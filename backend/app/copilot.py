@@ -24,7 +24,7 @@ from . import config, flash, store
 
 log = logging.getLogger("saathi.copilot")
 
-_BRIEF_SYS = """You brief a DesiFuel customer-support teammate who is taking over a live phone call from
+_BRIEF_SYS = """You brief a NutriPunch customer-support teammate who is taking over a live phone call from
 Saathi, the AI voice agent. Be concrete and short. Return JSON only:
 {"summary": "2 short sentences in English: who the caller is, what they want, what Saathi already did, why a human is needed",
  "suggested_reply": "the next thing the teammate should say to the caller, in the caller's language and style (Hinglish / Tamil-English written in Latin script, or English/Hindi), 1-2 sentences, warm and specific",
@@ -107,7 +107,7 @@ def hand_back_note(call: Any, note: str) -> str:
     lines = [ln for ln in lines if not ln.startswith("Saathi:")]  # Saathi was muted; the caller never heard her
     actions = seg.get("actions") or []
     return (
-        "[System: The DesiFuel teammate is handing the call back to you now. While they spoke, the caller could NOT "
+        "[System: The NutriPunch teammate is handing the call back to you now. While they spoke, the caller could NOT "
         "hear you; ignore anything you said during that time.\n"
         "What was said while the teammate was on the call:\n" + ("\n".join(lines) or "(nothing)") + "\n"
         + ("Actions the teammate completed: " + "; ".join(actions) + "\n" if actions else "")

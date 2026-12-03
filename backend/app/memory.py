@@ -29,7 +29,7 @@ MAX_FACTS = 10
 RECALL_TIMEOUT_S = 1.5
 QUERY = "customer preferences, past problems and how they were solved, promises made, subscription decisions"
 
-_EXTRACT_SYS = """You keep short memory notes about a customer of DesiFuel (an Indian nutrition brand) for its AI
+_EXTRACT_SYS = """You keep short memory notes about a customer of NutriPunch (an Indian nutrition brand) for its AI
 phone agent, so the next call feels personal. You get the existing notes and a new call transcript (English).
 Return the UPDATED list of notes: keep what is still true, update what changed, add new durable facts. Each note is
 one short sentence with a date if useful, e.g. "Prefers Tamil-English", "Skipped Plant Protein for 2 months on

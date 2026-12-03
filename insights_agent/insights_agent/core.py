@@ -105,7 +105,7 @@ async def run_sql(sql: str) -> dict[str, Any]:
 
 
 # ---------------------------------------------------------------- SOP drafts from human-resolved calls
-_DRAFT_SYS = """You write SOPs (standard operating procedures) for Saathi, the AI phone agent of DesiFuel, an Indian
+_DRAFT_SYS = """You write SOPs (standard operating procedures) for Saathi, the AI phone agent of NutriPunch, an Indian
 nutrition brand. From calls that a human teammate resolved, write the procedure Saathi should follow next time.
 Rules:
 - Steps are short imperative lines that name the tools Saathi uses (from the tool list), in order.

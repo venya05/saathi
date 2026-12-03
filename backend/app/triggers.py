@@ -28,7 +28,7 @@ VARIANTS: dict[str, list[str]] = {
 }
 
 ANNOUNCE = ("[System: {why} Tell the caller now, in their language, in one or two calm sentences, that you are "
-            "bringing in a DesiFuel teammate who will help them right away, and ask them to stay on the line. "
+            "bringing in a NutriPunch teammate who will help them right away, and ask them to stay on the line. "
             "Do not argue, do not make offers, do not promise an outcome.]")
 
 

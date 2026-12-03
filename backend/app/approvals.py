@@ -65,13 +65,13 @@ async def resolve(approval_id: str, decision: str, by: str = "supervisor", reaso
         call.actions_done += 1
         call.emit_tool({**tc, "status": "approved", "summary": result.get("summary", plan.summary)})
         await call.customer_status("ai")
-        call.inject_after_turn(f"[System: The DesiFuel team APPROVED '{approval.get('title', tool)}' and it is now done. "
+        call.inject_after_turn(f"[System: The NutriPunch team APPROVED '{approval.get('title', tool)}' and it is now done. "
                     f"Result: {json.dumps(result, ensure_ascii=False)}. Confirm it to the caller in their language in "
                     f"one or two sentences, then send a short follow-up message with send_followup.]")
     else:
         call.emit_tool({**tc, "status": "rejected", "summary": reason or "Rejected by supervisor"})
         await call.customer_status("ai")
-        call.inject_after_turn(f"[System: The DesiFuel team did NOT approve '{approval.get('title', tool)}'"
+        call.inject_after_turn(f"[System: The NutriPunch team did NOT approve '{approval.get('title', tool)}'"
                     f"{' because: ' + reason if reason else ''}. Apologise briefly in the caller's language, "
                     f"explain simply, and offer an alternative or a teammate.]")
     call.publish_summary()

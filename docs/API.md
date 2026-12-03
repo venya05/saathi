@@ -72,7 +72,7 @@ The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancel
 { "type": "ready" }
 
 // once, when the call begins (immediately, or on "start" when pre-warmed)
-{ "type": "call_started", "call_id": "call_8f2c", "brand": "DesiFuel",
+{ "type": "call_started", "call_id": "call_8f2c", "brand": "NutriPunch",
   "customer": { "first_name": "Ramesh" },            // first name only on the customer page
   "max_seconds": 300 }
 
@@ -151,7 +151,7 @@ On connect the server sends a `snapshot`, then incremental events.
   "policy_id": "POL-SHIP-03",   // when the tool cites a policy
   "summary": "Address change queued for approval",
   "value_inr": 1798,            // saves / upsells / refunds, feeds revenue saved
-  "agent_identity": "saathi-voice@desifuel",   // identity used at the gateway / audit log
+  "agent_identity": "saathi-voice@nutripunch",   // identity used at the gateway / audit log
   "ts": 1764660000000 }
 
 { "type": "approval_requested", "approval": Approval }

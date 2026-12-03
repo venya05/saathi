@@ -22,7 +22,7 @@ def _tokens(s: str) -> set[str]:
 
 @saathi_tool("search_policy")
 async def search_policy(tool_context: ToolContext, query: str) -> Plan:
-    """Find DesiFuel policy text for a question. Always mention the policy ID you relied on.
+    """Find NutriPunch policy text for a question. Always mention the policy ID you relied on.
 
     Args:
         query: A few English keywords, e.g. "address change after packing" or "damaged item refund".
@@ -64,7 +64,7 @@ async def get_sop(tool_context: ToolContext, area: str) -> Plan:
         await triggers.on_no_sop(call, area)
         areas = sorted({x["area"] for x in await store.live_sops()} | set(call.sop_overrides))
         return Plan(result={"found": False, "areas": areas,
-                            "instruction": "There is no SOP for this request, so a DesiFuel teammate will handle it. "
+                            "instruction": "There is no SOP for this request, so a NutriPunch teammate will handle it. "
                                            "Do not improvise. Tell the caller, in their language, in one sentence, that "
                                            "you are bringing in a teammate who can help, and to stay on the line."},
                     summary=f"No SOP for '{area}' · teammate", ok=False)

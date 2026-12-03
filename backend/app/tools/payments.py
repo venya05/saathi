@@ -68,10 +68,10 @@ async def send_payment_link(tool_context: ToolContext, amount_inr: int, purpose:
     call = call_of(tool_context)
     if amount_inr <= 0:
         return Plan(result={"status": "invalid_amount"}, ok=False, summary="Invalid amount")
-    link = f"https://pay.desifuel.example/u/{uuid.uuid4().hex[:8]}"
+    link = f"https://pay.nutripunch.example/u/{uuid.uuid4().hex[:8]}"
 
     async def execute() -> dict[str, Any]:
-        await call.push_followup(f"DesiFuel: pay Rs {amount_inr:,} for {purpose} by UPI: {link} (link valid 24 hours)")
+        await call.push_followup(f"NutriPunch: pay Rs {amount_inr:,} for {purpose} by UPI: {link} (link valid 24 hours)")
         return {"status": "done", "sent_to": call.pre["customer"]["channel"], "amount_inr": amount_inr,
                 "summary": f"UPI link Rs {amount_inr:,} sent"}
 
@@ -89,6 +89,6 @@ async def change_payment_details(tool_context: ToolContext, what: str) -> Plan:
     call_of(tool_context)
     # Off by default in Settings. Even if switched on, Saathi never handles card/UPI credentials on a call.
     return Plan(result={"status": "not_supported",
-                        "instruction": "Payment details can only be changed in the DesiFuel app. Never take card or UPI "
+                        "instruction": "Payment details can only be changed in the NutriPunch app. Never take card or UPI "
                                        "details on a call. Offer a teammate if needed."},
                 ok=False, policy_id="POL-PAY-01", summary="Not supported on calls")

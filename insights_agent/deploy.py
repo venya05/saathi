@@ -34,7 +34,7 @@ AGENTS = {
         "folder": ROOT / "insights_agent" / "insights_agent",
         "display_name": "saathi-insights",
         "description": "Saathi Insights: answers managers' questions over the call log (BigQuery) and drafts SOPs "
-                       "from calls a teammate resolved. Fictional DesiFuel demo data.",
+                       "from calls a teammate resolved. Fictional NutriPunch demo data.",
         "extra": [ROOT / "backend" / "app"],
         "requirements": ["google-adk==2.15.1", "google-genai==2.34.0", "google-cloud-firestore==2.34.1",
                          "google-cloud-bigquery==3.47.0", "pydantic>=2"],
@@ -43,7 +43,7 @@ AGENTS = {
         "folder": ROOT / "sop_manager",
         "display_name": "saathi-sop-manager",
         "description": "Saathi SOP Manager: change how Saathi handles calls by talking to it; drafts SOP versions, "
-                       "tests them and publishes with rollback. Fictional DesiFuel demo data.",
+                       "tests them and publishes with rollback. Fictional NutriPunch demo data.",
         "extra": [ROOT / "backend" / "app", ROOT / "testlab"],
         "requirements": [ln.split("#", 1)[0].strip() for ln in (ROOT / "backend" / "requirements.txt").read_text().splitlines()
                          if ln.split("#", 1)[0].strip()],

@@ -71,7 +71,7 @@ async def main() -> None:
     await triggers.on_caller_text(c, "Main bank mein complaint karungi aur chargeback bhi")
     expect("handoff, trigger dispute_words, not muted yet", c.copilot and c.copilot["trigger"] == "dispute_words"
            and not c.ai_muted, c.copilot)
-    expect("announcement injected (teammate joining, no offers)", c.injected and "bringing in a DesiFuel teammate" in c.injected[-1], c.injected)
+    expect("announcement injected (teammate joining, no offers)", c.injected and "bringing in a NutriPunch teammate" in c.injected[-1], c.injected)
     await say_turn(c)
     await asyncio.sleep(0.05)
     expect("after her announcement turn Saathi is muted", c.ai_muted)

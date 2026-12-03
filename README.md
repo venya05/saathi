@@ -1,6 +1,6 @@
 # Saathi
 
-Real-time voice agent for Indian D2C brands (demo brand: DesiFuel, all data fictional).
+Real-time voice agent for Indian D2C brands (demo brand: NutriPunch, all data fictional).
 Brief: `CLAUDE.md` · API contract: `docs/API.md` · screens: `docs/UI_SPEC.md`.
 
 ## Stack as built

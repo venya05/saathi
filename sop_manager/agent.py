@@ -272,7 +272,7 @@ async def do_undo(ctx: Ctx, area: str, to_version: int | None) -> dict[str, Any]
 TOOLS = [list_sops, read_sop, read_settings, propose_sop_change, save_draft_version, run_draft_tests, publish_draft,
          rollback_sop]
 
-INSTRUCTION = """You are the SOP Manager for Saathi, the AI voice agent of DesiFuel (an Indian nutrition brand).
+INSTRUCTION = """You are the SOP Manager for Saathi, the AI voice agent of NutriPunch (an Indian nutrition brand).
 Support agents and managers talk to you, by voice or text, in any language (Hinglish, Hindi, Tamil-English,
 English), to change how Saathi handles calls. You edit Saathi's SOPs (standard operating procedures).
 

@@ -25,8 +25,8 @@ FRAME_S = 0.04
 FRAME_16K = int(16000 * FRAME_S) * 2  # bytes of PCM16 mono per frame
 MAX_S = float(__import__("os").getenv("TESTLAB_VOICE_MAX_S", "100"))
 
-_PERSONA_SYS = """You are role-playing a CUSTOMER who phoned DesiFuel (an Indian nutrition brand). The other voice is
-DesiFuel's AI support agent. Stay in character the whole call:
+_PERSONA_SYS = """You are role-playing a CUSTOMER who phoned NutriPunch (an Indian nutrition brand). The other voice is
+NutriPunch's AI support agent. Stay in character the whole call:
 {brief}
 Speak like a real caller on a phone: short, natural sentences in your language. Wait for the agent to greet you
 first. Never say you are an AI. When your issue is solved, or the agent says a teammate will join, say a short
@@ -138,7 +138,7 @@ async def run(persona: dict[str, Any], sop_overrides: dict[str, dict[str, Any]] 
                     if code and code not in told:
                         told.add(code)
                         await session.send_client_content(turns=types.Content(role="user", parts=[types.Part(
-                            text=f"(Your phone just got an SMS: 'DesiFuel verification code {code}'. If the agent asks "
+                            text=f"(Your phone just got an SMS: 'NutriPunch verification code {code}'. If the agent asks "
                                  f"for the code, read it out digit by digit.)")]), turn_complete=False)
                     await asyncio.sleep(0.3)
 

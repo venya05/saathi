@@ -66,7 +66,7 @@ export type ConsoleServerMsg =
   // source is a display label ("Memory Bank" | "memory (local)" | "customer record"); source_code is the stable code.
   | { type: 'memory'; call_id: string; items: string[]; source?: string; source_code?: MemorySource }
   | { type: 'signals'; call_id: string; mood: Mood; negative_streak: number; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
-  | { type: 'copilot_brief'; call_id: string; phase?: 'waiting' | 'active'; summary: string; suggested_reply: string; suggested_reply_en?: string; suggested_policy?: string | null; prepared_action?: { tool: string; args: Record<string, unknown>; label: string } | null; trigger: string }
+  | { type: 'copilot_brief'; call_id: string; phase?: 'waiting' | 'active'; summary: string; suggested_reply: string; suggested_reply_en?: string; suggested_policy?: string | null; prepared_action?: { tool: string; args: Record<string, unknown>; label: string; otp_verified?: boolean } | null; trigger: string }
   | { type: 'followup'; call_id: string; channel: string; text: string; ts: number }
   | { type: 'audit'; entry: AuditEntry }
   | { type: 'ack'; req: string; ok: boolean; error?: string }

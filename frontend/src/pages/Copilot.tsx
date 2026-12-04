@@ -89,7 +89,9 @@ function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { 
     await act('say', { type: 'say', call_id: s.call_id, text: t }, () => { setSaid(t); setSayText('') })
   }
   const canHandBack = leading && (approved || !prepared)
-  const defaultNote = prepared && approved ? `${prepared.label} approved by the supervisor` : 'Supervisor handled the request'
+  const defaultNote = prepared && approved
+    ? (prepared.tool === 'cancel_subscription' ? 'Subscription cancelled, confirmed by the supervisor' : `${prepared.label} approved by the supervisor`)
+    : 'Supervisor handled the request'
 
   async function act(key: string, m: ConsoleClientMsg, after?: () => void) {
     setBusy(key); setErr(null)
@@ -102,7 +104,7 @@ function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { 
   return (
     <>
       {leading && <div style={{ background: 'var(--maroon)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>You are leading this call. Saathi is listening, translating and preparing actions.</div>}
-      {handedBack && <div role="status" style={{ background: 'var(--green)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>Handed back. Saathi is confirming {approved && prepared ? (prepared.tool === 'refund_order' ? 'the refund' : 'the decision') : 'next steps'} with {first} in {LANG_LABEL[s.lang] ?? s.lang} and will close the ticket.</div>}
+      {handedBack && <div role="status" style={{ background: 'var(--green)', color: '#fff', padding: '12px 32px', fontSize: 14, fontWeight: 500 }}>Handed back. Saathi is confirming {approved && prepared ? (prepared.tool === 'refund_order' ? 'the refund' : prepared.tool === 'cancel_subscription' ? 'the cancellation' : 'the decision') : 'next steps'} with {first} in {LANG_LABEL[s.lang] ?? s.lang} and will close the ticket.</div>}
 
       <main style={{ maxWidth: 1400, margin: '0 auto', padding: 24, display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section aria-label="Call transcript" style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
@@ -208,13 +210,19 @@ function CopilotView({ call, send, fire, fireError, clearFireError, sample }: { 
           {prepared && (
             <div style={{ ...card, border: '2px solid var(--maroon)' }}>
               <h2 style={{ ...h2, color: 'var(--maroon)' }}>Prepared action</h2>
-              <div style={{ fontSize: 17, fontWeight: 600 }}>{prepared.label}</div>
-              <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{actionDetail(prepared.args, s.otp_verified || !!call.otp?.verified)}</div>
-              {!approved && !leading && !handedBack && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>Take over first to approve this.</div>}
+              {prepared.tool === 'cancel_subscription' ? (
+                <CancelDetail prepared={prepared} otp={prepared.otp_verified ?? (s.otp_verified || !!call.otp?.verified)} first={first} />
+              ) : (
+                <>
+                  <div style={{ fontSize: 17, fontWeight: 600 }}>{prepared.label}</div>
+                  <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{actionDetail(prepared.args, prepared.otp_verified ?? (s.otp_verified || !!call.otp?.verified))}</div>
+                </>
+              )}
+              {!approved && !leading && !handedBack && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 10 }}>Take over first to {prepared.tool === 'cancel_subscription' ? 'confirm' : 'approve'} this.</div>}
               {!approved ? (
                 <button type="button" disabled={busy != null || !leading} onClick={() => act('run', { type: 'run_prepared', call_id: s.call_id, by }, () => setRanPrepared(true))}
                   style={{ width: '100%', marginTop: 14, minHeight: 44, border: 0, borderRadius: 10, background: 'var(--green)', color: '#fff', font: "600 15px 'Inter', sans-serif" }}>
-                  {busy === 'run' ? 'Running…' : approveLabel(prepared.label)}
+                  {busy === 'run' ? 'Running…' : prepared.tool === 'cancel_subscription' ? 'Confirm cancellation' : approveLabel(prepared.label)}
                 </button>
               ) : (
                 <div role="status" style={{ marginTop: 14, fontSize: 14, fontWeight: 600, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: 12 }}>{doneLabel(prepared.tool)}</div>
@@ -287,7 +295,32 @@ function approveLabel(label: string): string {
 }
 
 function doneLabel(tool: string): string {
-  return tool === 'refund_order' ? 'Refund approved' : 'Done'
+  return tool === 'refund_order' ? 'Refund approved' : tool === 'cancel_subscription' ? 'Subscription cancelled' : 'Done'
+}
+
+const CANCEL_REASON: Record<string, string> = {
+  too_much_product: 'Too much product', too_expensive: 'Too expensive', not_working: 'Not working for them',
+  forgot_charge: 'Forgot about the charge', medical_or_hardship: 'Medical or hardship', other: 'Other',
+}
+
+/** Prepared cancel_subscription: the plan (from the label "Cancel <plan> · <reason>"), the reason, the one offer, OTP state. */
+function CancelDetail({ prepared, otp, first }: { prepared: { label: string; args: Record<string, unknown> }; otp: boolean; first: string }) {
+  const reason = String(prepared.args.reason ?? 'other')
+  const plan = prepared.label.replace(/^Cancel\s+/i, '').split(' · ')[0]
+  const offerNote = reason === 'medical_or_hardship' ? 'No offer made (medical or hardship)'
+    : prepared.args.caller_insisted ? `Saathi made one offer; ${first} declined` : 'One offer made'
+  return (
+    <>
+      <div style={{ fontSize: 17, fontWeight: 600 }}>Cancel subscription</div>
+      {plan && <div style={{ fontSize: 14, marginTop: 2 }}>{plan}</div>}
+      <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', margin: '10px 0 0', fontSize: 13 }}>
+        <dt style={{ color: 'var(--muted)' }}>Reason</dt><dd style={{ margin: 0, fontWeight: 600 }}>{CANCEL_REASON[reason] ?? reason}</dd>
+        <dt style={{ color: 'var(--muted)' }}>Offer</dt><dd style={{ margin: 0 }}>{offerNote} · no second offer (POL-SUB-02)</dd>
+        <dt style={{ color: 'var(--muted)' }}>Identity</dt>
+        <dd style={{ margin: 0, color: otp ? 'var(--green)' : 'var(--saffron-ink-2)', fontWeight: 600 }}>{otp ? 'OTP verified' : `OTP not verified: confirm it's ${first} before you confirm`}</dd>
+      </dl>
+    </>
+  )
 }
 
 function group(items: Item[]): (Exclude<Item, Chip> | Chip[])[] {

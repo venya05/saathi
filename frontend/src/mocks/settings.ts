@@ -19,7 +19,7 @@ export const mockSettings = () => ({
     "key": "update_address",
     "label": "Change delivery address",
     "tool": "update_address",
-    "mode": "approval"
+    "mode": "auto"
   },
   {
     "key": "create_return",
@@ -29,15 +29,21 @@ export const mockSettings = () => ({
   },
   {
     "key": "skip_subscription",
-    "label": "Skip or pause a subscription",
+    "label": "Skip a month or change frequency",
     "tool": "skip_subscription",
     "mode": "auto"
   },
   {
-    "key": "cancel_subscription",
-    "label": "Cancel a subscription (after one offer)",
-    "tool": "cancel_subscription",
+    "key": "pause_subscription",
+    "label": "Pause a subscription (1–3 months)",
+    "tool": "pause_subscription",
     "mode": "auto"
+  },
+  {
+    "key": "cancel_subscription",
+    "label": "Cancel a subscription (one offer, then a teammate)",
+    "tool": "cancel_subscription",
+    "mode": "copilot"
   },
   {
     "key": "add_to_next_box",
@@ -108,6 +114,7 @@ export const mockIntegrations = () => [
     "connected": true,
     "tools": [
       "skip_subscription",
+      "pause_subscription",
       "cancel_subscription",
       "add_to_next_box"
     ]

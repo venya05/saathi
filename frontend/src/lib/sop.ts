@@ -102,6 +102,6 @@ export function connectSop(area: string | null, h: SopSocketHandlers): SopSocket
 
 export const GROUPS = ['Orders', 'Subscriptions', 'Returns and refunds', 'Sales']
 export const ALL_TOOLS = [
-  'get_orders', 'search_policy', 'update_address', 'create_return', 'skip_subscription', 'cancel_subscription', 'add_to_next_box',
+  'get_orders', 'search_policy', 'update_address', 'create_return', 'skip_subscription', 'pause_subscription', 'cancel_subscription', 'add_to_next_box',
   'refund_order', 'send_replacement', 'create_cod_order', 'send_payment_link', 'send_otp', 'verify_otp', 'send_followup', 'create_ticket', 'handoff_to_human',
 ]

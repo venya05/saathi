@@ -172,11 +172,14 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str, his
     }
 
 
-async def get(range_: str) -> dict[str, Any]:
+async def get(range_: str, real_only: bool = False) -> dict[str, Any]:
+    """real_only: leave the seeded sample calls (is_sample) out of every number and list."""
     since = cutoff_ms(range_)
     col = store.db().collection("calls")
     look_back = since - REPEAT_WINDOW_DAYS * 86_400_000
     history = [d.to_dict() async for d in col.where(filter=FieldFilter("started_at", ">=", look_back)).stream()]
+    if real_only:
+        history = [c for c in history if not is_sample(c)]
     records = [c for c in history if int(c.get("started_at") or 0) >= since]
     cfg = await store.config_snapshot()
     human = float(cfg["limits"].get("human_cost_per_resolved_inr") or HUMAN_COST_PER_RESOLVED_INR)
@@ -186,4 +189,6 @@ async def get(range_: str) -> dict[str, Any]:
                         if (d.to_dict() or {}).get("decision") == "queued")
     except Exception:
         approvals = None  # fall back to the per-call counts
-    return build(records, approvals, range_, history=history, human_cost_inr=human)
+    out = build(records, approvals, range_, history=history, human_cost_inr=human)
+    out["real_only"] = real_only
+    return out

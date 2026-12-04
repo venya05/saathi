@@ -438,10 +438,10 @@ async def get_audit(call_id: str = "", limit: int = 50):
 
 
 @app.get("/api/dashboard")
-async def get_dashboard(range: str = "today"):  # noqa: A002 (query name from the API contract)
+async def get_dashboard(range: str = "today", real_only: str = ""):  # noqa: A002 (query name from the API contract)
     if range not in dashboard.RANGES:
         raise HTTPException(400, f"range must be one of {list(dashboard.RANGES)}")
-    return await dashboard.get(range)
+    return await dashboard.get(range, real_only=real_only.strip().lower() in ("1", "true", "yes"))
 
 
 # ---------------------------------------------------------------- REST: Test Call Lab (FR7)

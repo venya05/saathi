@@ -8,7 +8,7 @@ import { mockIntegrations, mockSettings } from '../mocks/settings'
 
 type Row = { key: string; label: string; tool: string; mode: Mode }
 type Integration = { connector: string; name: string; connected: boolean; tools: string[] }
-type Limits = { refund_auto_max_inr: number; otp_required_for: string[]; dispute_words: string[]; published_at?: number }
+type Limits = { refund_auto_max_inr: number; otp_required_for: string[]; dispute_words: string[]; human_cost_per_resolved_inr?: number; published_at?: number }
 type Settings = { tools: Row[]; limits: Limits; published_at?: number }
 
 const MODES: [Mode, string, string][] = [
@@ -45,6 +45,7 @@ export default function Settings() {
   const [modes, setModes] = useState<Record<string, Mode>>({})
   const [connected, setConnected] = useState<Record<string, boolean>>({})
   const [limitText, setLimitText] = useState('')
+  const [humanText, setHumanText] = useState('')   // dashboard assumption, not a safety limit
   const [busy, setBusy] = useState(false)
   const [msg, setMsg] = useState<{ ok: boolean; text: string } | null>(null)
   const [customNote, setCustomNote] = useState(false)
@@ -61,6 +62,7 @@ export default function Settings() {
         setModes(Object.fromEntries(settings.tools.map((r) => [r.key, r.mode])))
         setConnected(Object.fromEntries(integrations.map((i) => [i.connector, i.connected])))
         setLimitText(String(settings.limits.refund_auto_max_inr))
+        setHumanText(settings.limits.human_cost_per_resolved_inr != null ? String(Math.round(settings.limits.human_cost_per_resolved_inr)) : '')
       })
       .catch((e: Error) => alive && setMsg({ ok: false, text: `Could not load settings: ${e.message}` }))
     return () => { alive = false }
@@ -77,15 +79,21 @@ export default function Settings() {
   const modeChanges = settings.tools.filter((r) => modes[r.key] !== r.mode)
   const connChanges = integrations.filter((i) => connected[i.connector] !== i.connected)
   const limitChanged = limitValid && limit !== settings.limits.refund_auto_max_inr
-  const changes = modeChanges.length + connChanges.length + (limitChanged ? 1 : 0)
+  const human = Number(humanText)
+  const humanShown = settings.limits.human_cost_per_resolved_inr != null   // older backends don't send it: hide the field
+  const humanValid = !humanShown || (humanText.trim() !== '' && Number.isFinite(human) && human >= 0 && human <= 10000)
+  const humanChanged = humanShown && humanValid && human !== Math.round(settings.limits.human_cost_per_resolved_inr!)
+  const limitBody = { ...(limitChanged ? { refund_auto_max_inr: limit } : {}), ...(humanChanged ? { human_cost_per_resolved_inr: human } : {}) }
+  const changes = modeChanges.length + connChanges.length + (limitChanged ? 1 : 0) + (humanChanged ? 1 : 0)
 
   async function publish() {
     if (!limitValid) { setMsg({ ok: false, text: 'Enter a refund limit between ₹0 and ₹1,00,000.' }); return }
+    if (!humanValid) { setMsg({ ok: false, text: 'Enter a human cost per resolved call between ₹0 and ₹10,000.' }); return }
     setBusy(true); setMsg(null)
     if (sample) {
       // No backend: apply in this tab only, so the demo flow still shows modes changing.
       setSaved({
-        settings: { ...settings, tools: settings.tools.map((r) => ({ ...r, mode: modes[r.key] })), limits: { ...settings.limits, refund_auto_max_inr: limitValid ? limit : settings.limits.refund_auto_max_inr }, published_at: Date.now() },
+        settings: { ...settings, tools: settings.tools.map((r) => ({ ...r, mode: modes[r.key] })), limits: { ...settings.limits, ...limitBody }, published_at: Date.now() },
         integrations: integrations.map((i) => ({ ...i, connected: connected[i.connector] })),
       })
       setMsg({ ok: true, text: `Published ${changes} change${changes === 1 ? '' : 's'} (sample data: the backend is not running).` })
@@ -96,7 +104,7 @@ export default function Settings() {
       await Promise.all([
         ...modeChanges.map((r) => api(`/api/settings/tools/${r.key}`, { method: 'PUT', body: JSON.stringify({ mode: modes[r.key] }) })),
         ...connChanges.map((i) => api(`/api/integrations/${i.connector}`, { method: 'PUT', body: JSON.stringify({ connected: connected[i.connector] }) })),
-        ...(limitChanged ? [api('/api/settings/limits', { method: 'PUT', body: JSON.stringify({ refund_auto_max_inr: limit }) })] : []),
+        ...(limitChanged || humanChanged ? [api('/api/settings/limits', { method: 'PUT', body: JSON.stringify(limitBody) })] : []),
       ])
       await api('/api/settings/publish', { method: 'POST' })
       setMsg({ ok: true, text: `Published ${changes} change${changes === 1 ? '' : 's'}. Saathi uses them from the next action, on live calls too.` })
@@ -220,6 +228,15 @@ export default function Settings() {
             <div style={{ marginTop: 8, color: '#3A4152' }}>Upset twice · dispute words · no SOP for the request</div>
             <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Dispute words: {settings.limits.dispute_words.join(', ')}</div>
           </div>
+          {humanShown && (
+            <div style={card}>
+              <label htmlFor="human-cost" style={{ fontSize: 14, fontWeight: 600 }}>A person's cost per resolved call</label>
+              <input id="human-cost" type="text" inputMode="numeric" value={humanText ? (humanValid ? inr(human) : humanText) : ''} placeholder="₹60"
+                onChange={(e) => setHumanText(e.target.value.replace(/[^\d]/g, ''))} aria-invalid={!humanValid}
+                style={{ width: '100%', marginTop: 8, minHeight: 44, border: `1px solid ${humanValid ? '#C3CADB' : 'var(--red-2)'}`, borderRadius: 10, padding: '0 12px', font: "15px 'Inter', sans-serif" }} />
+              <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 6 }}>Salary and overhead. Used only for the Dashboard's “Saathi vs a person” comparison.</div>
+            </div>
+          )}
         </div>
       </section>
     </main>

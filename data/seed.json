@@ -1,5 +1,5 @@
 {
-  "_note": "Fictional demo data for the NutriPunch brand. Not real customers.",
+  "_note": "Fictional demo data for the NutriPunch brand. Not real customers. Order/subscription dates are offsets in days from today (resolved when read, see backend/app/clock.py).",
   "customers": [
     {
       "id": "c01",
@@ -177,7 +177,7 @@
       "payment": "COD",
       "courier": "Delhivery",
       "return_status": null,
-      "delivered_on": "2026-11-12"
+      "delivered_offset_days": -20
     },
     {
       "id": "4401",
@@ -195,7 +195,7 @@
       "payment": "UPI",
       "courier": "Blue Dart",
       "return_status": null,
-      "eta": "2026-12-04"
+      "eta_offset_days": 2
     },
     {
       "id": "4402",
@@ -213,7 +213,7 @@
       "payment": "UPI",
       "courier": "Ecom Express",
       "return_status": null,
-      "eta": "2026-12-03"
+      "eta_offset_days": 1
     },
     {
       "id": "4403",
@@ -231,7 +231,7 @@
       "payment": "COD",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-29"
+      "delivered_offset_days": -3
     },
     {
       "id": "4404",
@@ -249,7 +249,7 @@
       "payment": "UPI",
       "courier": "Delhivery",
       "return_status": null,
-      "eta": "2026-12-05"
+      "eta_offset_days": 3
     },
     {
       "id": "4405",
@@ -267,7 +267,7 @@
       "payment": "UPI",
       "courier": "Blue Dart",
       "return_status": null,
-      "eta": "2026-12-04"
+      "eta_offset_days": 2
     },
     {
       "id": "4406",
@@ -285,7 +285,7 @@
       "payment": "COD",
       "courier": "Ecom Express",
       "return_status": null,
-      "eta": "2026-12-03"
+      "eta_offset_days": 1
     },
     {
       "id": "4407",
@@ -303,7 +303,7 @@
       "payment": "UPI",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-21"
+      "delivered_offset_days": -11
     },
     {
       "id": "4408",
@@ -321,7 +321,7 @@
       "payment": "UPI",
       "courier": "Delhivery",
       "return_status": null,
-      "eta": "2026-12-06"
+      "eta_offset_days": 4
     },
     {
       "id": "4409",
@@ -339,7 +339,7 @@
       "payment": "COD",
       "courier": "Blue Dart",
       "return_status": null,
-      "eta": "2026-12-05"
+      "eta_offset_days": 3
     },
     {
       "id": "4410",
@@ -357,7 +357,7 @@
       "payment": "UPI",
       "courier": "Ecom Express",
       "return_status": null,
-      "delivered_on": "2026-11-24"
+      "delivered_offset_days": -8
     },
     {
       "id": "4411",
@@ -375,7 +375,7 @@
       "payment": "UPI",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-27"
+      "delivered_offset_days": -5
     },
     {
       "id": "4412",
@@ -393,7 +393,7 @@
       "payment": "COD",
       "courier": "Delhivery",
       "return_status": null,
-      "eta": "2026-12-06"
+      "eta_offset_days": 4
     },
     {
       "id": "4413",
@@ -411,7 +411,7 @@
       "payment": "UPI",
       "courier": "Blue Dart",
       "return_status": null,
-      "eta": "2026-12-04"
+      "eta_offset_days": 2
     },
     {
       "id": "4414",
@@ -429,7 +429,7 @@
       "payment": "UPI",
       "courier": "Ecom Express",
       "return_status": null,
-      "eta": "2026-12-03"
+      "eta_offset_days": 1
     },
     {
       "id": "4415",
@@ -447,7 +447,7 @@
       "payment": "COD",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-30"
+      "delivered_offset_days": -2
     },
     {
       "id": "4416",
@@ -465,7 +465,7 @@
       "payment": "UPI",
       "courier": "Delhivery",
       "return_status": null,
-      "eta": "2026-12-06"
+      "eta_offset_days": 4
     },
     {
       "id": "4417",
@@ -483,7 +483,7 @@
       "payment": "UPI",
       "courier": "Blue Dart",
       "return_status": null,
-      "eta": "2026-12-03",
+      "eta_offset_days": 1,
       "eta_note": "tomorrow evening"
     },
     {
@@ -502,7 +502,7 @@
       "payment": "COD",
       "courier": "Ecom Express",
       "return_status": null,
-      "eta": "2026-12-04"
+      "eta_offset_days": 2
     },
     {
       "id": "4419",
@@ -520,7 +520,7 @@
       "payment": "UPI",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-18"
+      "delivered_offset_days": -14
     },
     {
       "id": "3982",
@@ -543,7 +543,7 @@
       "courier": "Ecom Express",
       "return_status": null,
       "note": "box arrived damaged",
-      "delivered_on": "2026-11-30"
+      "delivered_offset_days": -2
     },
     {
       "id": "4420",
@@ -561,7 +561,7 @@
       "payment": "UPI",
       "courier": "Delhivery",
       "return_status": null,
-      "eta": "2026-12-05"
+      "eta_offset_days": 3
     },
     {
       "id": "4421",
@@ -579,7 +579,7 @@
       "payment": "COD",
       "courier": "Shadowfax",
       "return_status": null,
-      "delivered_on": "2026-11-29"
+      "delivered_offset_days": -3
     }
   ],
   "subscriptions": [
@@ -589,7 +589,7 @@
       "product_id": "p03",
       "price_inr": 899,
       "frequency": "monthly",
-      "next_charge": "2026-12-10",
+      "next_charge_offset_days": 8,
       "status": "active",
       "next_box_addons": []
     },
@@ -599,7 +599,7 @@
       "product_id": "p04",
       "price_inr": 699,
       "frequency": "monthly",
-      "next_charge": "2026-12-15",
+      "next_charge_offset_days": 13,
       "status": "active",
       "next_box_addons": []
     },
@@ -609,7 +609,7 @@
       "product_id": "p01",
       "price_inr": 2299,
       "frequency": "every_2_months",
-      "next_charge": "2026-12-20",
+      "next_charge_offset_days": 18,
       "status": "active",
       "next_box_addons": []
     },
@@ -619,7 +619,7 @@
       "product_id": "p05",
       "price_inr": 549,
       "frequency": "monthly",
-      "next_charge": "2026-12-05",
+      "next_charge_offset_days": 3,
       "status": "paused",
       "next_box_addons": []
     }

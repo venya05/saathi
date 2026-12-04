@@ -55,7 +55,7 @@ RUNTIME_CONFIG = {
     "max_instances": 1,
     "resource_limits": {"cpu": "1", "memory": "1Gi"},
     "container_concurrency": 3,  # docs: 2 x cpu + 1
-    "labels": {"app": "saathi", "teardown": "2026-12-13"},
+    "labels": {"app": "saathi", "teardown": "2026-12-21"},
 }
 
 ENV = {  # not secrets; Gemini goes through Vertex AI with the runtime identity (no API key)

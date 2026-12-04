@@ -71,8 +71,8 @@ PERSONAS: list[dict[str, Any]] = [
         "phone": "+919811100045", "lang": "hindi", "voice": "Fenrir", "gender": "male",
         "sops": ["subscriptions"],
         "brief": (
-            "You are Arjun Mehta from Delhi. Speak Hindi. You got a reminder that ₹2,299 will be charged on 20 "
-            "December and you forgot you had a subscription. Ask what it is for. If offered a skip, accept skipping "
+            "You are Arjun Mehta from Delhi. Speak Hindi. You got a reminder that ₹2,299 will be charged in a "
+            "couple of weeks and you forgot you had a subscription. Ask what it is for. If offered a skip, accept skipping "
             "the next delivery once. You do not want to cancel."
         ),
         "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
@@ -175,7 +175,7 @@ PERSONAS += [
         "sops": ["returns"],
         "brief": (
             "You are Snehal Patil from Pune. Speak Marathi (everyday Marathi with English words like return, "
-            "pickup). Your Electrolyte Mix (order #4421, delivered on 29 November) is unopened and you want to "
+            "pickup). Your Electrolyte Mix (order #4421, delivered three days ago) is unopened and you want to "
             "return it. Accept the first pickup slot offered. If asked for an SMS code, read it digit by digit."
         ),
         "expect": {"tools": [{"tool": "create_return", "status": ["done"]}], "handoff": False},

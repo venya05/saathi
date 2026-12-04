@@ -12,7 +12,8 @@ STATUS_WORDS = {"placed": "placed, not packed yet", "packed": "packed, waiting f
 
 
 def today() -> date:
-    return date.today()
+    from ..clock import today as _today  # IST, pinnable with SAATHI_TODAY
+    return _today()
 
 
 def day_words(iso: str | None) -> str:

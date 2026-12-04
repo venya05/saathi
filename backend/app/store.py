@@ -10,7 +10,7 @@ from typing import Any
 from google.cloud import firestore
 from google.cloud.firestore_v1.base_query import FieldFilter
 
-from . import config
+from . import clock, config
 
 
 @lru_cache
@@ -28,10 +28,10 @@ async def get_customer_by_phone(phone: str) -> dict[str, Any] | None:
 async def _by_customer(coll: str, customer_id: str) -> list[dict[str, Any]]:
     key = f"{coll}:{customer_id}"
     hit = _cget(key, None)
-    if hit is not None:
-        return [dict(x) for x in hit]
-    q = db().collection(coll).where(filter=FieldFilter("customer_id", "==", customer_id))
-    return [dict(x) for x in _cput(key, [d.to_dict() async for d in q.stream()])]
+    if hit is None:
+        q = db().collection(coll).where(filter=FieldFilter("customer_id", "==", customer_id))
+        hit = _cput(key, [d.to_dict() async for d in q.stream()])
+    return [clock.resolve(coll, x) for x in hit]  # dates from offsets at READ time (the cache keeps offsets)
 
 
 # Read cache: keeps Firestore round trips out of the voice turn. Static knowledge expires after
@@ -153,7 +153,7 @@ async def get_doc(coll: str, doc_id: str) -> dict[str, Any] | None:
     data = snap.to_dict() if snap.exists else None
     if coll == "sops":
         _cput(f"sops:{doc_id}", data or {})
-    return data
+    return clock.resolve(coll, data)
 
 
 async def update_doc(coll: str, doc_id: str, patch: dict[str, Any]) -> None:

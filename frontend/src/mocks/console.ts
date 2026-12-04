@@ -65,7 +65,7 @@ function start() {
   // ---- Call 1: Ramesh, Hinglish. Ends waiting on the supervisor's Approve.
   play([
     [0, () => emit({ type: 'call_started', call: calls[R] })],
-    [100, () => emit({ type: 'memory', call_id: R, source: 'memory bank', items: ['Prefers Hinglish', '3 orders', 'Last call 12 Nov about a late delivery'] })],
+    [100, () => emit({ type: 'memory', call_id: R, source: 'Memory Bank', source_code: 'memory_bank', items: ['Prefers Hinglish', '3 orders', 'Last call 12 Nov about a late delivery'] })],
     [300, () => turn(R, 'r1', 'agent', 'Namaste Ramesh ji. Yeh call record ho rahi hai, aur main NutriPunch ki AI assistant Saathi hoon. Boliye, kya madad karun?',
       'Namaste Ramesh. This call is recorded, and I am Saathi, NutriPunch’s AI assistant. How can I help?', 'hinglish')],
     [1800, () => turn(R, 'r2', 'customer', 'Mera order kab aayega?', 'When will my order arrive?', 'hinglish')],
@@ -90,7 +90,7 @@ function start() {
   // ---- Call 2: Priya, Tamil-English. Ends waiting for a person (Copilot).
   play([
     [600, () => emit({ type: 'call_started', call: calls[P] })],
-    [100, () => emit({ type: 'memory', call_id: P, source: 'memory bank', items: ['Prefers Tamil-English', 'Subscribed since March', 'Last box: order #3982'] })],
+    [100, () => emit({ type: 'memory', call_id: P, source: 'Memory Bank', source_code: 'memory_bank', items: ['Prefers Tamil-English', 'Subscribed since March', 'Last box: order #3982'] })],
     [300, () => turn(P, 'p1', 'agent', 'Vanakkam Priya. Indha call record aagudhu, naan NutriPunch-oda AI assistant Saathi. Sollunga, enna help venum?',
       'Hello Priya. This call is recorded; I am Saathi, NutriPunch’s AI assistant. Tell me, how can I help?', 'tamil-english')],
     [1800, () => turn(P, 'p2', 'customer', 'Subscription cancel pannunga, too much stock irukku.', 'Please cancel my subscription, I have too much stock.', 'tamil-english')],

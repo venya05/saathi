@@ -139,7 +139,8 @@ function Transcript({ call }: { call: CallView }) {
       {call.memory.length > 0 && (
         <div style={{ fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '10px 12px' }}>
           <strong>Memory:</strong> {call.memory.join(' · ')}
-          {call.memorySource === 'memory bank' && <span style={{ color: 'var(--muted)' }}> · from Memory Bank</span>}
+          {call.memorySource === 'memory_bank' ? <span style={{ color: 'var(--muted)' }}> · from Memory Bank</span>
+            : call.memorySource === 'local' ? <span style={{ color: 'var(--muted)' }}> · from local memory (Memory Bank fallback)</span> : null}
         </div>
       )}
       {call.otp && (

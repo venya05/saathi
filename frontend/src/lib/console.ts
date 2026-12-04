@@ -4,7 +4,7 @@ import { requestCode } from './access'
 import { USE_MOCKS } from './mock'
 import { getIdentity, subscribeIdentity } from './identity'
 import { sendMockConsole, subscribeMockConsole } from '../mocks/console'
-import { wsUrl, WS_ACCESS_CODE, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type Mood, type Role, type ToolCall } from './ws'
+import { wsUrl, WS_ACCESS_CODE, type Approval, type AuditEntry, type CallSummary, type ConsoleClientMsg, type ConsoleServerMsg, type MemorySource, type Mood, type Role, type ToolCall, memorySource } from './ws'
 
 export type Turn = {
   kind: 'turn'; seq: number; turn_id: string; role: Role; text: string; text_en?: string; lang?: string
@@ -19,7 +19,7 @@ export type CallView = {
   items: Record<string, Item>     // keyed by turn_id / tool id / followup seq
   otp?: { code: string; channel: string; sent_at: number; verified?: boolean }
   memory: string[]
-  memorySource?: string
+  memorySource?: MemorySource | null
   signals?: { mood: Mood; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
   brief?: Extract<ConsoleServerMsg, { type: 'copilot_brief' }>
   /** Whispers to me, the teammate who took over (newest last). Live only; the server never replays them. */
@@ -110,7 +110,7 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
     case 'otp_status':
       return patchCall(s, m.call_id, (c) => ({ ...c, otp: c.otp && { ...c.otp, verified: m.verified } }))
     case 'memory':
-      return patchCall(s, m.call_id, (c) => ({ ...c, memory: m.items, memorySource: m.source }))
+      return patchCall(s, m.call_id, (c) => ({ ...c, memory: m.items, memorySource: memorySource(m) }))
     case 'signals':
       return patchCall(s, m.call_id, (c) => ({ ...c, signals: { mood: m.mood, dispute_risk: m.dispute_risk, dispute_words: m.dispute_words } }))
     case 'copilot_brief':

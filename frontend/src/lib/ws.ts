@@ -63,7 +63,8 @@ export type ConsoleServerMsg =
   | { type: 'approval_resolved'; approval_id: string; call_id?: string; decision: 'approved' | 'rejected'; by: string }
   | { type: 'otp_sent'; call_id: string; code: string; channel: string; expires_s: number }
   | { type: 'otp_status'; call_id: string; verified: boolean }
-  | { type: 'memory'; call_id: string; items: string[]; source?: string }
+  // source is a display label ("Memory Bank" | "memory (local)" | "customer record"); source_code is the stable code.
+  | { type: 'memory'; call_id: string; items: string[]; source?: string; source_code?: MemorySource }
   | { type: 'signals'; call_id: string; mood: Mood; negative_streak: number; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
   | { type: 'copilot_brief'; call_id: string; phase?: 'waiting' | 'active'; summary: string; suggested_reply: string; suggested_reply_en?: string; suggested_policy?: string | null; prepared_action?: { tool: string; args: Record<string, unknown>; label: string } | null; trigger: string }
   | { type: 'followup'; call_id: string; channel: string; text: string; ts: number }
@@ -71,6 +72,17 @@ export type ConsoleServerMsg =
   | { type: 'ack'; req: string; ok: boolean; error?: string }
   // Whisper for the teammate who took over (only their console gets it; never replayed). Text or voice.
   | { type: 'whisper'; call_id: string; from: string; from_role?: string; target: 'agent'; ts: number; text?: string; audio?: string; rate?: number; duration_s?: number }
+
+export type MemorySource = 'memory_bank' | 'local' | 'customer_record'
+
+/** Where the caller's memory came from: the stable code if the server sends it, else the label (any case). */
+export function memorySource(m: { source?: string; source_code?: string }): MemorySource | null {
+  const v = (m.source_code || m.source || '').trim().toLowerCase().replace(/[\s-]+/g, '_')
+  if (v === 'memory_bank') return 'memory_bank'
+  if (v === 'local' || v === 'memory_(local)' || v.includes('local')) return 'local'
+  if (v === 'customer_record') return 'customer_record'
+  return null
+}
 
 export type WhisperTarget = 'saathi' | 'agent'
 

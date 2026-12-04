@@ -172,7 +172,7 @@ Session 1 owns backend/, infra/, insights_agent/, sop_manager/, testlab/, data/.
 ## 6. Guardrails
 - Permission check lives in the tool layer; the prompt can never bypass Approval/Off.
 - Cloud Run max instances 2; 5-minute call cap; Test Call Lab runs sparingly (2 Live sessions each).
-- Delete the Agent Runtime deployment and stop services after judging (13 Dec).
+- Finale is 18–19 Dec. Delete the Agent Runtime deployments and stop services on 21 Dec (`infra/teardown.sh`); keep the demo working through 20 Dec.
 - Keep secrets in Secret Manager; never commit keys.
 
 ## 7. Done means

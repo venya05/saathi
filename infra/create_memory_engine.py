@@ -24,7 +24,7 @@ MODELS = f"projects/{PROJECT}/locations/{LOCATION}/publishers/google/models"
 
 CONFIG = {
     "display_name": DISPLAY_NAME,
-    "description": "Saathi caller memory (Memory Bank) + call sessions. Fictional demo data. Delete after 13 Dec 2026.",
+    "description": "Saathi caller memory (Memory Bank) + call sessions. Fictional demo data. Delete after 21 Dec 2026.",
     "labels": {"app": "saathi", "teardown": "2026-12-13"},
     "context_spec": {"memory_bank_config": {
         "generation_config": {"model": f"{MODELS}/gemini-3.5-flash"},

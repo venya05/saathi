@@ -8,7 +8,7 @@
 | `create_memory_engine.py` | One Agent Runtime instance `saathi-memory`, no code: Memory Bank (Flash + text-embedding-005, 30-day TTL) + Sessions. Prints `AGENT_ENGINE_ID` | small (memory generation tokens); asks |
 | `../insights_agent/deploy.py` | Insights agent (`--agent sop_manager` for the SOP Manager) to Agent Runtime: min 0 / max 1, 1 vCPU / 1 GiB, as `saathi-agents@` (or `--agent-identity`) | per request only; asks |
 | `../insights_agent/register_gemini_enterprise.py` | Adds a deployed agent to the Gemini Enterprise app "Saathi Insights" (`--list` is read-only) | free; asks |
-| `teardown.sh` | 13 Dec: force-deletes every `saathi*` Agent Runtime instance, the Cloud Run service, Artifact Registry repo, staging bucket; disables Hosting | — ; asks |
+| `teardown.sh` | 21 Dec (after the 18–19 Dec finale): force-deletes every `saathi*` Agent Runtime instance, the Cloud Run service, Artifact Registry repo, staging bucket; disables Hosting | — ; asks |
 
 Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (with `AGENT_ENGINE_ID`) → `deploy_frontend.sh`
 → `insights_agent/deploy.py` (+ `--agent sop_manager`) → `register_gemini_enterprise.py`. Python scripts run from
@@ -36,7 +36,7 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
   the control point for every tool call (CLAUDE.md fallback). Run the two Agent Runtime agents with their own Agent
   Identity, so their BigQuery/Firestore access is granted to the agent principal rather than a shared key.
 
-## Cleanup list: created resources (delete after judging, 13 Dec; `infra/teardown.sh` covers all of these)
+## Cleanup list: created resources (delete after the finale, 21 Dec; finale is 18–19 Dec; `infra/teardown.sh` covers all of these)
 
 | Created | Resource | How to delete |
 |---|---|---|

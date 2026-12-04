@@ -1,5 +1,5 @@
 #!/usr/bin/env bash
-# After judging (13 Dec, CLAUDE.md §6): delete everything that can cost money. Lists first, then asks.
+# After the finale (18–19 Dec) — run on 21 Dec (CLAUDE.md §6): delete everything that can cost money. Lists first, then asks.
 #   - Agent Runtime instances named saathi-* (Insights agent, SOP Manager, Memory Bank + Sessions), with their
 #     memories and sessions (force delete)
 #   - Cloud Run service saathi-backend, its images in Artifact Registry, and the deploy staging bucket

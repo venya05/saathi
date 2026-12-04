@@ -1,6 +1,7 @@
 // Dashboard. Ports design/mockups/Dashboard.dc.html; LIVE data from GET /api/dashboard?range= (docs/API.md).
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
-import { LANG_LABEL } from '../lib/console'
+import { LANG_LABEL, mmss } from '../lib/console'
+import { costInr, fmtInr, INR_PER_USD, isResolved, savedFromOutcome } from '../lib/money'
 import { api } from '../lib/ws'
 
 export type DashboardData = {
@@ -9,7 +10,11 @@ export type DashboardData = {
   reasons: { reason: string; label: string; count: number }[]
   languages: { lang: string; label: string; count: number }[]
   retention: { requests: number; saved: number; cancelled: number; top_reason: string | null }
-  recent: { call_id: string; name: string; lang: string; reason: string; handled_by: string; outcome: string; duration_s: number; date: string }[]
+  recent: {
+    call_id: string; name: string; lang: string; reason: string; handled_by: string; outcome: string; duration_s: number; date: string
+    // Per-call money, when the server sends it (otherwise saved comes from the "Saved ₹…" outcome).
+    cost_usd?: number | null; cost_inr?: number | null; resolved?: boolean | null; saved_inr?: number | null; upsell_inr?: number | null
+  }[]
 }
 type Range = 'today' | '7d' | '30d'
 
@@ -143,15 +148,19 @@ function Body({ d }: { d: DashboardData }) {
       <section aria-labelledby="recent-h" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 18 }}>
         <h2 id="recent-h" style={{ margin: '0 0 12px', fontSize: 16 }}>Recent calls</h2>
         <div style={{ overflowX: 'auto' }}>
-          <table style={{ width: '100%', minWidth: 640, borderCollapse: 'collapse', fontSize: 14 }}>
+          <table style={{ width: '100%', minWidth: 900, borderCollapse: 'collapse', fontSize: 14 }}>
             <thead>
               <tr style={{ textAlign: 'left', color: 'var(--muted)', fontSize: 12, textTransform: 'uppercase', letterSpacing: '0.04em' }}>
                 <th style={th}>Customer</th><th style={th}>Language</th><th style={th}>Reason</th><th style={th}>Handled by</th><th style={th}>Outcome</th>
+                <th style={th}>Duration</th><th style={th} title={`Gemini cost; USD converted at ₹${INR_PER_USD} per $1`}>Cost</th><th style={th}>Resolved</th><th style={th}>Saved</th>
               </tr>
             </thead>
             <tbody>
               {d.recent.map((c) => {
                 const [label, color] = OUTCOME[c.outcome] ?? [c.outcome, /saved|placed|refund/i.test(c.outcome) ? '#1E7A47' : undefined]
+                const cost = costInr(c)
+                const resolved = c.resolved ?? isResolved(c.outcome)
+                const saved = c.saved_inr ?? savedFromOutcome(c.outcome)
                 return (
                   <tr key={c.call_id} style={{ borderTop: '1px solid #EEF0F4' }}>
                     <td style={td}>{c.name}</td>
@@ -159,10 +168,17 @@ function Body({ d }: { d: DashboardData }) {
                     <td style={td}>{reasonLabel[c.reason] ?? c.reason}</td>
                     <td style={td}>{HANDLED[c.handled_by] ?? c.handled_by}</td>
                     <td style={{ ...td, color, fontWeight: color ? 600 : undefined }}>{label}</td>
+                    <td style={td}>{mmss(c.duration_s ?? 0)}</td>
+                    <td style={td}>{cost != null ? fmtInr(cost) : '—'}</td>
+                    <td style={{ ...td, color: resolved ? '#1E7A47' : resolved === false ? '#9A4A0E' : undefined }}>{resolved == null ? '—' : resolved ? 'Yes' : 'No'}</td>
+                    <td style={td}>
+                      {saved ? <span style={{ color: '#1E7A47', fontWeight: 600 }}>{fmtInr(saved)}</span> : '—'}
+                      {c.upsell_inr ? <div style={{ fontSize: 12, color: 'var(--muted)' }}>+ {fmtInr(c.upsell_inr)} upsell</div> : null}
+                    </td>
                   </tr>
                 )
               })}
-              {!d.recent.length && <tr><td colSpan={5} style={{ ...td, color: 'var(--muted)' }}>No calls yet.</td></tr>}
+              {!d.recent.length && <tr><td colSpan={9} style={{ ...td, color: 'var(--muted)' }}>No calls yet.</td></tr>}
             </tbody>
           </table>
         </div>

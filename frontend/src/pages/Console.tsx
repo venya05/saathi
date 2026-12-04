@@ -6,6 +6,7 @@ import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
 import { toBase64 } from '../lib/audio'
 import { MIC_RATE, useRecorder, WHISPER_MAX_S } from '../lib/voice'
 import { useIdentity } from '../lib/identity'
+import { callValue, costInr, fmtInr, INR_PER_USD, isResolved } from '../lib/money'
 import type { Approval, ConsoleClientMsg, WhisperTarget } from '../lib/ws'
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
@@ -102,7 +103,7 @@ function CallCard({ c, selected, now, onSelect }: { c: CallView; selected: boole
       <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 4 }}>{lang(s.lang)}{s.reason ? ` · ${s.reason}` : ''}</div>
       <div style={{ display: 'flex', gap: 6, marginTop: 10, flexWrap: 'wrap' }}>
         {s.ended ? (
-          <span style={pill('var(--muted)', 'var(--tint-grey)')}>Ended · {s.outcome === 'handed_off' ? 'handed off' : s.outcome}{s.cost_usd != null ? ` · $${s.cost_usd.toFixed(3)}` : ''}</span>
+          <span style={pill('var(--muted)', 'var(--tint-grey)')}>Ended · {s.outcome === 'handed_off' ? 'handed off' : s.outcome}{costInr(s) != null ? ` · ${fmtInr(costInr(s)!)}` : ''}</span>
         ) : (
           <>
             <span style={pill(color, bg)}>{label}</span>
@@ -156,7 +157,7 @@ function Transcript({ call }: { call: CallView }) {
           ? <div key={g[0].id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{g.map((c) => <ToolChip key={c.id} c={c} />)}</div>
           : <Row key={g.kind === 'turn' ? g.turn_id : `f${g.seq}`} item={g} consent={g === firstAgent} />)}
         {items.length === 0 && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Waiting for the first words…</p>}
-        {s.ended && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)', textAlign: 'center' }}>Call ended · {mmss(s.duration_s ?? 0)}{s.cost_usd != null ? ` · Gemini cost $${s.cost_usd.toFixed(3)}` : ''}</p>}
+        {s.ended && <CallTotals s={s} items={items} />}
       </div>
     </section>
   )
@@ -420,6 +421,30 @@ function AuditFeed({ state, callId }: { state: ConsoleState; callId: string }) {
           </li>
         ))}
       </ul>
+    </div>
+  )
+}
+
+/** After a call ends: what it cost, how long it took, whether it was resolved, and the money it kept or made. */
+function CallTotals({ s, items }: { s: CallView['summary']; items: Item[] }) {
+  const cost = costInr(s)
+  const resolved = isResolved(s.outcome)
+  const { saved, upsell } = callValue(items.filter((i): i is Chip => i.kind === 'tool'))
+  const cell = (label: string, value: string, color?: string, hint?: string) => (
+    <div title={hint} style={{ minWidth: 0 }}>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>{label}</div>
+      <div style={{ fontSize: 16, fontWeight: 700, color }}>{value}</div>
+    </div>
+  )
+  return (
+    <div role="group" aria-label="Call totals" style={{ borderTop: '1px solid var(--line)', paddingTop: 12, display: 'grid', gridTemplateColumns: 'repeat(4, minmax(0, 1fr))', gap: 10 }}>
+      {cell('Gemini cost', cost != null ? fmtInr(cost) : '—', undefined,
+        s.cost_usd != null ? `$${s.cost_usd.toFixed(4)} at ₹${INR_PER_USD} per $1` : 'The server sent no cost for this call')}
+      {cell('Duration', mmss(s.duration_s ?? 0))}
+      {cell('Resolved', resolved == null ? '—' : resolved ? 'Yes' : 'No', resolved ? 'var(--green)' : resolved === false ? 'var(--maroon)' : undefined,
+        s.outcome === 'handed_off' ? 'Handed to a person' : s.outcome === 'abandoned' ? 'The caller hung up' : undefined)}
+      {cell('Revenue saved', fmtInr(saved), saved ? 'var(--green)' : undefined, 'Kept by a retention offer instead of a cancel')}
+      {upsell > 0 && <div style={{ gridColumn: '1 / -1', fontSize: 12, color: 'var(--muted)' }}>Bonus: upsell {fmtInr(upsell)} (counted apart from revenue saved)</div>}
     </div>
   )
 }

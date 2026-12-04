@@ -196,3 +196,46 @@ async def all_policies() -> list[dict[str, Any]]:
 async def next_order_id() -> str:
     ids = [int(d.id) async for d in db().collection("orders").stream() if d.id.isdigit()]
     return str(max(ids, default=4419) + 1)
+
+
+# ---------------------------------------------------------------- refunds (idempotent, transactional)
+def refund_key(order_id: str) -> str:
+    """Idempotency key: at most one refund per order, whoever runs it (Auto, Approve, Copilot) and however often."""
+    return f"refund-{order_id}"
+
+
+async def refund_once(order_id: str, refund: dict[str, Any]) -> tuple[bool, dict[str, Any] | None]:
+    """Write `refund` onto orders/{order_id} and refunds/{refund_key} in ONE Firestore transaction.
+
+    Re-reads the order inside the transaction and aborts if it already has a refund or the idempotency doc
+    exists (a second approval, a double tap, a retry after a timeout). Returns (True, None) when this call
+    wrote the refund, (False, existing_refund) when it aborted."""
+    from google.cloud.firestore import async_transactional
+
+    order_ref = db().collection("orders").document(order_id)
+    key_ref = db().collection("refunds").document(refund_key(order_id))
+
+    @async_transactional
+    async def txn(transaction: Any) -> tuple[bool, dict[str, Any] | None]:
+        order_snap = await order_ref.get(transaction=transaction)
+        key_snap = await key_ref.get(transaction=transaction)
+        if not order_snap.exists:
+            return False, {"status": "order_missing"}
+        existing = (order_snap.to_dict() or {}).get("refund")
+        if existing or key_snap.exists:
+            return False, existing or key_snap.to_dict()
+        transaction.update(order_ref, {"refund": refund})
+        transaction.create(key_ref, {**refund, "order_id": order_id, "idempotency_key": refund_key(order_id)})
+        return True, None
+
+    from google.api_core.exceptions import Aborted
+
+    try:
+        out = await txn(db().transaction(max_attempts=10))
+    except Aborted:  # contention outlasted the retries: some other writer won. Report it if it did, else re-raise.
+        snap = await key_ref.get()
+        if not snap.exists:
+            raise
+        out = (False, snap.to_dict())
+    _cdrop("orders:")
+    return out

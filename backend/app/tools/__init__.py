@@ -105,6 +105,9 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
         return blocked(call, tc, d)
     if d.outcome == "allowed":
         result = await plan.execute()
+        if result.get("aborted"):  # execute() re-checked the data and refused (e.g. refund already exists)
+            call.emit_tool({**tc, "status": "error", "summary": result.get("summary", plan.summary)})
+            return result
         call.actions_done += 1
         call.emit_tool({**tc, "status": "done", "summary": result.get("summary", plan.summary)})
         return result

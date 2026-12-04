@@ -153,6 +153,10 @@ On connect the server sends a `snapshot`, then incremental events.
   "value_inr": 1798,            // saves / upsells / refunds, feeds revenue saved
   "agent_identity": "saathi-voice@nutripunch",   // identity used at the gateway / audit log
   "ts": 1764660000000 }
+// Refunds: refund_order only works on shipped/delivered orders (an unshipped order gets summary "#4417 not shipped ·
+// offer cancellation", status "error"). One refund per order: the action re-checks inside a Firestore transaction
+// (idempotency key refund-{order_id}) when it runs, so an Approve or a Copilot "run_prepared" that comes after the
+// order was already refunded gives status "error", summary "#3982 already refunded · nothing done"; nothing is paid twice.
 
 { "type": "approval_requested", "approval": Approval }
 { "type": "approval_resolved", "approval_id": "ap_3", "decision": "approved" | "rejected", "by": "supervisor" }

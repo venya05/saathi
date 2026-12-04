@@ -60,8 +60,14 @@ async def resolve(approval_id: str, decision: str, by: str = "supervisor", reaso
         "allowed" if decision == "approved" else "blocked", "approval", f"{by} {decision}" + (f": {reason}" if reason else ""),
         key=tc.get("action_key")))
 
-    if decision == "approved":
-        result = await plan.execute()
+    result = await plan.execute() if decision == "approved" else {}
+    if result.get("aborted"):  # execute() re-checked and refused (e.g. the order was refunded meanwhile)
+        call.emit_tool({**tc, "status": "error", "summary": result.get("summary", plan.summary)})
+        await call.customer_status("ai")
+        call.inject_after_turn(f"[System: '{approval.get('title', tool)}' was approved but NOT carried out: "
+                               f"{json.dumps(result, ensure_ascii=False)}. Explain this to the caller in their language "
+                               f"in one or two sentences.]")
+    elif decision == "approved":
         call.actions_done += 1
         call.emit_tool({**tc, "status": "approved", "summary": result.get("summary", plan.summary)})
         await call.customer_status("ai")

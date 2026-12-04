@@ -813,6 +813,7 @@
       "status": "live",
       "when_to_use": "Caller asks for a refund or about a refund's status.",
       "steps": [
+        "Check the order has shipped; if it hasn't, don't refund: offer to cancel it (create_ticket, tag order_cancellation)",
         "Apologise; for damage ask for a photo on the customer's channel",
         "Verify OTP",
         "Refund ≤ limit in Auto; above limit goes to Approval",
@@ -825,7 +826,8 @@
         "refund_order",
         "search_policy",
         "send_followup",
-        "handoff_to_human"
+        "handoff_to_human",
+        "create_ticket"
       ],
       "handoff_rules": [
         "dispute words",

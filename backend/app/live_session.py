@@ -445,6 +445,12 @@ class LiveCall:
         if not plan or not prepared:
             return False, "no prepared action"
         result = await plan.execute()
+        if result.get("aborted"):  # e.g. the order was refunded meanwhile: nothing done, keep the plan off
+            seg.update(plan=None)
+            self.emit_tool({"id": "tc_" + uuid.uuid4().hex[:6], "tool": prepared["tool"], "args": masked_args(prepared.get("args", {})),
+                            "mode": "copilot", "status": "error", "summary": result.get("summary", "not done"),
+                            "policy_id": None, "ts": int(time.time() * 1000)})
+            return False, result.get("summary") or "the action was not carried out"
         self.actions_done += 1
         seg["actions"].append(result.get("summary") or prepared.get("label") or prepared["tool"])
         seg.update(plan=None)

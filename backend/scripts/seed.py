@@ -12,7 +12,8 @@ Layout (doc id = natural id):
     glossary/{slug}  settings/{key}  integrations/{connector}
     calls/{id}  (30 synthetic past calls, source="seed")
     config/limits
-Runtime collections cleared by --reset: approvals, audit, otps, live_calls, followups, tickets, sop_audit.
+Runtime collections cleared by --reset: approvals, audit, otps, live_calls, followups, tickets, sop_audit,
+refunds (one idempotency doc per refunded order, refunds/refund-{order_id}).
 """
 from __future__ import annotations
 
@@ -44,7 +45,7 @@ LISTS = {
     "integrations": ("integrations", "connector"),
     "calls": ("calls", "id"),
 }
-RUNTIME = ["approvals", "audit", "otps", "live_calls", "followups", "tickets", "sop_audit"]
+RUNTIME = ["approvals", "audit", "otps", "live_calls", "followups", "tickets", "sop_audit", "refunds"]
 
 
 CANCEL_REASONS = ["too_much_product", "too_expensive", "forgot_charge"]

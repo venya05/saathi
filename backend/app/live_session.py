@@ -61,13 +61,14 @@ class Endpointer:
 
     Silence needed before we declare end of turn depends on how long they spoke: a short burst
     ("Mera...") is usually a mid-sentence pause, so it needs SHORT_UTTERANCE_SILENCE_MS; a full
-    sentence ends after ENDPOINT_SILENCE_MS.
+    sentence ends after ENDPOINT_SILENCE_MS. `hold_s` raises the minimum (OTP_SILENCE_MS while a code is read out).
     """
 
     def __init__(self, silence_ms: int, short_silence_ms: int, short_utterance_ms: int) -> None:
         self.silence_s = silence_ms / 1000
         self.short_silence_s = short_silence_ms / 1000
         self.short_utt_s = short_utterance_ms / 1000
+        self.hold_s = 0.0  # minimum silence for the current turn (raised while an OTP is being read out)
         self.noise = 200.0
         self.speaking = False
         self.speech_start = 0.0
@@ -87,7 +88,7 @@ class Endpointer:
         self.noise = self.noise * 0.95 + level * 0.05 if level < self.noise else self.noise * 0.995 + level * 0.005
         if self.speaking:
             spoke = self.last_voice - self.speech_start
-            need = self.short_silence_s if spoke < self.short_utt_s else self.silence_s
+            need = max(self.short_silence_s if spoke < self.short_utt_s else self.silence_s, self.hold_s)
             if now - self.last_voice >= need:
                 self.speaking = False
                 if spoke >= 0.2:  # ignore clicks / bumps
@@ -629,11 +630,12 @@ class LiveCall:
             input_audio_transcription=types.AudioTranscriptionConfig(custom_vocabulary=[g["term"] for g in glossary][:100] or None),
             output_audio_transcription=types.AudioTranscriptionConfig(),
             # Server VAD is the relaxed backstop; our endpointer drives fast end-of-turn. Start-of-speech
-            # stays HIGH so barge-in is fast; end-of-speech is LOW + 800 ms so mid-sentence pauses survive.
+            # stays HIGH so barge-in is fast; end-of-speech is LOW + SERVER_VAD_SILENCE_MS (1.5 s) so mid-sentence
+            # pauses and pauses between OTP digits survive.
             realtime_input_config=types.RealtimeInputConfig(automatic_activity_detection=types.AutomaticActivityDetection(
                 start_of_speech_sensitivity=types.StartSensitivity.START_SENSITIVITY_HIGH,
                 end_of_speech_sensitivity=types.EndSensitivity.END_SENSITIVITY_LOW,
-                prefix_padding_ms=40, silence_duration_ms=800)),
+                prefix_padding_ms=40, silence_duration_ms=config.SERVER_VAD_SILENCE_MS)),
         )
 
         # Connect the Live session now (pre-warm): ADK opens the Gemini websocket as soon as the
@@ -825,6 +827,7 @@ class LiveCall:
                 data = msg["bytes"]
                 self.in_audio_bytes += len(data)
                 self.queue.send_realtime(types.Blob(data=data, mime_type=mime))
+                ep.hold_s = config.OTP_SILENCE_MS / 1000 if self.otp_pending() else 0.0
                 ev = ep.feed(data, time.monotonic())
                 self._caller_ep_speaking = ep.speaking
                 if self.listeners and ep.speaking:
@@ -845,6 +848,12 @@ class LiveCall:
                         text="[System: the caller pressed 'Talk to a person'. Tell them, in their language, in one sentence, "
                              "that you are connecting a teammate now and to stay on the line.]")]))
                     await self.handoff("Caller asked for a person", trigger="caller_request")
+
+    def otp_pending(self) -> bool:
+        """An OTP was sent and the caller may be reading it out: not verified, not expired, not locked."""
+        from .tools.messaging import OTP_MAX_ATTEMPTS
+        otp = self.otp
+        return bool(otp) and not self.otp_verified and time.time() < otp["expires"] and otp["attempts"] < OTP_MAX_ATTEMPTS
 
     async def cap_timer(self) -> None:
         cap = config.CALL_MAX_SECONDS

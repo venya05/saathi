@@ -163,6 +163,9 @@ On connect the server sends a `snapshot`, then incremental events.
 
 { "type": "otp_sent", "call_id": "...", "code": "482913", "channel": "sms", "expires_s": 300 }
 { "type": "otp_status", "call_id": "...", "verified": true }
+// While a code is pending (sent, not verified, not expired, < 3 tries) the backend waits ~1.5 s of silence
+// (OTP_SILENCE_MS) before ending the caller's turn, so pauses between digits don't cut the code; normal (~0.4 s)
+// after verify/expiry. A partial code (< 6 digits) is not counted as a wrong try.
 
 { "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"],
   "source": "Memory Bank" | "memory (local)" | "customer record" }

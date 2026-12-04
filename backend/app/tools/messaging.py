@@ -37,7 +37,8 @@ async def send_otp(tool_context: ToolContext) -> Plan:
         if not call.dry_run:
             await store.set_doc("otps", call.call_id, {"hash": call.otp["hash"], "expires": call.otp["expires"]})
         return {"status": "sent", "to": mask_phone(phone),
-                "instruction": "Ask the caller to read out the 6-digit code from the SMS, then call verify_otp.",
+                "instruction": "Ask the caller to read out the 6-digit code from the SMS. Let them finish all 6 digits "
+                               "(they may pause between digits), then call verify_otp.",
                 "summary": f"OTP sent to {mask_phone(phone)}"}
 
     return Plan(execute=execute, summary=f"OTP to {mask_phone(phone)}")
@@ -60,6 +61,10 @@ async def verify_otp(tool_context: ToolContext, code: str) -> Plan:
             return {"status": "expired", "instruction": "Send a new code with send_otp.", "summary": "OTP expired"}
         if otp["attempts"] >= OTP_MAX_ATTEMPTS:
             return {"status": "locked", "instruction": "Too many wrong codes. Offer a teammate.", "summary": "OTP locked"}
+        if len(digits(code)) != 6:  # heard only part of it (a pause between digits): don't burn an attempt
+            return {"status": "incomplete", "heard_digits": len(digits(code)),
+                    "instruction": "You heard fewer than 6 digits. Ask the caller for the full 6-digit code again.",
+                    "summary": "OTP incomplete"}
         otp["attempts"] += 1
         ok = hashlib.sha256(digits(code).encode()).hexdigest() == otp["hash"]
         call.otp_verified = ok

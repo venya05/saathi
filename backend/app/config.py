@@ -42,6 +42,12 @@ ENDPOINT_SILENCE_MS = int(os.getenv("ENDPOINT_SILENCE_MS", "380"))
 # A burst shorter than this ("Mera...") is treated as a mid-sentence pause and needs a longer silence.
 SHORT_UTTERANCE_MS = int(os.getenv("SHORT_UTTERANCE_MS", "800"))
 SHORT_UTTERANCE_SILENCE_MS = int(os.getenv("SHORT_UTTERANCE_SILENCE_MS", "850"))
+# While an OTP is pending (sent, not verified, not expired/locked) the caller reads 6 digits with pauses between
+# them, so end of turn needs this much silence instead.
+OTP_SILENCE_MS = int(os.getenv("OTP_SILENCE_MS", "1500"))
+# Gemini's own VAD (the backstop) can't be changed mid-session, so it must wait at least OTP_SILENCE_MS, or it
+# would end the turn between digits. Normal turns are unaffected: the endpointer ends them after ENDPOINT_SILENCE_MS.
+SERVER_VAD_SILENCE_MS = int(os.getenv("SERVER_VAD_SILENCE_MS", str(max(OTP_SILENCE_MS, 800))))
 # Copilot: if no teammate takes over within this many seconds, Saathi comes back and offers a callback.
 COPILOT_NO_HUMAN_S = float(os.getenv("COPILOT_NO_HUMAN_S", "45"))
 

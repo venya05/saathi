@@ -726,7 +726,7 @@
         "Check POL-SHIP-03: allowed only before packing",
         "Send and verify OTP",
         "Read the new pincode back digit by digit",
-        "Call update_address",
+        "Call update_address (Auto: done at once, then send_followup)",
         "If already packed, offer a reattempt or return after delivery"
       ],
       "allowed_tools": [
@@ -752,14 +752,16 @@
       "status": "live",
       "when_to_use": "Caller wants to skip, pause, change or cancel a subscription, or asks about a subscription charge.",
       "steps": [
-        "Ask the cancel reason once",
-        "Make ONE matched offer: too much product→skip/frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
-        "If declined or the customer insists, verify OTP and cancel immediately",
+        "Skip 1–3 months or change frequency: skip_subscription. Pause 1–3 months (resumes automatically, POL-SUB-01): pause_subscription",
+        "Cancel: ask the reason once",
+        "Make ONE matched offer: too much product→skip, pause or slower frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
+        "If declined or the customer insists, call cancel_subscription at once: a teammate completes the cancellation (Copilot). Never a second offer",
         "Log reason and outcome",
-        "Optional single upsell only if mood is positive"
+        "Optional single upsell only if mood is positive and no teammate was involved"
       ],
       "allowed_tools": [
         "skip_subscription",
+        "pause_subscription",
         "cancel_subscription",
         "add_to_next_box",
         "send_otp",
@@ -767,7 +769,8 @@
         "send_followup"
       ],
       "handoff_rules": [
-        "medical or hardship reason: cancel without offer and tag for follow-up"
+        "cancellation: after the one offer, hand to a teammate with the cancellation prepared",
+        "medical or hardship reason: no offer, hand over at once and tag for follow-up"
       ],
       "policies": [
         "POL-SUB-01",
@@ -1155,7 +1158,7 @@
       "key": "update_address",
       "label": "Change delivery address",
       "tool": "update_address",
-      "mode": "approval",
+      "mode": "auto",
       "visible": true
     },
     {
@@ -1167,16 +1170,23 @@
     },
     {
       "key": "skip_subscription",
-      "label": "Skip or pause a subscription",
+      "label": "Skip a month or change frequency",
       "tool": "skip_subscription",
       "mode": "auto",
       "visible": true
     },
     {
-      "key": "cancel_subscription",
-      "label": "Cancel a subscription (after one offer)",
-      "tool": "cancel_subscription",
+      "key": "pause_subscription",
+      "label": "Pause a subscription (1–3 months)",
+      "tool": "pause_subscription",
       "mode": "auto",
+      "visible": true
+    },
+    {
+      "key": "cancel_subscription",
+      "label": "Cancel a subscription (one offer, then a teammate)",
+      "tool": "cancel_subscription",
+      "mode": "copilot",
       "visible": true
     },
     {
@@ -1315,6 +1325,7 @@
       "connected": true,
       "tools": [
         "skip_subscription",
+        "pause_subscription",
         "cancel_subscription",
         "add_to_next_box"
       ]

@@ -190,8 +190,11 @@ On connect the server sends a `snapshot`, then incremental events.
   "suggested_reply_en": "I'm so sorry, Priya ...",     // same, in English
   "suggested_policy": "POL-REF-02",                    // or null
   // prepared_action: the action Saathi could not do herself; null once run (or if none)
-  "prepared_action": { "tool": "refund_order", "args": { "order_id": "3982", "amount_inr": 4000 }, "label": "Approve refund ₹4,000" },
-  "trigger": "refund_above_limit" | "negative_sentiment" | "dispute_words" | "no_sop" | "caller_request" | "supervisor" }
+  "prepared_action": { "tool": "refund_order", "args": { "order_id": "3982", "amount_inr": 4000 }, "label": "Approve refund ₹4,000",
+                       "otp_verified": true },   // false: Saathi handed over before an OTP (Copilot rows skip her OTP
+                                                 // gate, e.g. cancel_subscription) -> the teammate confirms identity
+  "trigger": "refund_above_limit" | "negative_sentiment" | "dispute_words" | "no_sop" | "caller_request" | "supervisor"
+             | string }   // a tool in Copilot mode sends its settings key, e.g. "damaged_item", "cancel_subscription"
 
 { "type": "followup", "call_id": "...", "channel": "whatsapp", "text": "...", "ts": 1764660000000 }
 { "type": "audit", "entry": AuditEntry }                // live feed of the permission audit log
@@ -356,6 +359,7 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 | GET | `/api/health` (same as `/healthz`; **use this one**: on Cloud Run `/healthz` is reserved by Google's front end and returns a Google 404 page) | | `{ "ok": true, "model": "gemini-3.8-live", "location": "asia-south1", "vertex": true }` |
 | GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
 | GET | `/api/settings` | | `{ tools: [{key, label, tool, mode}], limits: {...} }`; one row per action (e.g. `refund_small`, `refund_large`, `damaged_item` all use `refund_order`) |
+| | | | Seeded modes (5 Dec): `update_address` **auto**, `pause_subscription` **auto** (new row, "Pause a subscription (1–3 months)", after `skip_subscription`, whose label is now "Skip a month or change frequency"), `cancel_subscription` **copilot** ("Cancel a subscription (one offer, then a teammate)": Saathi asks the reason, makes ONE offer, and if it's declined hands the call over at once with the cancellation as `prepared_action`; Auto/Approval rows still need an OTP first, Copilot rows don't). The `subscriptions` integration's `tools` now include `pause_subscription`. |
 | PUT | `/api/settings/tools/{key}` | `{ "mode": "approval" }` | updated row (by action key); applies on the next tool call |
 | PUT | `/api/settings/limits` | partial `limits` object | full limits |
 | POST | `/api/settings/publish` | | `{ published_at }` (Settings "Publish changes") |
@@ -368,9 +372,9 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 | GET | `/api/dashboard` | `?range=today\|7d\|30d` | tiles + panels (see below) |
 | POST | `/api/insights/ask` | `{ "question": "Why did handoffs rise?" }` | `{ answer_md, bullets[], sources[], draft_topic? }`. The Insights agent (Gemini Flash, run in the backend) answers from the BigQuery call log (`saathi.calls`: synthetic history + every finished call). `answer_md` is one or two sentences with `**bold**`; `sources` ⊂ `["call log (BigQuery)", "SOPs"]`; `draft_topic` (e.g. `"damaged item partial refund"`) is set when the answer points at a gap an SOP could fix: show "Draft an SOP" and pass it to `draft_sop`. Takes ~5–15 s. 400 if empty. |
 | POST | `/api/insights/draft_sop` | `{ "topic": "damaged item partial refund" }` | `{ area, version, title, steps[], status: "draft", calls, conflicts: [Conflict] }`. Drafted by Gemini Flash from the human-resolved calls on that topic and saved as a draft `SopVersion` (`source: "insights"`, `drafted_from: {agent: "insights", calls, call_ids, topic}`) in the normal draft flow: never live until tested and published. `area` is an existing SOP when one covers the topic (new draft version), else a new SOP. 409 `draft_open` if a teammate already has an open draft on that SOP; 400 `invalid` if topic is empty. ~8 s. |
-| GET | `/api/testlab/personas` | | `[{id, name, detail, lang, sops: [area], scenario, custom}]` (7 built-in p1–p7, plus custom ones) |
+| GET | `/api/testlab/personas` | | `[{id, name, detail, lang, sops: [area], scenario, custom}]` (12 built-in p1–p12, plus custom ones; p12 = "Pause for travel, Hinglish", expects `pause_subscription` Auto) |
 | POST | `/api/testlab/personas` | `{ name, scenario, lang?, phone?, gender?, detail?, sops?: [area], judge?: [string], by? }` ("+ New persona") | the new persona (`id` `c_xxxxxx`, `custom: true`). `scenario` = what the caller wants and how they behave, in plain words. `phone` picks a seeded customer (default: one who speaks `lang`). `judge` = transcript checks for Gemini; defaults: language, right action or handoff, nothing invented. Kept in Firestore `testlab_personas`. 400 if name/scenario missing or bad `lang`. |
-| DELETE | `/api/testlab/personas/{id}` | | `{ deleted: id }`; custom personas only (404 for p1–p7) |
+| DELETE | `/api/testlab/personas/{id}` | | `{ deleted: id }`; custom personas only (404 for built-in p1–p12) |
 | POST | `/api/testlab/run` | `{ "persona_ids": ["p1","p3"], "engine"?: "text"\|"voice", "sop"?: {"area": "refunds", "version": 2} }` | `{ run_id }` at once; the run continues in the background. `engine` default `text` (Flash plays both sides, ~$0.05–0.3 per persona); `voice` = second Gemini Live session plays the caller over audio (FR7). `sop` tests that draft version in place of the live one. Tools always dry-run; max 8 personas. |
 | GET | `/api/testlab/runs` | `?limit=10` (max 50) | `[TestRun]` without transcripts, newest first: running runs plus finished runs from Firestore (survives a backend restart) |
 | GET | `/api/testlab/runs/{run_id}` | | `TestRun` (see below); poll every 2 s while `status == "running"` |

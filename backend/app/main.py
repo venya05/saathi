@@ -366,7 +366,7 @@ async def get_settings():
             "limits": cfg["limits"], "published_at": cfg["limits"].get("published_at")}
 
 
-SETTINGS_ORDER = ["get_orders", "search_policy", "update_address", "create_return", "skip_subscription",
+SETTINGS_ORDER = ["get_orders", "search_policy", "update_address", "create_return", "skip_subscription", "pause_subscription",
                   "cancel_subscription", "add_to_next_box", "refund_small", "refund_large", "damaged_item",
                   "create_cod_order", "send_payment_link", "send_replacement", "change_payment"]
 

@@ -7,7 +7,8 @@ Every tool call goes through two steps (see tools.run_guarded):
       - every settings row for this tool is Off           -> blocked ("not allowed", offer a handoff)
   decide(call, tool, plan)     after the tool has validated its inputs, before any side effect
       - OTP gate: tools in limits.otp_required_for need verify_otp success in THIS call
-        (caller ID alone is not verification)
+        (caller ID alone is not verification) before Saathi does them (Auto / Approval); Copilot rows hand
+        over at once and the teammate verifies
       - mode of the specific action row (refunds pick refund_small / refund_large / damaged_item)
         auto -> allowed, approval -> queued, copilot -> handed_off, off -> blocked
 
@@ -89,7 +90,10 @@ async def decide(call: Any, tool: str, args: dict[str, Any], action_key: str | N
         audit(call, tool, args, d)
         return d
     mode = row["mode"]
-    if mode != "off" and tool in cfg["limits"].get("otp_required_for", []) and not call.otp_verified:
+    # OTP gate for actions Saathi completes herself (Auto / Approval). Copilot hands the call to a person at once
+    # (e.g. a cancellation after the one offer): the teammate confirms identity, and the Copilot panel shows
+    # whether an OTP was verified (prepared_action.otp_verified).
+    if mode in ("auto", "approval") and tool in cfg["limits"].get("otp_required_for", []) and not call.otp_verified:
         d = Decision("blocked", mode, "OTP not verified in this call", key=key, code="otp_required")
         audit(call, tool, args, d)
         return d

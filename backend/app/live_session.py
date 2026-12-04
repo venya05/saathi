@@ -218,7 +218,7 @@ class LiveCall:
 
     REASON_KEYS = [  # dashboard "why customers called": first matching tool wins
         ("refund", ("refund_order", "send_replacement")), ("address_change", ("update_address",)),
-        ("subscription", ("cancel_subscription", "skip_subscription", "add_to_next_box")),
+        ("subscription", ("cancel_subscription", "skip_subscription", "pause_subscription", "add_to_next_box")),
         ("return", ("create_return",)), ("new_order", ("create_cod_order", "send_payment_link")),
         ("where_is_my_order", ("get_orders",)),
     ]
@@ -269,6 +269,7 @@ class LiveCall:
     # ------------------------------------------------------------------ hooks for tools / approvals
     REASON_LABELS = {
         "cancel_subscription": "Cancel subscription", "skip_subscription": "Subscription change",
+        "pause_subscription": "Pause subscription",
         "add_to_next_box": "Subscription", "create_return": "Return", "create_cod_order": "New order",
         "send_payment_link": "Payment link", "create_ticket": "Ticket", "handoff_to_human": "Handoff",
         "change_payment_details": "Payment details",
@@ -577,7 +578,8 @@ class LiveCall:
         prepared = seg.get("prepared")
         self._console({"type": "copilot_brief", **b, "trigger": seg.get("trigger"), "phase": seg.get("phase"),
                        "prepared_action": ({"tool": prepared["tool"], "args": masked_args(prepared.get("args", {})),
-                                            "label": prepared.get("label") or prepared["tool"]}
+                                            "label": prepared.get("label") or prepared["tool"],
+                                            "otp_verified": bool(self.otp_verified)}
                                            if prepared and seg.get("plan") else None)})
 
     async def suggest_next(self) -> None:

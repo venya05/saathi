@@ -3,7 +3,7 @@
 | Time | Segment | What must be on screen |
 |---|---|---|
 | 0:00–0:08 | Hook | Robotic "Press 1…" menu cut off by Saathi: "Haan ji, boliye." Latency badge visible. |
-| 0:08–0:43 | Call 1, Hinglish, traffic noise | Interruption, policy ID, approval tap, follow-up message |
+| 0:08–0:43 | Call 1, Hinglish, traffic noise | Interruption, policy ID, OTP, address changed (Auto), follow-up message |
 | 0:43–1:18 | Call 2, Tamil-English | Retention skip, one upsell, OTP, Copilot, hand-back |
 | 1:18–1:35 | Train Saathi | Agent says a new rule in Hinglish → diff → tests pass → Publish |
 | 1:35–2:00 | Proof | Settings (modes), dashboard, Insights agent in the Gemini Enterprise app drafting an SOP |
@@ -11,12 +11,13 @@
 ## Call 1 — Ramesh Kumar (+91 98XXX XX210), Hinglish, traffic noise
 1. Saathi opens with the consent line. Ramesh: "Mera order kab aayega?" Saathi knows him by phone number and reads order #4417 status.
 2. Ramesh interrupts mid-answer: "Wait, address change karna hai, Indiranagar shift ho gaya." Saathi stops at once.
-3. Saathi checks POL-SHIP-03 (allowed before packing), sends OTP, confirms pincode 560038. `update_address` is in Approval mode → appears in the console queue.
-4. Supervisor taps Approve; Saathi confirms and sends the follow-up message.
+3. Saathi checks POL-SHIP-03 (allowed before packing), sends OTP; Ramesh reads the code (pauses between digits are fine: Saathi waits ~1.5 s while a code is pending). She reads back pincode 560038.
+4. `update_address` is in **Auto** mode (Settings): the address changes at once; Saathi confirms and sends the follow-up message.
 
 ## Call 2 — Priya Iyer (+91 94XXX XX031), Tamil-English
 1. "Subscription cancel pannunga, too much stock irukku." Reason = too much product.
 2. One offer: skip 2 months. She accepts; `skip_subscription` (Auto). ₹1,798 saved.
+   (If she declined, `cancel_subscription` is in **Copilot** mode: no second offer, Saathi hands the call to a teammate at once with the cancellation prepared. A "pause for 1–3 months" request is `pause_subscription`, Auto.)
 3. One upsell (she's happy): add the new mango flavour to the next box; `add_to_next_box`.
 4. "Last box damaged-aa vandhuchu, ₹4,000 refund venum." OTP verified. Refund > ₹1,500 + damaged item → Copilot.
 5. Agent sees English summary, suggested reply, prepared refund; approves; taps Hand back.
@@ -31,7 +32,8 @@
 ## Checklist
 - [ ] Hook · interruption · Hinglish + Tamil-English with real background noise
 - [ ] Policy ID on screen · real data change (address, skip, add-on, refund)
-- [ ] OTP before refund · approval · Copilot · hand-back
+- [ ] OTP before address change + refund · Copilot · hand-back
+- [ ] Approval: no longer in Calls 1–2 (address change is Auto). Show it in Settings (refund above ₹1,500, replacement) and in Train Saathi ("keep approval?")
 - [ ] Latency on screen · dashboard (AI resolution %, revenue saved, cost/call)
 - [ ] Memory Bank recall shown · Agent Identity/Gateway (or audit log) shown
 - [ ] Insights agent answering in the Gemini Enterprise app

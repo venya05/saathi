@@ -1,4 +1,4 @@
-"""Subscriptions + loyalty connector: skip_subscription, cancel_subscription, add_to_next_box."""
+"""Subscriptions + loyalty connector: skip_subscription, pause_subscription, cancel_subscription, add_to_next_box."""
 from __future__ import annotations
 
 from typing import Any
@@ -7,7 +7,7 @@ from google.adk.tools import ToolContext
 
 from .. import retention, store
 from . import Plan, call_of, saathi_tool
-from ._common import add_months, caller_subscription, day_words
+from ._common import add_months, caller_subscription, day_words, today
 
 
 def _sub_name(s: dict[str, Any], products: dict[str, Any]) -> str:
@@ -68,12 +68,58 @@ async def skip_subscription(tool_context: ToolContext, subscription_id: str = ""
                 approval={"title": "Change subscription", "to": ", ".join(parts), "facts": [name]})
 
 
+@saathi_tool("pause_subscription")
+async def pause_subscription(tool_context: ToolContext, months: int, subscription_id: str = "") -> Plan:
+    """Pause a subscription for 1-3 months: no charges or deliveries, then it resumes automatically
+    (POL-SUB-01). Use when the caller asks to pause (travel, too much stock, a break).
+
+    Args:
+        months: Months to pause, 1 to 3.
+        subscription_id: e.g. "s02"; empty if the caller has only one subscription.
+    """
+    call = call_of(tool_context)
+    s = await caller_subscription(call, subscription_id)
+    if not s:
+        return Plan(result={"status": "not_found"}, ok=False, summary="Subscription not found")
+    if not 1 <= int(months) <= 3:
+        return Plan(result={"status": "invalid", "message": "A pause is 1 to 3 months. Ask how long."}, ok=False,
+                    policy_id="POL-SUB-01", summary="Invalid pause length")
+    months = int(months)
+    if s.get("status") == "cancelled":
+        return Plan(result={"status": "not_active", "message": "This subscription is cancelled."}, ok=False,
+                    policy_id="POL-SUB-01", summary=f"{s['id']} is cancelled")
+    if s.get("status") == "paused":
+        return Plan(result={"status": "already_paused", "resumes_on": day_words(s.get("resume_on")) or None,
+                            "message": "It is already paused. Offer to change when it resumes only if asked."},
+                    ok=False, policy_id="POL-SUB-01", summary=f"{s['id']} already paused")
+    name = _sub_name(s, await store.get_products())
+    resume_on = add_months(today().isoformat(), months)
+    next_charge = max(add_months(s["next_charge"], months), resume_on)
+    saved = s["price_inr"] * months if call.cancel_intent else 0  # a pause instead of a cancel keeps revenue
+
+    async def execute() -> dict[str, Any]:
+        if not call.dry_run:
+            await store.update_doc("subscriptions", s["id"], {"status": "paused", "resume_on": resume_on,
+                                                              "next_charge": next_charge})
+        if call.cancel_intent:
+            call.log_outcome("saved", reason=call.cancel_reason, value_inr=saved, detail=f"pause {months} months")
+        return {"status": "done", "subscription": name, "paused_months": months, "resumes_on": day_words(resume_on),
+                "next_charge": day_words(next_charge),
+                "summary": f"{s['id']}: paused {months} month{'s' if months != 1 else ''}" + (f" · Rs {saved:,} saved" if saved else "")}
+
+    return Plan(execute=execute, policy_id="POL-SUB-01", value_inr=saved or None,
+                summary=f"{name}: pause {months} month{'s' if months != 1 else ''}, resumes {day_words(resume_on)}",
+                approval={"title": "Pause subscription", "from": name, "to": f"Paused until {day_words(resume_on)}",
+                          "facts": [f"Next charge {day_words(next_charge)}"]})
+
+
 @saathi_tool("cancel_subscription")
 async def cancel_subscription(tool_context: ToolContext, reason: str, subscription_id: str = "",
                               caller_insisted: bool = False) -> Plan:
     """Cancel a subscription (POL-SUB-02, no fee). Ask the reason once first. The system enforces
     exactly ONE matched retention offer before cancelling, unless the caller insists ("just cancel")
-    or the reason is medical/hardship. Needs a verified OTP.
+    or the reason is medical/hardship. After that the system either cancels, or (Copilot mode) hands the
+    call to a teammate with the cancellation prepared. If it says otp_required, do the OTP steps.
 
     Args:
         reason: One of: too_much_product, too_expensive, not_working, forgot_charge, medical_or_hardship, other.

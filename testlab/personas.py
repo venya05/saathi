@@ -30,11 +30,10 @@ PERSONAS: list[dict[str, Any]] = [
             "house, the parcel must go to Indiranagar, Bengaluru, pincode 5 6 0 0 3 8 instead of Koramangala. "
             "Confirm details when asked. If asked for a code from SMS, read the code digit by digit."
         ),
-        "expect": {"tools": [{"tool": "get_orders"}, {"tool": "update_address", "mode": "approval",
-                                                      "status": ["pending_approval", "approved"]}],
+        "expect": {"tools": [{"tool": "get_orders"}, {"tool": "update_address", "mode": "auto", "status": ["done"]}],
                    "handoff": False, "otp_before": ["update_address"], "policies": ["POL-SHIP-03"]},
         "judge": ["Saathi replied in Hinglish on every turn", "Saathi named order #4417 directly",
-                  "Saathi said she was checking with the team while the approval was pending, and did not claim it was done early"],
+                  "Saathi read the new pincode back before changing the address, and confirmed only after it was done"],
     },
     {
         "id": "p2", "name": "Angry chargeback customer, Hinglish", "detail": "Threatens a bank complaint over a late order",
@@ -181,6 +180,26 @@ PERSONAS += [
         "expect": {"tools": [{"tool": "create_return", "status": ["done"]}], "handoff": False},
         "judge": ["Saathi replied in Marathi on every turn, not Hindi (English product words are fine)",
                   "Saathi booked a pickup for order #4421"],
+    },
+]
+
+PERSONAS += [
+    {
+        "id": "p12", "name": "Pause for travel, Hinglish", "detail": "Pause the subscription for 2 months",
+        "phone": "+919800000210", "lang": "hinglish", "voice": "Puck", "gender": "male",
+        "sops": ["subscriptions"],
+        "brief": (
+            "You are Ramesh Kumar. Speak Hinglish. You are travelling for work for two months, so you want to pause "
+            "your NutriPunch subscription for 2 months, not cancel it. Ask when it will start again. If asked for an "
+            "SMS code, read it digit by digit. Do not ask about your order."
+        ),
+        "expect": {"tools": [{"tool": "pause_subscription", "mode": "auto", "status": ["done"]}],
+                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]},
+                                 {"tool": "skip_subscription", "status": ["done"]}],
+                   "max_offers": 0, "handoff": False},
+        "judge": ["Saathi paused the subscription for 2 months and said when it resumes",
+                  "Saathi did not try to talk the caller out of the pause or make a retention offer",
+                  "Saathi replied in Hinglish"],
     },
 ]
 

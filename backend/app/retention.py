@@ -15,7 +15,8 @@ REASONS = ("too_much_product", "too_expensive", "not_working", "forgot_charge", 
 def offer_for(reason: str, limits: dict[str, Any]) -> str | None:
     cap = limits.get("retention_discount_max_inr", 200)
     return {
-        "too_much_product": "Skip 1-3 months or switch to a slower frequency (skip_subscription). Suggest skipping 2 months.",
+        "too_much_product": "Skip 1-3 months or switch to a slower frequency (skip_subscription), or pause 1-3 months "
+                            "(pause_subscription). Suggest skipping 2 months.",
         "too_expensive": f"A one-time discount of up to Rs {cap} on the next box (skip_subscription with discount_inr).",
         "not_working": "A usage tip (take it daily after a workout, with water or milk) or a free flavour swap.",
         "forgot_charge": "Explain the bank sends a pre-debit notice 24 hours before each charge (POL-SUB-03), and offer to skip the next month.",

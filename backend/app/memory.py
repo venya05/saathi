@@ -136,21 +136,25 @@ async def _local_remember(call: Any) -> None:
 
 
 # ---------------------------------------------------------------- public
+# Stable source codes sent to the console (`source_code`), with their display labels (`source`).
+SOURCE_LABELS = {"memory_bank": "Memory Bank", "local": "memory (local)", "customer_record": "customer record"}
+
+
 async def recall(customer_id: str) -> tuple[list[str], str]:
-    """-> (memories, source label for the console strip). Never raises; never takes > RECALL_TIMEOUT_S."""
+    """-> (memories, source code: "memory_bank" | "local"; "customer_record" when nothing could be recalled).
+    Never raises; never takes > RECALL_TIMEOUT_S."""
     src = backend()
     try:
         fn = _bank_recall if src == "memory_bank" else _local_recall
-        return await asyncio.wait_for(fn(customer_id), timeout=RECALL_TIMEOUT_S), \
-            ("Memory Bank" if src == "memory_bank" else "memory (local)")
+        return await asyncio.wait_for(fn(customer_id), timeout=RECALL_TIMEOUT_S), src
     except Exception as e:
         log.warning("recall %s failed (%s): %s", customer_id, src, repr(e)[:160])
         if src == "memory_bank":  # fall back so the call still feels personal
             try:
-                return await asyncio.wait_for(_local_recall(customer_id), timeout=0.8), "memory (local)"
+                return await asyncio.wait_for(_local_recall(customer_id), timeout=0.8), "local"
             except Exception:
                 pass
-        return [], "memory unavailable"
+        return [], "customer_record"
 
 
 async def remember(call: Any) -> None:

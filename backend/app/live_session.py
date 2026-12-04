@@ -138,7 +138,7 @@ class LiveCall:
         self.no_sop_hits = 0
         self.sops_loaded: set[str] = set()
         self.memories: list[str] = []
-        self.memory_source = "customer record"
+        self.memory_source = "customer_record"  # stable code: memory_bank | local | customer_record
         self.outcomes: list[dict[str, Any]] = []
         self.tool_calls: dict[str, dict[str, Any]] = {}
         self.followups: list[dict[str, Any]] = []
@@ -701,8 +701,9 @@ class LiveCall:
         if not self.testlab:
             hub.calls[self.call_id] = summary
             hub.publish({"type": "call_started", "call": summary})
+        code = self.memory_source if self.memories else "customer_record"
         self._console({"type": "memory", "items": self.memory_items(),
-                       "source": self.memory_source if self.memories else "customer record"})
+                       "source_code": code, "source": memory.SOURCE_LABELS.get(code, code)})
         # Make Saathi speak first (consent + greeting).
         self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
 

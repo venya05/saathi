@@ -23,6 +23,16 @@ SA_NAME="saathi-backend"
 SA="${SA_NAME}@${PROJECT}.iam.gserviceaccount.com"
 IMAGE="${REGION}-docker.pkg.dev/${PROJECT}/${REPO}/backend:$(git rev-parse --short HEAD 2>/dev/null || date +%s)"
 ROOT="$(cd "$(dirname "$0")/.." && pwd)"
+# Memory Bank engine id: shell env, else .env, else whatever the live service already has. A redeploy must never
+# silently switch Memory Bank off (set AGENT_ENGINE_ID=off to deploy with local memory on purpose).
+if [[ -z "${AGENT_ENGINE_ID:-}" ]]; then
+  AGENT_ENGINE_ID="$(grep -E '^AGENT_ENGINE_ID=' "$ROOT/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]"' || true)"
+fi
+if [[ -z "${AGENT_ENGINE_ID:-}" ]]; then
+  AGENT_ENGINE_ID="$(gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" --format=json 2>/dev/null \
+    | python3 -c 'import json,sys; e=json.load(sys.stdin)["spec"]["template"]["spec"]["containers"][0].get("env",[]); print(next((x.get("value","") for x in e if x["name"]=="AGENT_ENGINE_ID"),""))' 2>/dev/null || true)"
+fi
+[[ "${AGENT_ENGINE_ID:-}" == "off" ]] && AGENT_ENGINE_ID=""
 # Frontend origins allowed by CORS (Firebase Hosting + local dev).
 CORS="${CORS_ORIGINS:-https://${PROJECT}.web.app,https://${PROJECT}.firebaseapp.com,http://localhost:5173,http://localhost:5174}"
 

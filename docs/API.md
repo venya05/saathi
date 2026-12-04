@@ -168,10 +168,12 @@ On connect the server sends a `snapshot`, then incremental events.
 // after verify/expiry. A partial code (< 6 digits) is not counted as a wrong try.
 
 { "type": "memory", "call_id": "...", "items": ["Prefers Hinglish", "Moved house in Nov", "Had a late delivery on #4380"],
+  "source_code": "memory_bank" | "local" | "customer_record",
   "source": "Memory Bank" | "memory (local)" | "customer record" }
 // items: up to 4 remembered notes from earlier calls first, then facts from the customer record.
-// source "Memory Bank" = Agent Runtime Memory Bank; "memory (local)" = the Firestore fallback (no engine yet,
-// or Memory Bank unreachable); "customer record" = no memories for this caller yet.
+// source_code (stable; compare this, not the label): "memory_bank" = Agent Runtime Memory Bank; "local" = the
+// Firestore fallback (no engine configured, or Memory Bank unreachable/slow); "customer_record" = no memories
+// recalled for this caller (items are customer-record facts only). source = display label only; may change.
 
 // after every final caller turn. dispute_risk: high = dispute words heard; medium = last turn negative.
 // Triggers (app/triggers.py) hand the call to Copilot: dispute words (from limits.dispute_words, incl.

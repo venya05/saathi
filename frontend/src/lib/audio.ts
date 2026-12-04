@@ -1,5 +1,7 @@
 // Mic capture -> PCM16 16 kHz frames, and PCM16 24 kHz playback with instant flush (barge-in).
 // Both run in AudioWorklets (inlined as Blob URLs) so the main thread never blocks audio.
+import type { RnnoiseWorkletNode } from '@sapphi-red/web-noise-suppressor'
+import { addRnnoise, noiseFilterOn, RNNOISE_RATE } from './noise'
 
 const CAPTURE_WORKLET = `
 class Capture extends AudioWorkletProcessor {
@@ -80,11 +82,18 @@ function workletUrl(code: string): string {
   return URL.createObjectURL(new Blob([code], { type: 'application/javascript' }))
 }
 
+export type NoiseFilterState = 'on' | 'off' | 'unavailable'
+
 export class MicCapture {
   // Create inside the click handler, before any await, so the context is allowed to run.
-  private ctx = new AudioContext()
+  // The RNNoise filter needs 48 kHz; the capture worklet resamples whatever the rate is to 16 kHz.
+  private readonly denoise = noiseFilterOn()
+  private ctx = new AudioContext(this.denoise ? { sampleRate: RNNOISE_RATE } : undefined)
   private stream?: MediaStream
   private node?: AudioWorkletNode
+  private rnnoise?: RnnoiseWorkletNode | null
+  /** Whether RNNoise is in the pipeline for this capture (known once start() resolves). */
+  filter: NoiseFilterState = 'off'
 
   /** onFrame gets 40 ms PCM16 16 kHz mono frames; onLevel gets RMS 0..1 per frame. */
   async start(onFrame: (pcm: ArrayBuffer) => void, onLevel: (rms: number) => void): Promise<void> {
@@ -94,12 +103,15 @@ export class MicCapture {
     if (this.ctx.state === 'suspended') await this.ctx.resume()
     await this.ctx.audioWorklet.addModule(workletUrl(CAPTURE_WORKLET))
     const src = this.ctx.createMediaStreamSource(this.stream)
+    // Browser noiseSuppression/echoCancellation first (getUserMedia above), then RNNoise, then 16 kHz PCM16.
+    this.rnnoise = this.denoise ? await addRnnoise(this.ctx, src) : null
+    this.filter = !this.denoise ? 'off' : this.rnnoise ? 'on' : 'unavailable'
     this.node = new AudioWorkletNode(this.ctx, 'saathi-capture')
     this.node.port.onmessage = (e) => {
       onFrame(e.data.pcm as ArrayBuffer)
       onLevel(e.data.level as number)
     }
-    src.connect(this.node)
+    ;(this.rnnoise ?? src).connect(this.node)
     // Worklet must be pulled by the graph; route through a muted gain so nothing is heard.
     const mute = this.ctx.createGain()
     mute.gain.value = 0
@@ -109,6 +121,7 @@ export class MicCapture {
   stop(): void {
     this.stream?.getTracks().forEach((t) => t.stop())
     this.node?.disconnect()
+    this.rnnoise?.destroy()
     void this.ctx.close()
   }
 }

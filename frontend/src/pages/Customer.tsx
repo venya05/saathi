@@ -2,7 +2,8 @@
 // mic -> /ws/call (PCM16 16 kHz) -> Gemini Live -> 24 kHz playback, captions, barge-in.
 import Footer from '../components/Footer'
 import { useEffect, useRef, useState } from 'react'
-import { MicCapture, Player } from '../lib/audio'
+import { MicCapture, Player, type NoiseFilterState } from '../lib/audio'
+import { setNoiseFilter, useNoiseFilter } from '../lib/noise'
 import { requestCode } from '../lib/access'
 import { api, wsUrl, WS_ACCESS_CODE, type CallServerMsg } from '../lib/ws'
 
@@ -51,6 +52,8 @@ function mmss(s: number) {
 
 export default function Customer() {
   const [phase, setPhase] = useState<Phase>('idle')
+  const filterWanted = useNoiseFilter()
+  const [filterLive, setFilterLive] = useState<NoiseFilterState | null>(null)   // what this call's mic actually uses
   const [callers, setCallers] = useState<DemoCaller[]>([])
   const [phone, setPhone] = useState(() => new URLSearchParams(window.location.search).get('phone') ?? '+919800000210')
   const [lang, setLang] = useState('hinglish')
@@ -172,7 +175,7 @@ export default function Customer() {
     warm.current = null
     setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setAnswered(null); setEndReason(null)
     tapAt.current = performance.now()
-    setElapsed(0); setStatus('ai'); setPhase('connecting')
+    setElapsed(0); setStatus('ai'); setPhase('connecting'); setFilterLive(null)
     try {
       // Both AudioContexts are created synchronously here, inside the click (autoplay policy).
       const p = new Player()
@@ -215,6 +218,7 @@ export default function Customer() {
           }
         },
       )
+      setFilterLive(m.filter)
     } catch (e) {
       setError(e instanceof Error && e.name === 'NotAllowedError' ? 'Microphone permission is needed for the call.' : String(e))
       setPhase('idle'); teardown()
@@ -254,6 +258,8 @@ export default function Customer() {
             {live || phase === 'ended' ? mmss(elapsed) : '00:00'}
           </span>
         </div>
+
+        <NoiseFilterPill wanted={filterWanted} live={live || phase === 'connecting' ? filterLive : null} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '18px 0 6px' }}>
           <div style={{ width: 136, height: 136, borderRadius: '50%', background: 'var(--navy-2)', display: 'flex', alignItems: 'center', justifyContent: 'center',
@@ -328,5 +334,21 @@ export default function Customer() {
       </div>
       <Footer dark />
     </div>
+  )
+}
+
+/** "Noise filter: on". Tap to switch it for the next call; during a call it shows what the mic is really using. */
+function NoiseFilterPill({ wanted, live }: { wanted: boolean; live: NoiseFilterState | null }) {
+  const inCall = live !== null
+  const state: NoiseFilterState = inCall ? live : wanted ? 'on' : 'off'
+  const label = state === 'unavailable' ? 'unavailable on this browser' : state
+  return (
+    <button type="button" disabled={inCall} onClick={() => setNoiseFilter(!wanted)} aria-pressed={wanted}
+      title={inCall ? 'RNNoise filter for this call' : `Tap to turn the RNNoise noise filter ${wanted ? 'off' : 'on'} for the next call`}
+      style={{ alignSelf: 'flex-start', display: 'inline-flex', alignItems: 'center', gap: 6, marginTop: 10, padding: '4px 10px', border: '1px solid #3A4C80', borderRadius: 999,
+        background: 'transparent', color: 'var(--on-navy)', font: "500 12px 'Inter', sans-serif", cursor: inCall ? 'default' : 'pointer' }}>
+      <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'on' ? '#4CC38A' : state === 'off' ? '#8A93A8' : '#E0A24A' }} />
+      Noise filter: {label}
+    </button>
   )
 }

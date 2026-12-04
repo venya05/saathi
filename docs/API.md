@@ -441,19 +441,43 @@ Dashboard response:
 {
   "headline": "Saathi resolved 71% of today's calls on its own ...",
   "tiles": { "resolved_by_ai_pct": 71, "calls": 48, "median_latency_ms": 640,
-             "approvals": 6, "handoffs": 9, "revenue_saved_inr": 18400, "cost_per_call_usd": 0.12 },
+             "approvals": 6, "handoffs": 9, "revenue_saved_inr": 12586, "upsell_inr": 899,
+             "cost_per_call_usd": 0.12, "cost_per_call_inr": 11.43,
+             "resolution_rate_pct": 86, "resolved_calls": 64,
+             "cost_per_resolved_call_usd": 0.1536, "cost_per_resolved_call_inr": 14.63,
+             "repeat_calls": 18, "repeat_call_rate_pct": 24, "sample_calls": 74 },
+  "human_comparison": { "human_cost_per_resolved_inr": 60, "ai_cost_per_resolved_inr": 14.63,
+                        "saving_per_resolved_inr": 45.37, "ai_cost_pct_of_human": 24.4,
+                        "resolved_by_ai": 64, "estimated_saving_inr": 2904 },
   "reasons":   [{ "reason": "where_is_my_order", "label": "Where is my order", "count": 14 }],
   "languages": [{ "lang": "hinglish", "label": "Hinglish", "count": 20 }],
   "retention": { "requests": 8, "saved": 5, "cancelled": 3, "top_reason": "Too much product" },
-  "recent":    [{ "call_id": "...", "name": "...", "lang": "...", "reason": "...", "handled_by": "ai", "outcome": "resolved", "duration_s": 108, "date": "2026-11-20" }]
+  "recent":    [{ "call_id": "...", "name": "...", "lang": "...", "reason": "...", "handled_by": "ai", "outcome": "resolved", "duration_s": 108, "date": "2026-11-20",
+                  "cost_usd": 0.125, "cost_inr": 11.9, "resolved": true, "repeat_call": false,
+                  "revenue_saved_inr": 1798, "saved_inr": 1798, "upsell_inr": 899, "is_sample": true }]
 }
 ```
 Built from Firestore `calls` (one record per finished call; Test Call Lab calls are never stored there) and
 `audit`. `range`: `today` (since midnight IST, the default) | `7d` | `30d`; 400 otherwise.
 - `resolved_by_ai_pct`: calls handled by Saathi alone (`handled_by` `ai` or `ai_approval`) with outcome resolved.
 - `median_latency_ms`: median over every turn in range; `null` with no calls. `approvals`: approval cards raised
-  (audit `decision == "queued"`). `handoffs`: calls that went to Copilot. `revenue_saved_inr`: retention saves + upsells.
-  `cost_per_call_usd`: mean Gemini cost per call.
+  (audit `decision == "queued"`). `handoffs`: calls that went to Copilot.
+  `revenue_saved_inr`: retention saves only (skip / pause / discount instead of a cancel). **Changed 5 Dec: upsells are
+  no longer included**; they are `upsell_inr` (show apart, as a bonus).
+  `cost_per_call_usd` / `_inr`: mean Gemini cost per call (₹ = $ × 95.23, the rate on the project's credit).
+- `resolved` (per call) = the request was completed on the call: outcome `resolved`, or `handled_by: "copilot_ai"`
+  (a teammate helped, then handed back). Left with a person (`copilot`, outcome `handed_off`) or `abandoned` = false.
+  `resolution_rate_pct` = resolved / calls (by AI or with a teammate; `resolved_by_ai_pct` stays AI-alone).
+  `cost_per_resolved_call_*` = all Gemini cost in range / resolved calls (`null` with none).
+- `repeat_call` (per call) = the same customer called about the same `reason_key` within the 7 days before
+  (looks back 7 days before the range start). `repeat_call_rate_pct` = repeat calls / calls.
+- `human_comparison`: `human_cost_per_resolved_inr` defaults to **₹60** and is configurable as
+  `limits.human_cost_per_resolved_inr` (`PUT /api/settings/limits {"human_cost_per_resolved_inr": 75}`, 0–10,000;
+  also returned by `GET /api/settings` in `limits`). `ai_cost_per_resolved_inr` = `cost_per_resolved_call_inr`;
+  `estimated_saving_inr` = `resolved_by_ai` × (human − AI). Values are `null`/0 with no resolved calls.
+- `is_sample` (per call) = seeded synthetic history (all 74 seeded calls; Firestore `calls.is_sample`), false for
+  real calls. `tiles.sample_calls` = how many in range are samples, so the page can label "includes N sample calls".
+- `saved_inr` = `revenue_saved_inr` (kept because the frontend already reads it).
 - `reasons[].reason`: `where_is_my_order | subscription | return | address_change | refund | new_order | other`
   (from the tools used), sorted by count, `other` last. `languages[].lang`: `hinglish | hindi | tamil-english | english | other`.
 - `retention.top_reason`: the commonest cancel reason among saves + cancels, or `null`.

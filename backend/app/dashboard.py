@@ -16,6 +16,12 @@ from google.cloud.firestore_v1.base_query import FieldFilter
 from . import store
 
 IST = ZoneInfo("Asia/Kolkata")
+# ₹ per $1: the rate Google applied to this project's credit (₹9,523 = $100); the frontend uses the same.
+INR_PER_USD = 95.23
+# What a resolved call costs with a human agent (salary + overheads, per resolved call). Settings -> limits
+# `human_cost_per_resolved_inr` overrides it.
+HUMAN_COST_PER_RESOLVED_INR = 60
+REPEAT_WINDOW_DAYS = 7  # same customer, same reason, again within this many days = a repeat call
 RANGES = {"today": None, "7d": 7, "30d": 30}
 RANGE_WORDS = {"today": "today's {n} calls", "7d": "{n} calls in the last 7 days", "30d": "{n} calls in the last 30 days"}
 
@@ -57,14 +63,56 @@ def _outcome_label(c: dict[str, Any]) -> str:
     return c.get("outcome") or "resolved"
 
 
-def build(records: list[dict[str, Any]], approvals: int | None, range_: str) -> dict[str, Any]:
+def is_sample(c: dict[str, Any]) -> bool:
+    """Seeded / synthetic history (the 74 seed calls), not a real call."""
+    return bool(c.get("is_sample") or c.get("synthetic") or c.get("source") == "seed")
+
+
+def is_resolved(c: dict[str, Any]) -> bool:
+    """The caller's request was completed on the call: by Saathi, or by Saathi after a teammate handed it back.
+    A call left with a person (handed_off) or dropped (abandoned) is not."""
+    return c.get("outcome") == "resolved" or c.get("handled_by") == "copilot_ai"
+
+
+def mark_repeats(records: list[dict[str, Any]]) -> dict[str, bool]:
+    """call_id -> True if the same customer called about the same reason in the REPEAT_WINDOW_DAYS before it
+    (they had to call back: the first call didn't settle it)."""
+    out: dict[str, bool] = {}
+    last: dict[tuple[str, str], int] = {}
+    for c in sorted(records, key=lambda c: c.get("started_at") or 0):
+        cid, t = c.get("customer_id"), int(c.get("started_at") or 0)
+        key = (cid, c.get("reason_key") or "other")
+        out[c["call_id"]] = bool(cid) and key in last and t - last[key] <= REPEAT_WINDOW_DAYS * 86_400_000
+        if cid:
+            last[key] = t
+    return out
+
+
+def call_money(c: dict[str, Any]) -> dict[str, Any]:
+    outs = c.get("outcomes") or []
+    cost = float(c.get("cost_usd") or 0)
+    return {"cost_usd": round(cost, 4), "cost_inr": round(cost * INR_PER_USD, 2),
+            "revenue_saved_inr": sum(int(o.get("value_inr") or 0) for o in outs if o["kind"] == "saved"),
+            "upsell_inr": sum(int(o.get("value_inr") or 0) for o in outs if o["kind"] == "upsell")}
+
+
+def build(records: list[dict[str, Any]], approvals: int | None, range_: str, history: list[dict[str, Any]] | None = None,
+          human_cost_inr: float = HUMAN_COST_PER_RESOLVED_INR) -> dict[str, Any]:
+    """`history`: records + the REPEAT_WINDOW_DAYS before the range (to spot repeat calls at its start)."""
     n = len(records)
+    repeats = mark_repeats(history if history is not None else records)
+    money = {c["call_id"]: call_money(c) for c in records}
+    resolved = [c for c in records if is_resolved(c)]
+    total_usd = sum(m["cost_usd"] for m in money.values())
+    per_resolved_usd = total_usd / len(resolved) if resolved else None
+    per_resolved_inr = per_resolved_usd * INR_PER_USD if per_resolved_usd is not None else None
     by_ai = [c for c in records if c.get("handled_by") in ("ai", "ai_approval") and c.get("outcome") == "resolved"]
     lat = [x for c in records for x in (c.get("latencies") or ([c["median_latency_ms"]] if c.get("median_latency_ms") else []))]
     outcomes = [o for c in records for o in c.get("outcomes") or []]
     saved = [o for o in outcomes if o["kind"] == "saved"]
     cancelled = [o for o in outcomes if o["kind"] == "cancelled"]
-    revenue = sum(int(o.get("value_inr") or 0) for o in outcomes if o["kind"] in ("saved", "upsell"))
+    revenue = sum(m["revenue_saved_inr"] for m in money.values())  # retention saves only; upsells apart
+    upsell = sum(m["upsell_inr"] for m in money.values())
     pct = round(100 * len(by_ai) / n) if n else 0
 
     reasons = Counter(c.get("reason_key") or "other" for c in records)
@@ -84,8 +132,26 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str) -> 
             "median_latency_ms": int(statistics.median(lat)) if lat else None,
             "approvals": approvals if approvals is not None else sum(int(c.get("approvals") or 0) for c in records),
             "handoffs": sum(1 for c in records if c.get("handoff")),
-            "revenue_saved_inr": revenue,
-            "cost_per_call_usd": round(sum(float(c.get("cost_usd") or 0) for c in records) / n, 3) if n else 0,
+            "revenue_saved_inr": revenue, "upsell_inr": upsell,
+            "cost_per_call_usd": round(total_usd / n, 3) if n else 0,
+            "cost_per_call_inr": round(total_usd * INR_PER_USD / n, 2) if n else 0,
+            "resolution_rate_pct": round(100 * len(resolved) / n) if n else 0,
+            "resolved_calls": len(resolved),
+            "cost_per_resolved_call_usd": round(per_resolved_usd, 4) if per_resolved_usd is not None else None,
+            "cost_per_resolved_call_inr": round(per_resolved_inr, 2) if per_resolved_inr is not None else None,
+            "repeat_calls": sum(1 for c in records if repeats.get(c["call_id"])),
+            "repeat_call_rate_pct": round(100 * sum(1 for c in records if repeats.get(c["call_id"])) / n) if n else 0,
+            "sample_calls": sum(1 for c in records if is_sample(c)),
+        },
+        "human_comparison": {
+            "human_cost_per_resolved_inr": human_cost_inr,
+            "ai_cost_per_resolved_inr": round(per_resolved_inr, 2) if per_resolved_inr is not None else None,
+            "saving_per_resolved_inr": round(human_cost_inr - per_resolved_inr, 2) if per_resolved_inr is not None else None,
+            "ai_cost_pct_of_human": (round(100 * per_resolved_inr / human_cost_inr, 1)
+                                     if per_resolved_inr is not None and human_cost_inr else None),
+            "resolved_by_ai": len(by_ai),
+            "estimated_saving_inr": (round(len(by_ai) * (human_cost_inr - per_resolved_inr))
+                                     if per_resolved_inr is not None else 0),
         },
         "reasons": [{"reason": k, "label": REASON_LABELS.get(k, k.replace("_", " ").capitalize()), "count": v}
                     for k, v in sorted(reasons.items(), key=lambda kv: (kv[0] == "other", -kv[1]))],
@@ -99,18 +165,25 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str) -> 
                     "reason": c.get("reason") or REASON_LABELS.get(c.get("reason_key") or "other", "Call"),
                     "handled_by": c.get("handled_by", "ai"), "outcome": _outcome_label(c),
                     "duration_s": int(c.get("duration_s") or 0),
-                    "date": c.get("date") or ist_date(int(c.get("started_at") or 0))} for c in recent],
+                    "date": c.get("date") or ist_date(int(c.get("started_at") or 0)),
+                    **money[c["call_id"]], "saved_inr": money[c["call_id"]]["revenue_saved_inr"],
+                    "resolved": is_resolved(c), "repeat_call": bool(repeats.get(c["call_id"])),
+                    "is_sample": is_sample(c)} for c in recent],
     }
 
 
 async def get(range_: str) -> dict[str, Any]:
     since = cutoff_ms(range_)
     col = store.db().collection("calls")
-    records = [d.to_dict() async for d in col.where(filter=FieldFilter("started_at", ">=", since)).stream()]
+    look_back = since - REPEAT_WINDOW_DAYS * 86_400_000
+    history = [d.to_dict() async for d in col.where(filter=FieldFilter("started_at", ">=", look_back)).stream()]
+    records = [c for c in history if int(c.get("started_at") or 0) >= since]
+    cfg = await store.config_snapshot()
+    human = float(cfg["limits"].get("human_cost_per_resolved_inr") or HUMAN_COST_PER_RESOLVED_INR)
     approvals: int | None
     try:  # approval cards raised in live calls, from the audit log (the permission layer's record)
         approvals = sum(1 async for d in store.db().collection("audit").where(filter=FieldFilter("ts", ">=", since)).stream()
                         if (d.to_dict() or {}).get("decision") == "queued")
     except Exception:
         approvals = None  # fall back to the per-call counts
-    return build(records, approvals, range_)
+    return build(records, approvals, range_, history=history, human_cost_inr=human)

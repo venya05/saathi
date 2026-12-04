@@ -244,7 +244,7 @@ class LiveCall:
             "latencies": list(self.latencies), "interruptions": self.interruptions,
             "cost_usd": round(cost_usd, 4), "outcomes": list(self.outcomes),
             "tools": [f"{tc['tool']}:{tc.get('mode')}:{tc.get('status')}" for tc in tcs],
-            "end_reason": self.end_reason, "dry_run": self.dry_run, "synthetic": False,
+            "end_reason": self.end_reason, "dry_run": self.dry_run, "synthetic": False, "is_sample": False,
         }
 
     def sop_list(self, live: list[dict[str, Any]]) -> list[dict[str, Any]]:

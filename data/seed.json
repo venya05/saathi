@@ -1306,7 +1306,8 @@
       "police complaint"
     ],
     "damaged_item_note": "Damaged items above refund_auto_max_inr use the damaged_item mode.",
-    "sop_publish_requires_manager": false
+    "sop_publish_requires_manager": false,
+    "human_cost_per_resolved_inr": 60
   },
   "integrations": [
     {

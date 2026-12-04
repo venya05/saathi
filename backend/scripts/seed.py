@@ -93,7 +93,7 @@ def synthetic_call(c: dict, data: dict, shift_days: int = 0) -> dict:
         "handled_by": handled, "handoff": handled.startswith("copilot"), "trigger": c.get("handoff_trigger"),
         "approvals": 1 if handled == "ai_approval" else 0, "median_latency_ms": c["median_latency_ms"],
         "latencies": [c["median_latency_ms"]], "cost_usd": c["cost_usd"], "outcomes": outcomes,
-        "tools": [], "synthetic": True, "source": "seed",
+        "tools": [], "synthetic": True, "is_sample": True, "source": "seed",
     }
     if c.get("summary_en"):
         rec["summary_en"] = c["summary_en"]

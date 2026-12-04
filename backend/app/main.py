@@ -384,12 +384,15 @@ async def put_mode(key: str, body: ModeIn):
 
 @app.put("/api/settings/limits")
 async def put_limits(patch: dict):
-    allowed = {"refund_auto_max_inr", "retention_discount_max_inr", "cod_max_inr", "otp_required_for", "dispute_words"}
+    allowed = {"refund_auto_max_inr", "retention_discount_max_inr", "cod_max_inr", "otp_required_for", "dispute_words",
+               "human_cost_per_resolved_inr"}
     bad = set(patch) - allowed
     if bad:
         raise HTTPException(400, f"cannot change {sorted(bad)}")
     if "refund_auto_max_inr" in patch and not (0 <= int(patch["refund_auto_max_inr"]) <= 100000):
         raise HTTPException(400, "refund_auto_max_inr out of range")
+    if "human_cost_per_resolved_inr" in patch and not (0 < float(patch["human_cost_per_resolved_inr"]) <= 10000):
+        raise HTTPException(400, "human_cost_per_resolved_inr out of range")
     return await store.update_limits(patch)
 
 

@@ -4,6 +4,7 @@ import { Link } from 'react-router-dom'
 import { MicCapture } from '../lib/audio'
 import { requestCode } from '../lib/access'
 import { useIdentity } from '../lib/identity'
+import { WS_ACCESS_CODE, WS_DAILY_LIMIT } from '../lib/ws'
 import { connectSop, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
 
 type Entry =
@@ -34,6 +35,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
   const [history, setHistory] = useState<{ area: string | null; items: SopVersionMeta[] } | null>(null)
   const [conn, setConn] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [gen, setGen] = useState(0)  // bump to reconnect (after the demo access code is entered)
+  const [closed, setClosed] = useState<{ access: boolean; text: string } | null>(null)  // why the socket closed
   const [text, setText] = useState('')
   const [recording, setRecording] = useState(false)
   const [micErr, setMicErr] = useState<string | null>(null)
@@ -47,9 +49,19 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
 
   useEffect(() => {
     let refused = ''
+    let lastError = ''  // the server's last `error` text, shown if it then closes without a reason
+    let gone = false    // this socket was replaced or the panel unmounted: ignore its late events
     const s = connectSop(areaRef.current, {
-      onState: setConn,
-      onAccessCode: () => { void requestCode(refused).then((c) => { if (c) setGen((g) => g + 1) }) },
+      onState: (st) => { if (gone) return; setConn(st); if (st !== 'closed') setClosed(null) },
+      onClose: ({ code, reason }) => {
+        if (gone) return
+        if (code === WS_ACCESS_CODE) {
+          setClosed({ access: true, text: refused || 'This demo needs an access code.' })
+          void requestCode(refused).then((c) => { if (c) setGen((g) => g + 1) })
+        } else {
+          setClosed({ access: false, text: closeText(code, reason, lastError) })
+        }
+      },
       onMessage: (m: SopServerMsg) => {
         switch (m.type) {
           case 'transcript': setLog((l) => [...l, { k: 'me', text: m.text, voice: true }]); break
@@ -69,13 +81,21 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
           // Sent after any change, including a discarded draft (which has no message of its own): reload the editor.
           case 'draft_discarded': case 'removed': changeRef.current(m.area); break
           case 'versions': setHistory({ area: m.area, items: m.history }); changeRef.current(m.area); break
-          case 'error': if (m.code === 'access_code') refused = m.message; else setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
+          case 'error':
+            if (m.code === 'access_code') { refused = m.message; break }
+            lastError = m.message
+            setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
         }
       },
     })
     sock.current = s
-    return () => { s.close(); mic.current?.stop() }
+    return () => { gone = true; s.close(); mic.current?.stop() }
   }, [gen])
+
+  async function enterCode() {
+    const c = await requestCode(closed?.text)
+    if (c) setGen((g) => g + 1)
+  }
 
   useEffect(() => { scroller.current?.scrollTo({ top: scroller.current.scrollHeight, behavior: 'smooth' }) }, [log])
 
@@ -117,7 +137,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
     <section aria-label="Train Saathi chat" style={{ flex: '1 1 340px', minWidth: 0, background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16, display: 'flex', flexDirection: 'column', gap: 12 }}>
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'baseline', gap: 8 }}>
         <h2 style={{ margin: 0, fontSize: 18 }}>Train Saathi</h2>
-        <span style={{ fontSize: 12, color: conn === 'open' ? 'var(--green)' : 'var(--maroon)' }}>{conn === 'open' ? '● SOP Manager ready' : conn === 'connecting' ? '● Connecting…' : '● Not connected'}</span>
+        <span style={{ fontSize: 12, color: conn === 'open' ? 'var(--green)' : 'var(--maroon)' }}>{conn === 'open' ? '● SOP Manager ready' : conn === 'connecting' ? '● Connecting…' : closed?.access ? '● Access code needed' : '● Not connected'}</span>
       </div>
       <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Say or type a new rule in any language. Changes go into a draft; nothing is live until tests pass and you publish.</p>
 
@@ -128,7 +148,23 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
           </div>
         )}
         {log.map((e, i) => <EntryView key={i} e={e} last={i === log.length - 1} onOption={say} />)}
-        {conn === 'closed' && <div role="alert" style={{ fontSize: 13, color: 'var(--maroon)' }}>The SOP Manager is not connected. You can still edit and publish SOPs in the editor.</div>}
+        {conn === 'closed' && (closed?.access ? (
+          <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, fontSize: 13, color: 'var(--maroon)', background: 'var(--tint-saffron)', borderRadius: 12, padding: 12 }}>
+            <div><strong>Enter access code to connect.</strong> {closed.text}</div>
+            <button type="button" onClick={() => void enterCode()}
+              style={{ minHeight: 40, padding: '0 14px', border: 0, borderRadius: 10, background: 'var(--navy)', color: '#fff', font: "600 14px 'Inter', sans-serif", cursor: 'pointer' }}>
+              Enter access code
+            </button>
+          </div>
+        ) : (
+          <div role="alert" style={{ display: 'flex', flexDirection: 'column', alignItems: 'flex-start', gap: 8, fontSize: 13, color: 'var(--maroon)' }}>
+            <div>The SOP Manager is not connected{closed ? `: ${closed.text}` : '.'} You can still edit and publish SOPs in the editor.</div>
+            <button type="button" onClick={() => setGen((g) => g + 1)}
+              style={{ minHeight: 36, padding: '0 12px', border: '1px solid #9AA1B2', borderRadius: 10, background: '#fff', color: '#3A4152', font: "600 13px 'Inter', sans-serif", cursor: 'pointer' }}>
+              Try again
+            </button>
+          </div>
+        ))}
       </div>
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
@@ -170,6 +206,16 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
       </div>
     </section>
   )
+}
+
+/** Why /ws/sop closed, in words: the server's reason, else its last error, else what the close code means. */
+function closeText(code: number, reason: string, lastError: string): string {
+  const known: Record<number, string> = {
+    1000: 'the server ended the session', 1001: 'the server is restarting', 1006: 'could not reach the server (network or server down)',
+    1011: 'the server hit an error', 1013: 'the server is busy, try again in a moment', [WS_DAILY_LIMIT]: "today's demo limit is reached",
+  }
+  const why = reason && reason !== 'access_code' ? reason : lastError || known[code] || 'the connection closed'
+  return `${why} (code ${code})`
 }
 
 function errorText(code: string, message: string): string {

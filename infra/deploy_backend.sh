@@ -6,12 +6,13 @@
 #   infra/deploy_backend.sh                      # first deploy or update
 #   AGENT_ENGINE_ID=123 infra/deploy_backend.sh  # turn Memory Bank on (id from infra/create_memory_engine.py)
 #
-# Settings: min instances 0, max 1 (the console feed is per instance; frontend/DEPLOY.md), 1 vCPU / 1 GiB,
+# Settings: min instances 1 until 20 Dec (then 0), max 1 (the console feed is per instance; frontend/DEPLOY.md), 1 vCPU / 1 GiB,
 # 6-minute call cap, 40 voice calls per day, and a demo access code (DEPLOY_DEMO_ACCESS_CODE in .env -> Secret Manager
 # secret demo-access-code; see backend/app/guard.py).
 # CPU is always allocated while an instance runs (--no-cpu-throttling) because work continues after a response:
 # call-end summaries + memory writes, Test Call Lab runs (started by POST, polled by the page) and SOP tests.
-# With min instances 0 the instance shuts down ~15 min after the last request, so idle days cost $0.
+# With min instances 0 (after 20 Dec) the instance shuts down ~15 min after the last request, so idle days cost $0;
+# with min 1 (6-20 Dec) one instance stays up: ~$0.08/h, ~$27 for the 14 days.
 # Gemini goes through Vertex AI with the service account (no API key; nothing from Secret Manager is needed).
 set -euo pipefail
 
@@ -41,7 +42,7 @@ Deploy ${SERVICE} to Cloud Run
   project ${PROJECT}, region ${REGION}
   image   ${IMAGE}
   service account ${SA}
-  min 0 / max 1 instance, 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public URL + demo access code
+  min 1 / max 1 instance (back to min 0 after 20 Dec), 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public URL + demo access code
   6-minute calls, ${VOICE_CALLS_PER_DAY:-40} voice calls per day
   Memory Bank: ${AGENT_ENGINE_ID:-off (local memory fallback)}
 Cost: Cloud Run ~\$0.08 per hour while an instance is up (\$0 when idle); build ~3 min of Cloud Build.
@@ -105,8 +106,9 @@ ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD
 ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=360,VOICE_CALLS_PER_DAY=${VOICE_CALLS_PER_DAY:-40}"
 ENV+=",AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
 ENV+=",AGENT_ENGINE_LOCATION=${AGENT_ENGINE_LOCATION:-asia-south1}"
+# min-instances 1 while judging runs (no cold start for judges, ~$0.08/h always on). Back to 0 after 20 Dec.
 gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-account "$SA" \
-  --min-instances 0 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \
+  --min-instances 1 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \
   --no-cpu-throttling --session-affinity --allow-unauthenticated \
   --set-env-vars "^@^${ENV//,/@}@CORS_ORIGINS=${CORS}" \
   --set-secrets DEMO_ACCESS_CODE=demo-access-code:latest

@@ -152,6 +152,10 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
 - The deployed backend needs a **demo access code** for Gemini-spending actions (Test Call Lab runs and personas,
   SOP tests, Insights, `/ws/call`, `/ws/sop`, `/ws/console`, `/ws/listen`). So Live calls, Copilot and Listen ask too. The site asks for it once in a dialog and keeps it in the browser; see
   `DEPLOY.md`. Have the code ready before recording on the deployed URL (the `/call` page asks as soon as it loads).
+- **Train Saathi** (`/ws/sop`): a 4401 close shows "● Access code needed" and "Enter access code to connect" with an
+  **Enter access code** button (opens the prompt, reconnects); after a wrong code it says "That code did not work".
+  Other closes show the reason and code (e.g. "could not reach the server … (code 1006)") with **Try again**.
+  Checked on the deployed site (no code → Cancel → button → wrong code) and locally with no backend (1006).
 - 40 voice calls per day (customer calls + voice test personas); after that the server's message is shown.
 - Calls are capped at 6 minutes (server side).
 - New languages shown with their labels: Tamil, Telugu, Marathi, Bengali (Customer, Console, Copilot, Dashboard,

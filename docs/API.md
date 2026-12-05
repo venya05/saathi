@@ -367,11 +367,12 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 | GET | `/api/customers/demo` | | demo callers for the Customer page picker: `[{phone, name, lang}]` |
 | POST | `/api/demo/reset` | `?force=1` (optional) · headers **`X-Demo-Code`** + **`X-Saathi-Role: manager`** (+ optional `X-Saathi-Name`) | **Demo reset (6 Dec).** Back to the seed state for the demo customers: customer docs, orders and subscriptions re-written from `data/seed.json` (orders/subscriptions they gained at runtime, e.g. COD orders, deleted); `otps`, `refunds` (idempotency docs), `approvals` (+ pending cards in memory), `tickets`, `followups` cleared; every SOP's live version back to its seed version (later versions and drafts removed); Memory Bank memories (scope `user_id` = customer id) and local `memories/{id}` deleted. Keeps Settings modes/limits, integrations, the call log (dashboard), audit, Test Call Lab, `sop_audit`. Returns `{ customers, orders: {written, removed}, subscriptions: {written, removed}, cleared: {otps, refunds, approvals, tickets, followups}, sops: {live: [area], removed_versions}, memories: {memory_bank: n \| "off" \| "error: …", local: n}, took_ms, reset_at }` (~2–6 s). 401 `access_code` without the code; **403** if role ≠ manager; **409** while a call is live (unless `force=1`). Cloud Scheduler `saathi-demo-reset` calls it daily at 03:00 IST, 6–20 Dec. After it, refetch SOPs / approvals / settings. |
 | GET | `/api/settings` | | `{ tools: [{key, label, tool, mode}], limits: {...} }`; one row per action (e.g. `refund_small`, `refund_large`, `damaged_item` all use `refund_order`) |
+| | | | **6 Dec, retention from the SOP:** `cancel_subscription` row label is now "Cancel a subscription" (mode still **copilot**). The tool has no retention gate in code any more (no `make_one_offer` result, no `caller_insisted` arg): Saathi follows the live subscriptions SOP (v2: ask the reason + explain the charge → too much product: skip / pause 1–3 months; didn't know about the charge: benefits + skip; too expensive: one-time discount within `retention_discount_max_inr`; still wants to cancel → `cancel_subscription`), and the call goes wherever Settings say (auto + OTP / approval / copilot / off). Only code rule: at most **3** retention offers per call (each time the caller repeats "cancel" counts one declined offer; at 3 Saathi is told to cancel now), and a cancellation the caller insists on is never refused. `skip_subscription` / `pause_subscription` take an optional `cancel_reason` (counts as a save). |
 | | | | Seeded modes (5 Dec): `update_address` **auto**, `pause_subscription` **auto** (new row, "Pause a subscription (1–3 months)", after `skip_subscription`, whose label is now "Skip a month or change frequency"), `cancel_subscription` **copilot** ("Cancel a subscription (one offer, then a teammate)": Saathi asks the reason, makes ONE offer, and if it's declined hands the call over at once with the cancellation as `prepared_action`; Auto/Approval rows still need an OTP first, Copilot rows don't). The `subscriptions` integration's `tools` now include `pause_subscription`. |
 | PUT | `/api/settings/tools/{key}` | `{ "mode": "approval" }` | updated row (by action key); applies on the next tool call |
 | PUT | `/api/settings/limits` | partial `limits` object | full limits |
 | POST | `/api/settings/publish` | | `{ published_at }` (Settings "Publish changes") |
-| GET | `/api/integrations` | | `[{connector, name, connected, tools}]` |
+| GET | `/api/integrations` | | `[{connector, name, connected, tools, description?}]`. **6 Dec:** connector `helpdesk` (id unchanged) is now named **"Tickets (built in)"**, `description` "Tickets are created inside Saathi", connected by default; `create_ticket` works as before |
 | PUT | `/api/integrations/{connector}` | `{ "connected": false }` | updated; its tools disappear from the agent on the next call |
 | GET | `/api/calls` | `?status=live\|recent&limit=20` | `[CallSummary \| CallRecord]` |
 | GET | `/api/calls/{call_id}` | | full transcript + tool calls |
@@ -524,7 +525,8 @@ Built from Firestore `calls` (one record per finished call; Test Call Lab calls 
   }]
 }
 ```
-Code checks (`by: "code"`): right tool + mode, forbidden tools not used, handoff and its trigger, at most one retention
-offer, discount within the limit, OTP before risky actions, policy IDs cited. Gemini checks (`by: "gemini"`): language,
-tone, read-backs, no invented policy. Test calls never appear on the console, in approvals or in the dashboard.
+Code checks (`by: "code"`): right tool + mode, forbidden tools not used, handoff and its trigger, retention offers
+within the cap ("Offers within the cap" / "No retention offers"; 6 Dec: was "One offer only"), discount within the limit, OTP before risky actions, policy IDs cited. Gemini checks (`by: "gemini"`): language,
+tone, read-backs, no invented policy, and (6 Dec) **"followed the SOP"**: the judge now sees the SOP versions Saathi
+loaded on that call (live or the draft under test) and checks the call against them. Test calls never appear on the console, in approvals or in the dashboard.
 

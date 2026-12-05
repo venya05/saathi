@@ -15,9 +15,9 @@
 4. `update_address` is in **Auto** mode (Settings): the address changes at once; Saathi confirms and sends the follow-up message.
 
 ## Call 2 — Priya Iyer (+91 94XXX XX031), Tamil-English
-1. "Subscription cancel pannunga, too much stock irukku." Reason = too much product.
-2. One offer: skip 2 months. She accepts; `skip_subscription` (Auto). ₹1,798 saved.
-   (If she declined, `cancel_subscription` is in **Copilot** mode: no second offer, Saathi hands the call to a teammate at once with the cancellation prepared. A "pause for 1–3 months" request is `pause_subscription`, Auto.)
+1. "Subscription cancel pannunga, too much stock irukku." Saathi loads the brand's **subscriptions SOP** (`get_sop`, live v2) and follows it: asks the reason → too much product.
+2. The SOP says: too much product → offer to skip next month or pause 1–3 months. Saathi offers a skip; she takes 2 months; `skip_subscription` (Auto). ₹1,798 saved.
+   (The cancel flow follows the brand's SOP, not code. If she still wants to cancel, Saathi calls `cancel_subscription` and **Settings** decide what happens: it's in **Copilot** mode, so a teammate gets the call with the cancellation prepared. Code only enforces a safety cap of 3 retention offers and never refuses a cancellation she insists on. Change the SOP in Train Saathi and the behaviour changes on the next call. A "pause for 1–3 months" request is `pause_subscription`, Auto.)
 3. One upsell (she's happy): add the new mango flavour to the next box; `add_to_next_box`.
 4. "Last box damaged-aa vandhuchu, ₹4,000 refund venum." OTP verified. Refund > ₹1,500 + damaged item → Copilot.
 5. Agent sees English summary, suggested reply, prepared refund; approves; taps Hand back.

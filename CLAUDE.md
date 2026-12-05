@@ -21,6 +21,12 @@ takes the call back (hand-back).
 ### Goal
 Every customer call resolved in the caller's language, with a human always in control.
 
+### Product principle (6 Dec)
+**Saathi's behaviour comes from the brand's SOP; what it may do comes from Settings. Code only enforces permissions,
+OTP and safety.** E.g. the cancel flow (what to ask, explain, offer) is in the subscriptions SOP; whether
+`cancel_subscription` runs, needs approval or goes to a teammate is its Settings mode; code adds only the OTP rule
+and a loop cap (max 3 retention offers per call, never refuse a cancellation the caller insists on).
+
 ### The submitted deck already promises these — the build MUST show each one
 1. Gemini Live API (native audio): sub-second replies, interruptions, mixed languages, noise.
 2. ADK agent; every action is a tool; **Agent Runtime (formerly Agent Engine) Sessions + Memory Bank** remember each caller.
@@ -79,7 +85,7 @@ saathi/
     app/tools/             # one file per tool group; ALL go through permissions.py
     app/permissions.py     # mode check (auto/approval/copilot/off), limits, OTP gate, audit log
     app/memory.py          # Sessions + Memory Bank read at start, write at end
-    app/retention.py       # reason -> one offer logic; upsell rule
+    app/retention.py       # safety only: 3-offer loop cap, upsell rule (offers come from the SOP)
     app/triggers.py        # sentiment x2, dispute words, no-SOP -> Copilot
     app/store.py           # Firestore access
     app/analytics.py       # Pub/Sub publish of call records
@@ -115,13 +121,13 @@ saathi/
 | update_address | Change address if not packed; OTP first | Approval |
 | create_return | Return/exchange within window; pickup slot | Auto |
 | skip_subscription | Skip 1–3 months or change frequency | Auto |
-| cancel_subscription | Needs reason logged + one offer made + OTP | Auto |
+| cancel_subscription | Cancels; what to ask/offer first comes from the subscriptions SOP; OTP per Settings | Copilot |
 | add_to_next_box | One-time item in next delivery (upsell) | Auto |
 | refund_order | ≤ ₹1,500 Auto, above → Approval; OTP first | Rule-based |
 | send_replacement | Replacement order for a damaged item (used by the new SOP) | Approval |
 | create_cod_order | New cash-on-delivery order | Auto |
 | send_payment_link | UPI payment link on the customer's channel | Auto |
-| send_otp / verify_otp | 6-digit code (mock; code shown on console) | Auto |
+| send_otp / verify_otp | 6-digit code (mock SMS on the customer page; console sees ••••13) | Auto |
 | send_followup | Message on the customer's channel (mock) | Auto |
 | create_ticket | Ticket, tags, summary | Auto |
 | handoff_to_human | Switch call to Copilot | Auto |
@@ -129,7 +135,7 @@ saathi/
 Mode behaviour: **Auto** runs; **Approval** queues it in `approvals`, AI says it is checking, resumes < 2 s after Approve;
 **Copilot** hands the call to a human; **Off** returns "not allowed" and the AI offers a handoff.
 Modes and limits are edited on the Settings screen and apply on the next tool call.
-Integrations screen: 6 mock connectors (store, subscriptions, payments, shipping & returns, messaging, helpdesk); switching one off removes its tools.
+Integrations screen: 6 mock connectors (store, subscriptions, payments, shipping & returns, messaging, Tickets (built in) — id `helpdesk`); switching one off removes its tools.
 Risky actions (refund, cancel, address change) require `verify_otp` success in the same call; caller ID alone is NOT verification.
 Never ask for card numbers or UPI PINs; mask OTPs and phone numbers in transcripts.
 Copilot triggers: negative sentiment twice in a row; dispute words ("chargeback", "bank complaint", "consumer court", "consumer forum"); no SOP for the intent.
@@ -138,7 +144,7 @@ Copilot triggers: negative sentiment twice in a row; dispute words ("chargeback"
 6 SOPs (orders, address, subscriptions+retention, returns, refunds, new orders+upsell), ~12 policies with IDs, a ~50-entry glossary (places, pincodes, couriers, products) in the system prompt. Agent loads only the needed SOP via `get_sop(area)`.
 
 ### FR4 Retention and upsell
-Cancel intent → ask the reason once → ONE matched offer: too much product → skip/frequency; too expensive → discount within limit; not working → usage tip or swap; forgot the charge → explain + offer skip. "Just cancel" or a repeat → cancel immediately. Never more than one offer (India's dark-patterns guidelines ban subscription traps).
+Retention follows the brand's subscriptions SOP (6 Dec, live v2): ask the reason and explain the charge; too much product → skip / pause 1–3 months; didn't know about the charge → benefits (price saving, free delivery, pre-debit notice 24 h before each charge) + skip; too expensive → one-time discount within the limit; still wants to cancel → `cancel_subscription`, whose Settings mode decides the rest. Code-level safety only: at most 3 retention offers per call, never refuse a cancellation the caller insists on (India's dark-patterns guidelines ban subscription traps).
 Upsell: max one per call, only after the request is solved and mood is neutral/positive, never on an escalated call.
 Log save/upsell/cancel with reason and ₹ value (feeds "revenue saved").
 

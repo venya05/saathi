@@ -104,17 +104,14 @@ async def main() -> None:
 
     print("Call 2 · Priya (Tamil-English)")
     p = await make_call("+919400000031")
-    res = await tool(p, "cancel_subscription", reason="too_much_product")
-    expect("cancel #1 -> exactly one matched offer (skip)", res["status"] == "make_one_offer" and "Skip" in res["offer"], res)
-    res = await tool(p, "skip_subscription", months=2)
+    # Retention follows the SOP (the agent offers); code has no offer gate. A skip instead of a cancel carries the reason.
+    res = await tool(p, "skip_subscription", months=2, cancel_reason="too_much_product")
     expect("skip 2 months while cancelling -> Rs 1,798 saved", res["status"] == "done" and "1,798" in res["summary"], res)
     expect("save logged with reason", p.outcomes and p.outcomes[-1]["kind"] == "saved" and p.outcomes[-1]["reason"] == "too_much_product", p.outcomes)
     res = await tool(p, "add_to_next_box", product_id="p02")
     expect("upsell after the request is solved -> done", res["status"] == "done", res)
     res = await tool(p, "add_to_next_box", product_id="p08")
     expect("second upsell in the same call -> refused", res.get("status") == "not_allowed", res)
-    res = await tool(p, "cancel_subscription", reason="too_much_product")
-    expect("cancel again -> no second offer (goes to OTP gate)", res["status"] == "otp_required", res)
     res = await tool(p, "refund_order", order_id="3982", amount_inr=4000, reason="damaged")
     expect("refund before OTP -> otp_required", res["status"] == "otp_required", res)
     await tool(p, "send_otp"); drain()
@@ -146,7 +143,7 @@ async def main() -> None:
 
     print("Integrations")
     names = await permissions.available_tools(list(TOOLS))
-    expect("Helpdesk not connected -> create_ticket not offered to the agent", "create_ticket" not in names, names)
+    expect("Tickets (built in) connected -> create_ticket offered to the agent", "create_ticket" in names, names)
     await store.set_connected("payments", False)
     try:
         names = await permissions.available_tools(list(TOOLS))

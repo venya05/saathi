@@ -16,17 +16,21 @@ def _sub_name(s: dict[str, Any], products: dict[str, Any]) -> str:
 
 @saathi_tool("skip_subscription")
 async def skip_subscription(tool_context: ToolContext, subscription_id: str = "", months: int = 1,
-                            new_frequency: str = "", discount_inr: int = 0) -> Plan:
-    """Skip 1-3 months of a subscription, change its frequency, or (only as the single retention
-    offer for 'too expensive') give a one-time discount on the next charge (POL-SUB-01).
+                            new_frequency: str = "", discount_inr: int = 0, cancel_reason: str = "") -> Plan:
+    """Skip 1-3 months of a subscription, change its frequency, or give a one-time discount on the next
+    charge (POL-SUB-01) when the subscriptions SOP allows it (discount within the Settings limit).
 
     Args:
         subscription_id: e.g. "s01"; empty if the caller has only one subscription.
         months: Months to skip, 1 to 3. Use 0 when only changing frequency or giving a discount.
         new_frequency: Optional: "monthly", "every_2_months" or "every_3_months".
         discount_inr: Optional one-time discount on the next charge, within the retention limit.
+        cancel_reason: If this is instead of a cancellation, the caller's reason (too_much_product, too_expensive,
+            not_working, forgot_charge, other); empty otherwise.
     """
     call = call_of(tool_context)
+    if cancel_reason:
+        retention.note_cancel_intent(call, cancel_reason)
     s = await caller_subscription(call, subscription_id)
     if not s:
         return Plan(result={"status": "not_found"}, ok=False, summary="Subscription not found")
@@ -69,15 +73,20 @@ async def skip_subscription(tool_context: ToolContext, subscription_id: str = ""
 
 
 @saathi_tool("pause_subscription")
-async def pause_subscription(tool_context: ToolContext, months: int, subscription_id: str = "") -> Plan:
+async def pause_subscription(tool_context: ToolContext, months: int, subscription_id: str = "",
+                             cancel_reason: str = "") -> Plan:
     """Pause a subscription for 1-3 months: no charges or deliveries, then it resumes automatically
     (POL-SUB-01). Use when the caller asks to pause (travel, too much stock, a break).
 
     Args:
         months: Months to pause, 1 to 3.
         subscription_id: e.g. "s02"; empty if the caller has only one subscription.
+        cancel_reason: If this is instead of a cancellation, the caller's reason (too_much_product, too_expensive,
+            not_working, forgot_charge, other); empty otherwise.
     """
     call = call_of(tool_context)
+    if cancel_reason:
+        retention.note_cancel_intent(call, cancel_reason)
     s = await caller_subscription(call, subscription_id)
     if not s:
         return Plan(result={"status": "not_found"}, ok=False, summary="Subscription not found")
@@ -114,36 +123,29 @@ async def pause_subscription(tool_context: ToolContext, months: int, subscriptio
 
 
 @saathi_tool("cancel_subscription")
-async def cancel_subscription(tool_context: ToolContext, reason: str, subscription_id: str = "",
-                              caller_insisted: bool = False) -> Plan:
-    """Cancel a subscription (POL-SUB-02, no fee). Ask the reason once first. The system enforces
-    exactly ONE matched retention offer before cancelling, unless the caller insists ("just cancel")
-    or the reason is medical/hardship. After that the system either cancels, or (Copilot mode) hands the
-    call to a teammate with the cancellation prepared. If it says otp_required, do the OTP steps.
+async def cancel_subscription(tool_context: ToolContext, reason: str, subscription_id: str = "") -> Plan:
+    """Cancel a subscription (POL-SUB-02, no fee). Follow the subscriptions SOP first (what to ask, explain and
+    offer). When the caller still wants to cancel, call this: never refuse a cancellation the caller insists on.
+    Settings decide whether it runs at once, needs approval, or goes to a teammate with the cancellation prepared.
+    If it says otp_required, do the OTP steps.
 
     Args:
         reason: One of: too_much_product, too_expensive, not_working, forgot_charge, medical_or_hardship, other.
         subscription_id: e.g. "s01"; empty if the caller has only one.
-        caller_insisted: True if the caller said "just cancel", repeated the request, or declined the offer.
     """
     call = call_of(tool_context)
     s = await caller_subscription(call, subscription_id)
     if not s:
         return Plan(result={"status": "not_found"}, ok=False, summary="Subscription not found")
     reason = reason if reason in retention.REASONS else "other"
-    cfg = await store.config_snapshot()
-    cancel_now, offer = retention.cancel_gate(call, reason, caller_insisted, cfg["limits"])
-    if not cancel_now:
-        return Plan(result={"status": "make_one_offer", "offer": offer,
-                            "instruction": "Make this ONE offer now, briefly, in the caller's language. If they accept, "
-                                           "do it. If they decline, call cancel_subscription again with caller_insisted=true."},
-                    policy_id="POL-SUB-02", summary=f"Reason: {reason} · one offer")
+    retention.note_cancel_intent(call, reason)
     products = await store.get_products()
     name = _sub_name(s, products)
 
     async def execute() -> dict[str, Any]:
         if not call.dry_run:
             await store.update_doc("subscriptions", s["id"], {"status": "cancelled", "cancel_reason": reason})
+        call.cancelled_done = True
         call.log_outcome("cancelled", reason=reason, value_inr=0)
         return {"status": "done", "subscription": name, "summary": f"{s['id']} cancelled · reason {reason}"}
 

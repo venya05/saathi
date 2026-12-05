@@ -92,30 +92,65 @@ async def test_pause_instead_of_cancel_counts_as_saved(db, sub_call, ctx):
     assert sub_call.tools[-1]["value_inr"] == 699 * 3
 
 
-async def test_cancel_copilot_one_offer_then_immediate_handoff_with_cancel_prepared(db, sub_call, ctx):
+async def test_cancel_copilot_hands_off_at_once_with_cancel_prepared(db, sub_call, ctx):
+    """No retention gate in code: cancel_subscription goes straight to its Settings mode (Copilot here)."""
     cancel = subscriptions.cancel_subscription.__wrapped__
-    r1 = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="too_much_product")
-    assert r1["status"] == "make_one_offer" and not sub_call.handoffs
-    # caller declines: no OTP was verified, still handed over at once (Copilot), nothing cancelled yet
-    r2 = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="too_much_product", caller_insisted=True)
-    assert r2["status"] == "handed_to_human"
+    r = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="too_much_product")
+    assert r["status"] == "handed_to_human"
     [h] = sub_call.handoffs
     assert h["prepared"]["tool"] == "cancel_subscription" and h["plan"] is not None
     assert db.data["subscriptions"]["s02"]["status"] == "active"
-    # the teammate runs the prepared action
-    done = await h["plan"].execute()
+    done = await h["plan"].execute()  # the teammate runs the prepared action
     assert done["status"] == "done" and db.data["subscriptions"]["s02"]["status"] == "cancelled"
 
 
-async def test_cancel_never_makes_a_second_offer(db, sub_call, ctx):
-    cancel = subscriptions.cancel_subscription.__wrapped__
-    await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="too_expensive")
-    r = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="other")  # model forgot caller_insisted
-    assert r["status"] == "handed_to_human"
+async def test_cancel_off_mode_refuses_and_offers_handoff(db, sub_call, ctx):
+    db.data["settings"]["cancel_subscription"]["mode"] = "off"
+    r = await guarded(sub_call, ctx, "cancel_subscription", subscriptions.cancel_subscription.__wrapped__, reason="other")
+    assert r["status"] == "not_allowed" and db.data["subscriptions"]["s02"]["status"] == "active"
+
+
+async def test_skip_with_cancel_reason_counts_as_saved(db, sub_call, ctx):
+    r = await guarded(sub_call, ctx, "skip_subscription", subscriptions.skip_subscription.__wrapped__, months=1,
+                      cancel_reason="forgot_charge")
+    assert r["status"] == "done" and sub_call.cancel_intent
+    assert sub_call.outcomes[-1]["kind"] == "saved" and sub_call.outcomes[-1]["reason"] == "forgot_charge"
 
 
 async def test_cancel_in_auto_mode_still_needs_otp(db, sub_call, ctx):
     db.data["settings"]["cancel_subscription"]["mode"] = "auto"
     cancel = subscriptions.cancel_subscription.__wrapped__
-    r = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="other", caller_insisted=True)
+    r = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="other")
     assert r["status"] == "otp_required" and db.data["subscriptions"]["s02"]["status"] == "active"
+
+
+NO_OFFER_SOP = {"area": "subscriptions", "version": 9, "status": "live", "title": "Cancel at once",
+                "steps": ["When a customer wants to cancel, cancel it at once (cancel_subscription). Make no offers."],
+                "handoff_rules": [], "allowed_tools": ["cancel_subscription"], "policies": ["POL-SUB-02"]}
+
+
+async def test_sop_text_drives_retention_code_does_not(db, sub_call, ctx):
+    """Behaviour comes from the SOP: whatever the live SOP says is what get_sop serves, and the code adds no offer
+    step of its own, so an SOP with no offers cancels on the first cancel_subscription call."""
+    from app.tools import policy
+    db.data["sops"] = {"subscriptions": NO_OFFER_SOP}
+    db.data["settings"]["cancel_subscription"]["mode"] = "auto"
+    sub_call.otp_verified, sub_call.no_sop_hits, sub_call.sops_loaded = True, 0, set()
+    sub_call.sop_overrides, sub_call.sop_docs = {}, {}
+    sop = await guarded(sub_call, ctx, "get_sop", policy.get_sop.__wrapped__, area="subscriptions")
+    assert sop["steps"] == NO_OFFER_SOP["steps"] and sub_call.sop_docs["subscriptions"]["version"] == 9
+    r = await guarded(sub_call, ctx, "cancel_subscription", subscriptions.cancel_subscription.__wrapped__,
+                      reason="too_much_product")
+    assert r["status"] == "done" and db.data["subscriptions"]["s02"]["status"] == "cancelled"
+    assert sub_call.outcomes[-1]["kind"] == "cancelled" and sub_call.offers_made == 0
+
+
+def test_seed_subscriptions_sop_v2_is_live_and_v1_in_history():
+    from app import demo_reset
+    vs = [s for s in demo_reset.load_seed()["sops"] if s["area"] == "subscriptions"]
+    live = [s for s in vs if s["status"] == "live"]
+    assert [s["version"] for s in live] == [2] and any(s["version"] == 1 and s["status"] == "retired" for s in vs)
+    text = " ".join(live[0]["steps"])
+    for must in ("ask the reason", "skip", "pause 1–3 months", "pre-debit notice 24 h", "one-time discount",
+                 "still want to cancel"):
+        assert must in text, must

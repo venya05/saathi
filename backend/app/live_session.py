@@ -133,6 +133,8 @@ class LiveCall:
         self.dispute_words: list[str] = []
         self.cancel_intent = False
         self.cancel_reason: str | None = None
+        self.cancel_requests = 0       # caller turns asking to cancel (retention.py loop cap)
+        self.cancelled_done = False
         self.actions_done = 0
         self.pending_approvals = 0
         self.no_sop_hits = 0
@@ -144,6 +146,7 @@ class LiveCall:
         self.followups: list[dict[str, Any]] = []
         self.state = "autopilot"
         self.sop_overrides: dict[str, dict[str, Any]] = {}  # Test Call Lab: area -> draft SOP version
+        self.sop_docs: dict[str, dict[str, Any]] = {}       # area -> SOP get_sop served on this call
         self.testlab = False  # Test Call Lab sandbox call: not shown on the console
         # Copilot (app/copilot.py): phase waiting -> active -> handed back
         self.copilot: dict[str, Any] | None = None

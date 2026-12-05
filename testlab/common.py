@@ -59,7 +59,7 @@ def call_log(c: LiveCall, engine: str, duration_s: float, extra_cost: float = 0.
         "turns": [{k: t.get(k) for k in ("role", "text", "text_en", "latency_ms", "interrupted")} for t in c.turns],
         "tool_calls": [dict(tc) for tc in c.tool_calls.values()],
         "copilot": {"trigger": cop["trigger"], "reason": cop["reason"]} if cop else None,
-        "offers_made": c.offers_made, "otp_verified": c.otp_verified,
+        "offers_made": c.offers_made, "otp_verified": c.otp_verified, "sops": dict(c.sop_docs),
         "latencies": list(c.latencies), "cost_usd": round(cost["total_usd"] + extra_cost, 4),
     }
 

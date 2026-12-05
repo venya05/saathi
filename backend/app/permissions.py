@@ -91,7 +91,7 @@ async def decide(call: Any, tool: str, args: dict[str, Any], action_key: str | N
         return d
     mode = row["mode"]
     # OTP gate for actions Saathi completes herself (Auto / Approval). Copilot hands the call to a person at once
-    # (e.g. a cancellation after the one offer): the teammate confirms identity, and the Copilot panel shows
+    # (e.g. a cancellation the caller still wants after the SOP steps): the teammate confirms identity, and the Copilot panel shows
     # whether an OTP was verified (prepared_action.otp_verified).
     if mode in ("auto", "approval") and tool in cfg["limits"].get("otp_required_for", []) and not call.otp_verified:
         d = Decision("blocked", mode, "OTP not verified in this call", key=key, code="otp_required")

@@ -69,4 +69,6 @@ async def get_sop(tool_context: ToolContext, area: str) -> Plan:
                                            "you are bringing in a teammate who can help, and to stay on the line."},
                     summary=f"No SOP for '{area}' · teammate", ok=False)
     call.sops_loaded.add(sop["area"])
+    if isinstance(getattr(call, "sop_docs", None), dict):  # what the agent was told (Test Call Lab judge reads it)
+        call.sop_docs[sop["area"]] = {k: sop.get(k) for k in ("version", "steps", "handoff_rules")}
     return Plan(result=sop, summary=f"SOP: {sop['area']}")

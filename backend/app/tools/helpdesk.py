@@ -1,4 +1,5 @@
-"""Helpdesk / CRM connector (not connected by default) + handoff: create_ticket, handoff_to_human."""
+"""Tickets (built in): tickets are created inside Saathi (connector id "helpdesk", connected by default) + handoff:
+create_ticket, handoff_to_human."""
 from __future__ import annotations
 
 from typing import Any
@@ -11,7 +12,7 @@ from . import Plan, call_of, saathi_tool
 
 @saathi_tool("create_ticket")
 async def create_ticket(tool_context: ToolContext, subject: str, summary: str, tags: list[str]) -> Plan:
-    """Create a helpdesk ticket for follow-up work after the call.
+    """Create a Saathi ticket for follow-up work after the call.
 
     Args:
         subject: One line, e.g. "Damaged box photo pending".

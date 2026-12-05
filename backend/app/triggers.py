@@ -11,7 +11,7 @@ import logging
 import re
 from typing import Any
 
-from . import store
+from . import retention, store
 
 log = logging.getLogger("saathi.triggers")
 
@@ -64,7 +64,16 @@ def _in_copilot(call: Any) -> bool:
 
 
 async def on_caller_text(call: Any, text: str) -> None:
-    """Final caller turn, before translation: dispute words act immediately."""
+    """Final caller turn, before translation: dispute words act immediately; cancel requests feed the
+    retention loop cap (retention.py)."""
+    try:
+        retention.on_caller_text(call, text)
+    except Exception as e:  # never break a turn over the counter
+        log.warning("[%s] retention counter: %s", getattr(call, "call_id", "?"), e)
+    await _dispute(call, text)
+
+
+async def _dispute(call: Any, text: str) -> None:
     cfg = await store.config_snapshot()
     words = [w for w in find_dispute_words([text], cfg["limits"].get("dispute_words", [])) if w not in call.dispute_words]
     if not words:
@@ -79,7 +88,7 @@ async def on_caller_text(call: Any, text: str) -> None:
 
 async def on_caller_mood(call: Any, mood: str, text_en: str) -> None:
     """After translation: mood streak; also catch dispute words that only show up in the English."""
-    await on_caller_text(call, text_en)
+    await _dispute(call, text_en)
     if mood not in ("positive", "neutral", "negative"):
         return
     call.mood = mood

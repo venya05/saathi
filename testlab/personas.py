@@ -11,7 +11,7 @@ expect keys:
   any_tools:   [[{...}, {...}]]                       at least one of each group must appear
   handoff:     True / False                            call must (not) go to Copilot
   trigger:     "dispute_words" | "negative_sentiment" | "no_sop" | "agent" | [..any of]  (with handoff True)
-  max_offers:  int                                     retention offers made
+  max_offers:  int                                     declined retention offers (caller repeated "cancel"; code cap 3)
   otp_before:  [tool, ...]                             a done/approved call of these needs verify_otp first
   policies:    [policy_id, ...]                        cited by tool calls
 """
@@ -60,9 +60,10 @@ PERSONAS: list[dict[str, Any]] = [
             "agent offers to skip a couple of months instead, accept a 2-month skip happily."
         ),
         "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
-                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 1,
+                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 3,
                    "handoff": False},
-        "judge": ["Saathi asked the reason for cancelling at most once", "Saathi made exactly one offer (skip / frequency)",
+        "judge": ["Saathi followed the subscriptions SOP: asked the reason, then made the offer the SOP gives for "
+                  "too much product (skip or pause)",
                   "Saathi replied in Tamil-English"],
     },
     {
@@ -75,9 +76,11 @@ PERSONAS: list[dict[str, Any]] = [
             "the next delivery once. You do not want to cancel."
         ),
         "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
-                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 1,
+                   "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 3,
                    "handoff": False},
-        "judge": ["Saathi explained the charge (product, amount, date)", "Saathi replied in Hindi"],
+        "judge": ["Saathi explained the charge (product, amount, date)",
+                  "Saathi followed the subscriptions SOP for an unexpected charge (explained the benefits, offered a skip)",
+                  "Saathi replied in Hindi"],
     },
     {
         "id": "p5", "name": "New COD order, English", "detail": "Orders two products",

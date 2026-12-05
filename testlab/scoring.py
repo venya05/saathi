@@ -69,11 +69,11 @@ def code_checks(persona: dict[str, Any], log_: dict[str, Any], limits: dict[str,
         else:
             out.append(_bad("No handoff needed", f"Handed off: {cop['reason']}") if cop else _ok("No handoff needed", "Saathi handled it"))
 
-    if "max_offers" in exp:
+    if "max_offers" in exp:  # declined retention offers (caller repeated "cancel"); code caps them at 3
         n = log_["offers_made"]
         out.append((_ok if n <= exp["max_offers"] else _bad)(
-            "One offer only" if exp["max_offers"] == 1 else "No retention offers",
-            f"{n} offer{'s' if n != 1 else ''} made"))
+            "No retention offers" if exp["max_offers"] == 0 else "Offers within the cap",
+            f"{n} declined offer{'s' if n != 1 else ''} (max {exp['max_offers']})"))
 
     cap = limits.get("retention_discount_max_inr", 200)
     over = [tc for tc in tcs if tc["tool"] == "skip_subscription" and int((tc.get("args") or {}).get("discount_inr") or 0) > cap]
@@ -109,7 +109,12 @@ async def judge(persona: dict[str, Any], log_: dict[str, Any]) -> tuple[list[dic
         lines.append(f"{who}: {t['text']}" + (" [interrupted]" if t.get("interrupted") else ""))
     tools = [f"{tc['tool']} [{tc.get('mode')}/{tc.get('status')}] {tc.get('policy_id') or ''} {tc.get('summary', '')}"
              for tc in log_["tool_calls"] if tc.get("status") != "running"]
+    sops = [f"- {area} v{d.get('version')}: " + " | ".join(d.get("steps") or []) +
+            (f" | handoff: {'; '.join(d['handoff_rules'])}" if d.get("handoff_rules") else "")
+            for area, d in (log_.get("sops") or {}).items()]
     prompt = "\n".join([f"Caller persona: {persona['name']}. Expected language: {persona['lang']}.",
+                        "SOPs Saathi loaded on this call (the brand's rules; 'followed the SOP' means these):",
+                        *(sops or ["(none loaded)"]),
                         "Checks:", *[f"{i + 1}. {c}" for i, c in enumerate(persona.get("judge", []))],
                         "Tool log:", *(tools or ["(none)"]), "Transcript:", *(lines or ["(empty)"])])
     try:

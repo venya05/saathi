@@ -74,6 +74,11 @@ def is_resolved(c: dict[str, Any]) -> bool:
     return c.get("outcome") == "resolved" or c.get("handled_by") == "copilot_ai"
 
 
+def is_human_finished(c: dict[str, Any]) -> bool:
+    """A teammate took the call and finished it (Copilot, never handed back). Not abandoned calls."""
+    return c.get("handled_by") == "copilot" and c.get("outcome") != "abandoned"
+
+
 def mark_repeats(records: list[dict[str, Any]]) -> dict[str, bool]:
     """call_id -> True if the same customer called about the same reason in the REPEAT_WINDOW_DAYS before it
     (they had to call back: the first call didn't settle it)."""
@@ -104,9 +109,16 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str, his
     money = {c["call_id"]: call_money(c) for c in records}
     resolved = [c for c in records if is_resolved(c)]
     total_usd = sum(m["cost_usd"] for m in money.values())
-    per_resolved_usd = total_usd / len(resolved) if resolved else None
-    per_resolved_inr = per_resolved_usd * INR_PER_USD if per_resolved_usd is not None else None
+    # ROI honesty (6 Dec): a call a person finished (left with the teammate) also costs that person's time, so
+    # cost per resolved call = (Gemini cost of ALL calls + human cost of person-finished calls) / resolved calls.
+    human_finished = [c for c in records if is_human_finished(c)]
+    human_total_inr = len(human_finished) * human_cost_inr
+    total_inr = total_usd * INR_PER_USD + human_total_inr
+    per_resolved_inr = total_inr / len(resolved) if resolved else None
+    per_resolved_usd = per_resolved_inr / INR_PER_USD if per_resolved_inr is not None else None
     by_ai = [c for c in records if c.get("handled_by") in ("ai", "ai_approval") and c.get("outcome") == "resolved"]
+    ai_only_usd = sum(money[c["call_id"]]["cost_usd"] for c in by_ai)
+    ai_only_per_resolved_inr = round(ai_only_usd * INR_PER_USD / len(by_ai), 2) if by_ai else None
     lat = [x for c in records for x in (c.get("latencies") or ([c["median_latency_ms"]] if c.get("median_latency_ms") else []))]
     outcomes = [o for c in records for o in c.get("outcomes") or []]
     saved = [o for o in outcomes if o["kind"] == "saved"]
@@ -139,6 +151,8 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str, his
             "resolved_calls": len(resolved),
             "cost_per_resolved_call_usd": round(per_resolved_usd, 4) if per_resolved_usd is not None else None,
             "cost_per_resolved_call_inr": round(per_resolved_inr, 2) if per_resolved_inr is not None else None,
+            "human_finished_calls": len(human_finished), "human_cost_inr": round(human_total_inr, 2),
+            "ai_only_resolved": len(by_ai), "ai_only_cost_per_resolved_inr": ai_only_per_resolved_inr,
             "repeat_calls": sum(1 for c in records if repeats.get(c["call_id"])),
             "repeat_call_rate_pct": round(100 * sum(1 for c in records if repeats.get(c["call_id"])) / n) if n else 0,
             "sample_calls": sum(1 for c in records if is_sample(c)),
@@ -150,6 +164,8 @@ def build(records: list[dict[str, Any]], approvals: int | None, range_: str, his
             "ai_cost_pct_of_human": (round(100 * per_resolved_inr / human_cost_inr, 1)
                                      if per_resolved_inr is not None and human_cost_inr else None),
             "resolved_by_ai": len(by_ai),
+            "ai_only_resolved": len(by_ai), "ai_only_cost_per_resolved_inr": ai_only_per_resolved_inr,
+            "human_finished_calls": len(human_finished),
             "estimated_saving_inr": (round(len(by_ai) * (human_cost_inr - per_resolved_inr))
                                      if per_resolved_inr is not None else 0),
         },

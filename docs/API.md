@@ -447,10 +447,13 @@ Dashboard response:
              "cost_per_call_usd": 0.12, "cost_per_call_inr": 11.43,
              "resolution_rate_pct": 86, "resolved_calls": 64,
              "cost_per_resolved_call_usd": 0.1536, "cost_per_resolved_call_inr": 14.63,
+             "human_finished_calls": 9, "human_cost_inr": 540,
+             "ai_only_resolved": 64, "ai_only_cost_per_resolved_inr": 11.2,
              "repeat_calls": 18, "repeat_call_rate_pct": 24, "sample_calls": 74 },
   "human_comparison": { "human_cost_per_resolved_inr": 60, "ai_cost_per_resolved_inr": 14.63,
                         "saving_per_resolved_inr": 45.37, "ai_cost_pct_of_human": 24.4,
-                        "resolved_by_ai": 64, "estimated_saving_inr": 2904 },
+                        "resolved_by_ai": 64, "ai_only_resolved": 64, "ai_only_cost_per_resolved_inr": 11.2,
+                        "human_finished_calls": 9, "estimated_saving_inr": 2904 },
   "reasons":   [{ "reason": "where_is_my_order", "label": "Where is my order", "count": 14 }],
   "languages": [{ "lang": "hinglish", "label": "Hinglish", "count": 20 }],
   "retention": { "requests": 8, "saved": 5, "cancelled": 3, "top_reason": "Too much product" },
@@ -470,12 +473,19 @@ Built from Firestore `calls` (one record per finished call; Test Call Lab calls 
 - `resolved` (per call) = the request was completed on the call: outcome `resolved`, or `handled_by: "copilot_ai"`
   (a teammate helped, then handed back). Left with a person (`copilot`, outcome `handed_off`) or `abandoned` = false.
   `resolution_rate_pct` = resolved / calls (by AI or with a teammate; `resolved_by_ai_pct` stays AI-alone).
-  `cost_per_resolved_call_*` = all Gemini cost in range / resolved calls (`null` with none).
+  `cost_per_resolved_call_*` (**changed 6 Dec, ROI honesty**) = (Gemini cost of **all** calls in range + human cost
+  of the calls a person finished) / resolved calls (`null` with none). A call a person finished = `handled_by:
+  "copilot"` (left with the teammate, not handed back) and not `abandoned`; each costs
+  `limits.human_cost_per_resolved_inr` (default ₹60). `human_finished_calls` / `human_cost_inr` show that part.
+  `ai_only_resolved` = calls Saathi resolved alone (= `resolved_by_ai`); `ai_only_cost_per_resolved_inr` = Gemini cost
+  of those calls / their count (`null` with none): what a call Saathi settles alone costs. Show the blended number as
+  the headline and the AI-only one as a detail.
 - `repeat_call` (per call) = the same customer called about the same `reason_key` within the 7 days before
   (looks back 7 days before the range start). `repeat_call_rate_pct` = repeat calls / calls.
 - `human_comparison`: `human_cost_per_resolved_inr` defaults to **₹60** and is configurable as
   `limits.human_cost_per_resolved_inr` (`PUT /api/settings/limits {"human_cost_per_resolved_inr": 75}`, 0–10,000;
-  also returned by `GET /api/settings` in `limits`). `ai_cost_per_resolved_inr` = `cost_per_resolved_call_inr`;
+  also returned by `GET /api/settings` in `limits`). `ai_cost_per_resolved_inr` = `cost_per_resolved_call_inr`
+  (blended, includes the human cost of person-finished calls);
   `estimated_saving_inr` = `resolved_by_ai` × (human − AI). Values are `null`/0 with no resolved calls.
 - `is_sample` (per call) = seeded synthetic history (all 74 seeded calls; Firestore `calls.is_sample`), false for
   real calls. `tiles.sample_calls` = how many in range are samples, so the page can label "includes N sample calls".

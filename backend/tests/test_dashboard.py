@@ -35,16 +35,22 @@ def test_per_call_fields_and_tiles():
     assert t["revenue_saved_inr"] == 1798 and t["upsell_inr"] == 899        # upsell counted apart
     assert t["resolution_rate_pct"] == 75 and t["resolved_calls"] == 3
     assert t["repeat_calls"] == 1 and t["repeat_call_rate_pct"] == 25
-    assert t["cost_per_resolved_call_usd"] == round(0.12 / 3, 4)
+    # (Gemini cost of all 4 calls + ₹60 for k3, which a person finished) / 3 resolved
+    assert t["cost_per_resolved_call_inr"] == round((0.12 * 95.23 + 60) / 3, 2)
+    assert t["cost_per_resolved_call_usd"] == round((0.12 * 95.23 + 60) / 3 / 95.23, 4)
+    assert t["human_finished_calls"] == 1 and t["human_cost_inr"] == 60
+    assert t["ai_only_resolved"] == 2                                       # k1, k4
+    assert t["ai_only_cost_per_resolved_inr"] == round(0.04 * 95.23 / 2, 2)
     assert t["sample_calls"] == 1
 
 
 def test_human_comparison_uses_configured_cost():
     d = dashboard.build(CALLS, approvals=0, range_="30d", human_cost_inr=80)
     h = d["human_comparison"]
-    ai = 0.12 / 3 * 95.23
+    ai = (0.12 * 95.23 + 80) / 3  # includes the person who finished k3
     assert h["human_cost_per_resolved_inr"] == 80 and h["ai_cost_per_resolved_inr"] == round(ai, 2)
-    assert h["resolved_by_ai"] == 2  # k1, k4 (k2 needed a person)
+    assert h["resolved_by_ai"] == 2 and h["ai_only_resolved"] == 2  # k1, k4 (k2 needed a person)
+    assert h["ai_only_cost_per_resolved_inr"] == round(0.04 * 95.23 / 2, 2)
     assert h["estimated_saving_inr"] == round(2 * (80 - ai))
     assert dashboard.HUMAN_COST_PER_RESOLVED_INR == 60
 
@@ -65,3 +71,9 @@ def test_a_call_about_a_different_reason_is_not_a_repeat():
     calls = [rec(1, "c01", T0), {**rec(2, "c01", T0 + DAY), "reason_key": "where_is_my_order"}]
     d = dashboard.build(calls, approvals=0, range_="30d")
     assert d["tiles"]["repeat_calls"] == 0
+
+
+def test_abandoned_copilot_call_has_no_human_cost():
+    calls = [rec(1, "c01", T0), rec(2, "c02", T0, handled="copilot", outcome="abandoned")]
+    t = dashboard.build(calls, approvals=0, range_="30d", human_cost_inr=60)["tiles"]
+    assert t["human_finished_calls"] == 0 and t["cost_per_resolved_call_inr"] == round(0.02 * 95.23, 2)

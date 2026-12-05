@@ -29,7 +29,8 @@ const IN_PRODUCTION: Record<string, string> = {
   payments: 'Razorpay / Cashfree (UPI, COD links)',
   shipping: 'Shiprocket / Delhivery',
   messaging: 'WhatsApp Business, SMS (DLT), email',
-  // helpdesk is "Tickets (built in)" since 6 Dec: no outside app, so no "In production" line.
+  // helpdesk is "Tickets (built in)" since 6 Dec: real, inside Saathi; an outside helpdesk is only an optional sync.
+  helpdesk: 'Optional: sync to Zendesk / Freshdesk',
 }
 const OTP_LABEL: Record<string, string> = { refund_order: 'Refunds', cancel_subscription: 'Cancellations', update_address: 'Address changes' }
 
@@ -143,6 +144,7 @@ export default function Settings() {
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fill, minmax(260px, 1fr))', gap: 14 }}>
           {integrations.map((i) => {
             const on = connected[i.connector]
+            const builtIn = i.connector === 'helpdesk'  // Tickets (built in): real, no demo-store pill
             return (
               <div key={i.connector} style={{ ...card, borderColor: on !== i.connected ? 'var(--saffron)' : 'var(--line)' }}>
                 <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: 8 }}>
@@ -153,9 +155,9 @@ export default function Settings() {
                     {on ? 'Connected' : 'Not connected'}
                   </button>
                 </div>
-                {IN_PRODUCTION[i.connector] && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>In production: {IN_PRODUCTION[i.connector]}</div>}
+                {IN_PRODUCTION[i.connector] && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>{builtIn ? '' : 'In production: '}{IN_PRODUCTION[i.connector]}</div>}
                 <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{i.description ?? BLURB[i.connector] ?? i.tools.join(', ')}</div>
-                <span style={{ display: 'inline-block', marginTop: 10, fontSize: 11, fontWeight: 600, color: '#5A6275', background: 'var(--tint-grey)', borderRadius: 999, padding: '2px 8px' }}>{i.connector === 'helpdesk' ? 'Built into Saathi' : 'Demo store (prototype)'}</span>
+                {!builtIn && <span style={{ display: 'inline-block', marginTop: 10, fontSize: 11, fontWeight: 600, color: '#5A6275', background: 'var(--tint-grey)', borderRadius: 999, padding: '2px 8px' }}>Demo store (prototype)</span>}
               </div>
             )
           })}

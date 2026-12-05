@@ -308,8 +308,8 @@ const CANCEL_REASON: Record<string, string> = {
 function CancelDetail({ prepared, otp, first }: { prepared: { label: string; args: Record<string, unknown> }; otp: boolean; first: string }) {
   const reason = String(prepared.args.reason ?? 'other')
   const plan = prepared.label.replace(/^Cancel\s+/i, '').split(' · ')[0]
-  const offerNote = reason === 'medical_or_hardship' ? 'No offer made (medical or hardship)'
-    : `Saathi followed the subscriptions SOP; ${first} still wants to cancel (offers are in the transcript)`
+  const offerNote = reason === 'medical_or_hardship' ? 'No offer made (medical or hardship), following the brand\'s SOP'
+    : `Following the brand's SOP; ${first} still wants to cancel (any offers are in the transcript)`
   return (
     <>
       <div style={{ fontSize: 17, fontWeight: 600 }}>Cancel subscription</div>

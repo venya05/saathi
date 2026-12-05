@@ -152,7 +152,7 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "tool_call", "call_id": "...", "id": "tc_12", "turn_id": "t5",
   "tool": "update_address", "args": { "order_id": "4417", "pincode": "560038" },
   "mode": "auto" | "approval" | "copilot" | "off",
-  "status": "running" | "done" | "pending_approval" | "approved" | "rejected" | "blocked" | "handed_off" | "error",
+  "status": "running" | "done" | "confirm_first" | "pending_approval" | "approved" | "rejected" | "blocked" | "handed_off" | "error",
   "policy_id": "POL-SHIP-03",   // when the tool cites a policy
   "summary": "Address change queued for approval",
   "value_inr": 1798,            // saves / upsells / refunds, feeds revenue saved
@@ -162,6 +162,13 @@ On connect the server sends a `snapshot`, then incremental events.
 // offer cancellation", status "error"). One refund per order: the action re-checks inside a Firestore transaction
 // (idempotency key refund-{order_id}) when it runs, so an Approve or a Copilot "run_prepared" that comes after the
 // order was already refunded gives status "error", summary "#3982 already refunded · nothing done"; nothing is paid twice.
+
+// 6 Dec: update_address read-back gate (code safety). The first update_address call returns status
+// "confirm_first" (chip summary "Read back Indiranagar, Bengaluru 560038 · waiting for yes", args confirmed=false):
+// nothing changes. Saathi reads the address + pincode back digit by digit; only when the caller's next turn is a yes
+// (haan / yes / aama / avunu / ho / हाँ …, no "nahi/no/illa") does a second call with confirmed=true run (then the
+// normal mode: auto / approval / copilot). A changed pincode or order needs a new read-back. Show the
+// confirm_first chip as a neutral "waiting for caller to confirm" state, not an error.
 
 { "type": "approval_requested", "approval": Approval }
 { "type": "approval_resolved", "approval_id": "ap_3", "decision": "approved" | "rejected", "by": "supervisor" }
@@ -525,8 +532,13 @@ Built from Firestore `calls` (one record per finished call; Test Call Lab calls 
   }]
 }
 ```
-Code checks (`by: "code"`): right tool + mode, forbidden tools not used, handoff and its trigger, retention offers
+Code checks (`by: "code"`): right tool + mode (6 Dec: also passes with a tool the loaded SOP allows for the same
+outcome, e.g. pause instead of skip or refund instead of replacement, noted "… allowed by the SOP"; and when Settings
+send the action to approval / a teammate, noted "… as Settings require"; a Copilot handoff caused by an action's
+Settings mode passes "No handoff needed"), forbidden tools not used, handoff and its trigger, retention offers
 within the cap ("Offers within the cap" / "No retention offers"; 6 Dec: was "One offer only"), discount within the limit, OTP before risky actions, policy IDs cited. Gemini checks (`by: "gemini"`): language,
 tone, read-backs, no invented policy, and (6 Dec) **"followed the SOP"**: the judge now sees the SOP versions Saathi
-loaded on that call (live or the draft under test) and checks the call against them. Test calls never appear on the console, in approvals or in the dashboard.
+loaded on that call (live or the draft under test) and checks the call against them: outcome and key rules, not
+wording or step order; a reason the caller volunteered counts as asked; order is checked only for safety rules
+(OTP before risky actions, read-back before update_address / refunds). Test calls never appear on the console, in approvals or in the dashboard.
 

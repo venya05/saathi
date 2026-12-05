@@ -61,7 +61,7 @@ export type ConsoleServerMsg =
   | ({ type: 'tool_call' } & ToolCall)
   | { type: 'approval_requested'; approval: Approval }
   | { type: 'approval_resolved'; approval_id: string; call_id?: string; decision: 'approved' | 'rejected'; by: string }
-  | { type: 'otp_sent'; call_id: string; code: string; channel: string; expires_s: number }
+  | { type: 'otp_sent'; call_id: string; code_masked?: string; code?: string; channel: string; expires_s: number }  // 6 Dec: consoles get code_masked ("••••13") only
   | { type: 'otp_status'; call_id: string; verified: boolean }
   // source is a display label ("Memory Bank" | "memory (local)" | "customer record"); source_code is the stable code.
   | { type: 'memory'; call_id: string; items: string[]; source?: string; source_code?: MemorySource }

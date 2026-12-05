@@ -13,10 +13,13 @@ export type DashboardData = {
     upsell_inr?: number; cost_per_call_inr?: number; resolution_rate_pct?: number; resolved_calls?: number
     cost_per_resolved_call_usd?: number | null; cost_per_resolved_call_inr?: number | null
     repeat_calls?: number; repeat_call_rate_pct?: number; sample_calls?: number
+    // ROI honesty (6 Dec, 7d91b92): the blended cost includes a person's cost on calls a teammate finished.
+    human_finished_calls?: number; human_cost_inr?: number; ai_only_resolved?: number; ai_only_cost_per_resolved_inr?: number | null
   }
   human_comparison?: {
     human_cost_per_resolved_inr: number | null; ai_cost_per_resolved_inr: number | null; saving_per_resolved_inr: number | null
     ai_cost_pct_of_human: number | null; resolved_by_ai: number; estimated_saving_inr: number | null
+    ai_only_resolved?: number; ai_only_cost_per_resolved_inr?: number | null; human_finished_calls?: number
   }
   reasons: { reason: string; label: string; count: number }[]
   languages: { lang: string; label: string; count: number }[]
@@ -242,6 +245,11 @@ function Tile({ label, value, color, sub }: { label: string; value: string; colo
 function BusinessCase({ h, t }: { h: NonNullable<DashboardData['human_comparison']>; t: DashboardData['tiles'] }) {
   const ai = h.ai_cost_per_resolved_inr
   const human = h.human_cost_per_resolved_inr
+  // 6 Dec: ai is blended (includes human cost of person-finished calls) when the server sends human_finished_calls.
+  const humanN = t.human_finished_calls ?? h.human_finished_calls
+  const blended = humanN != null
+  const aiOnlyN = t.ai_only_resolved ?? h.ai_only_resolved ?? null
+  const aiOnlyCost = t.ai_only_cost_per_resolved_inr ?? h.ai_only_cost_per_resolved_inr ?? null
   const max = Math.max(ai ?? 0, human ?? 0) || 1
   const bar = (label: string, v: number | null, color: string) => (
     <div>
@@ -255,12 +263,19 @@ function BusinessCase({ h, t }: { h: NonNullable<DashboardData['human_comparison
     <section aria-labelledby="biz-h" style={{ background: '#fff', border: '1px solid var(--line)', borderRadius: 14, padding: 18, display: 'flex', flexWrap: 'wrap', gap: 24 }}>
       <div style={{ flex: '2 1 380px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 12 }}>
         <h2 id="biz-h" style={{ margin: 0, fontSize: 16 }}>Cost per resolved call</h2>
-        {bar('Saathi (Gemini cost)', ai, 'var(--navy)')}
+        {bar(blended ? 'Saathi, all-in (Gemini + people on handed-off calls)' : 'Saathi (Gemini cost)', ai, 'var(--navy)')}
+        {aiOnlyN != null && (
+          <div style={{ fontSize: 13, color: '#3A4152', marginTop: -6 }}>
+            Resolved by AI alone: <strong>{aiOnlyN.toLocaleString('en-IN')}</strong>
+            {aiOnlyN > 0 && aiOnlyCost != null ? <>, <strong>{fmtInr(aiOnlyCost)}</strong> each</> : null}
+          </div>
+        )}
         {bar('Human agent (assumed)', human, '#9AA1B2')}
         <div style={{ fontSize: 12, color: 'var(--muted)', lineHeight: 1.5 }}>
           Assumption: a person costs {human == null ? '—' : fmtInr(human)} per resolved call (salary and overhead; the brand sets it in
-          {' '}<Link to="/settings">Settings</Link>). Saathi's figure is all Gemini cost in range ÷ {t.resolved_calls ?? 0} resolved
-          calls, at ₹{INR_PER_USD} per $1. Telephony and hosting are not included.
+          {' '}<Link to="/settings">Settings</Link>). Saathi's figure is all Gemini cost in range
+          {blended ? <> + a person's cost on the {humanN} call{humanN === 1 ? '' : 's'} a teammate finished ({inr(t.human_cost_inr ?? 0)})</> : null}
+          {' '}÷ {t.resolved_calls ?? 0} resolved calls, at ₹{INR_PER_USD} per $1. Telephony and hosting are not included.
         </div>
       </div>
       <div style={{ flex: '1 1 220px', display: 'flex', flexDirection: 'column', gap: 10, justifyContent: 'center' }}>

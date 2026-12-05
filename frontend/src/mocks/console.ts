@@ -73,7 +73,7 @@ function start() {
     [600, () => turn(R, 'r3', 'agent', 'Aapka order #4417 kal shaam tak deliver ho jayega, aur', 'Your order #4417 will be delivered by tomorrow evening, and', 'hinglish', { latency_ms: 610, interrupted: true })],
     [1500, () => turn(R, 'r4', 'customer', 'Wait, address change karna hai. Indiranagar shift ho gaya.', 'Wait, I need to change the address. I moved to Indiranagar.', 'hinglish')],
     [500, () => { tool(R, { id: 'rt2', turn_id: 'r4', tool: 'search_policy', mode: 'auto', status: 'done', policy_id: 'POL-SHIP-03', summary: 'address changes allowed before packing' }); audit(R, 'search_policy', 'auto', 'allowed', 'auto mode') }],
-    [500, () => { tool(R, { id: 'rt3', turn_id: 'r4', tool: 'send_otp', mode: 'auto', status: 'done', summary: 'sent by SMS' }); emit({ type: 'otp_sent', call_id: R, code: '482913', channel: 'sms', expires_s: 300 }) }],
+    [500, () => { tool(R, { id: 'rt3', turn_id: 'r4', tool: 'send_otp', mode: 'auto', status: 'done', summary: 'sent by SMS' }); emit({ type: 'otp_sent', call_id: R, code_masked: '••••13', channel: 'sms', expires_s: 300 }) }],
     [500, () => turn(R, 'r5', 'agent', 'Aapke phone par ek OTP bheja hai. Please bata dijiye.', 'I have sent an OTP to your phone. Please tell me.', 'hinglish', { latency_ms: 640 })],
     [1800, () => turn(R, 'r6', 'customer', '••••••', 'Reads the OTP', 'hinglish')],
     [400, () => { tool(R, { id: 'rt4', turn_id: 'r6', tool: 'verify_otp', mode: 'auto', status: 'done', summary: 'passed' }); emit({ type: 'otp_status', call_id: R, verified: true }); update(R, { otp_verified: true }) }],
@@ -104,7 +104,7 @@ function start() {
     [400, () => { tool(P, { id: 'pt2', turn_id: 'p6', tool: 'add_to_next_box', args: { sku: 'mango-whey' }, mode: 'auto', status: 'done', summary: 'mango flavour added (one upsell)', value_inr: 899 }); audit(P, 'add_to_next_box', 'auto', 'allowed', 'auto mode') }],
     [1400, () => turn(P, 'p7', 'customer', 'Also, last box damaged-aa vandhuchu, ₹4,000 refund venum.', 'Also, my last box arrived damaged, I want a ₹4,000 refund.', 'tamil-english')],
     [200, () => { emit({ type: 'signals', call_id: P, mood: 'negative', negative_streak: 1, dispute_risk: 'medium', dispute_words: [] }); update(P, { mood: 'negative', dispute_risk: 'medium', reason: 'Refund ₹4,000' }) }],
-    [500, () => { tool(P, { id: 'pt3', turn_id: 'p7', tool: 'send_otp', mode: 'auto', status: 'done', summary: 'sent by SMS' }); emit({ type: 'otp_sent', call_id: P, code: '730158', channel: 'sms', expires_s: 300 }) }],
+    [500, () => { tool(P, { id: 'pt3', turn_id: 'p7', tool: 'send_otp', mode: 'auto', status: 'done', summary: 'sent by SMS' }); emit({ type: 'otp_sent', call_id: P, code_masked: '••••58', channel: 'sms', expires_s: 300 }) }],
     [1600, () => turn(P, 'p8', 'customer', '••••••', 'Reads the OTP', 'tamil-english')],
     [400, () => { tool(P, { id: 'pt4', turn_id: 'p8', tool: 'verify_otp', mode: 'auto', status: 'done', summary: 'passed' }); emit({ type: 'otp_status', call_id: P, verified: true }); update(P, { otp_verified: true }) }],
     [500, () => {

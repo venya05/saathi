@@ -1,5 +1,6 @@
 import { NavLink } from 'react-router-dom'
 import IdentityPicker from './IdentityPicker'
+import ResetDemo from './ResetDemo'
 
 const NAV = [
   ['/console', 'Live calls'],
@@ -26,7 +27,10 @@ export default function Header() {
           })}>{label}</NavLink>
         ))}
       </nav>
-      <IdentityPicker />
+      <div style={{ display: 'flex', alignItems: 'center', gap: 10, flexWrap: 'wrap' }}>
+        <ResetDemo />
+        <IdentityPicker />
+      </div>
     </header>
   )
 }

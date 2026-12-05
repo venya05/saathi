@@ -35,6 +35,27 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `c210059`.
 
+## Changes on 6 Dec (Session 1: `9a04d57` reset, `7d91b92` ROI honesty, `376793b` OTP privacy)
+- **Reset demo** (header, next to "You are"): shown only when You are = **Supervisor**. Confirm dialog ("Resets orders,
+  SOPs and memories for the demo customers"; Settings, call log and audit are kept) → `POST /api/demo/reset` with
+  `X-Saathi-Role: manager`, `X-Saathi-Name` and the access code → green toast "Demo reset in N s…", and the open page
+  remounts so SOPs / approvals / settings are fetched again. **409** (a call is live) shows a warning and turns the
+  button into **Reset anyway** (`?force=1`); 403 says only a manager can reset. Checked against a fake backend
+  (headers, 409 → force, toast); not yet pressed against the deployed backend (it does have the route).
+  Use it before every take instead of `scripts.seed --reset` (which also wipes the call log).
+- **Console OTP is masked**: "OTP sent by SMS · ••••13 · waiting…" from `code_masked` (last 2 digits; a full `code`
+  from an older backend is masked in the browser too, so it never shows). The scripted sample uses masked codes. The
+  **/call** page still shows the full code in the SMS follow-up card (the caller's phone). On camera: read the code
+  from the /call page, not the console.
+- **Dashboard, cost per resolved call is all-in**: the Saathi bar is "Saathi, all-in (Gemini + people on handed-off
+  calls)" = Gemini cost of all calls + a person's cost (Settings, ₹60) on each call a teammate finished, ÷ resolved
+  calls; the note under it names the N calls and ₹ added. Second line: **"Resolved by AI alone: N, ₹X each"**
+  (`ai_only_resolved`, `ai_only_cost_per_resolved_inr`). Checked against a fake backend with the documented fields.
+  **The deployed backend predates `7d91b92`** (as of 6 Dec 01:10 it still returns the old Gemini-only ₹14.63 and no
+  `ai_only_*`): until Session 1 redeploys, the page shows the old wording ("Saathi (Gemini cost)") and no AI-alone line.
+- Access code: every write route and `GET /api/calls|audit|approvals` now need it (`94456c9`); `api()` already sends
+  `X-Demo-Code` on every request and asks once on 401, so no frontend change.
+
 ## Changes on 5 Dec (follow `docs/DEMO_SCRIPT.md`)
 - Call 1: the address change is **Auto** now (no approval card). The Console's scripted fallback (`mocks/console.ts`, dev only,
   backend down) still plays the old approval flow; the real call does not.
@@ -48,9 +69,9 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
 | Segment | Page(s) | On screen | Needs the backend for the video? |
 |---|---|---|---|
 | Hook | Customer | "Answered in N ms" for the opening line, then "Last reply in N ms" | **Yes**: real voice + latency |
-| Call 1 Ramesh | Customer + Console | consent line, interruption tag, POL-SHIP-03 chip, OTP code, `update_address` Auto (was: approval card) → "Ho gaya" + WhatsApp follow-up, Memory Bank strip, permission log with `saathi-voice@nutripunch` | **Yes** for the real call; the scripted fallback still shows the old approval |
+| Call 1 Ramesh | Customer + Console | consent line, interruption tag, POL-SHIP-03 chip, OTP (••••NN on the console, full code on /call), `update_address` Auto (was: approval card) → "Ho gaya" + WhatsApp follow-up, Memory Bank strip, permission log with `saathi-voice@nutripunch` | **Yes** for the real call; the scripted fallback still shows the old approval |
 | Call 2 Priya | Customer + Console + Copilot | skip `₹1,798 saved`, `add_to_next_box +₹899 upsell`, OTP verified, refund → Copilot, Take over → summary / suggested reply (POL-REF-02) / prepared refund → Approve refund → Hand back → Tamil-English confirmation, follow-up, ticket closed | **Yes** for the real call |
-| Train Saathi | SOPs | typed rule → clarifying question (Hinglish, with quick replies) → Live v1 → Draft v2 diff (+ non-blocking conflicts) → 6/6 tests → Publish → Live v2 | **Yes** (real SOP Manager, Gemini Flash; a test run takes ~1.5–2 min and ~$0.5–1). **Reset before recording**, see below |
+| Train Saathi | SOPs | typed rule → clarifying question (Hinglish, with quick replies) → Live v1 → Draft v2 diff (+ non-blocking conflicts) → 6/6 tests → Publish → Live v2 | **Yes** (real SOP Manager, Gemini Flash; a test run takes ~1.5–2 min and ~$0.5–1). **Reset before recording**: header **Reset demo** (Supervisor) |
 | Proof | Settings, Dashboard, (Gemini Enterprise app) | modes (pause Auto, cancel Copilot), AI resolution %, revenue saved (+ upsell bonus), cost per resolved call vs a person, repeat-call rate, "Sample data" badge | Settings: backend or sample. Dashboard: **backend** (seeded calls). Insights in the Gemini Enterprise app is outside this frontend |
 
 ## Train Saathi: checked live (typed text only, `damaged_item_partial_refund`)

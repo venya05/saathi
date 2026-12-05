@@ -17,7 +17,7 @@ export type Item = Turn | Chip | Followup
 export type CallView = {
   summary: CallSummary & { ended?: boolean; duration_s?: number; cost_usd?: number; outcome?: string }
   items: Record<string, Item>     // keyed by turn_id / tool id / followup seq
-  otp?: { code: string; channel: string; sent_at: number; verified?: boolean }
+  otp?: { masked: string; channel: string; sent_at: number; verified?: boolean }
   memory: string[]
   memorySource?: MemorySource | null
   signals?: { mood: Mood; dispute_risk: 'low' | 'medium' | 'high'; dispute_words: string[] }
@@ -106,7 +106,7 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
       return a ? { ...s, approvals: { ...s.approvals, [m.approval_id]: { ...a, status: m.decision, resolved: m.decision } } } : s
     }
     case 'otp_sent':
-      return patchCall(s, m.call_id, (c) => ({ ...c, otp: { code: m.code, channel: m.channel, sent_at: Date.now() } }))
+      return patchCall(s, m.call_id, (c) => ({ ...c, otp: { masked: maskOtp(m.code_masked ?? m.code), channel: m.channel, sent_at: Date.now() } }))
     case 'otp_status':
       return patchCall(s, m.call_id, (c) => ({ ...c, otp: c.otp && { ...c.otp, verified: m.verified } }))
     case 'memory':
@@ -232,4 +232,12 @@ export function mmss(s: number): string {
 
 export const LANG_LABEL: Record<string, string> = {
   hinglish: 'Hinglish', hindi: 'Hindi', 'tamil-english': 'Tamil-English', tamil: 'Tamil', telugu: 'Telugu', marathi: 'Marathi', bengali: 'Bengali', english: 'English', other: 'Other',
+}
+
+/** Consoles show only the last 2 digits of an OTP ("••••13"). The backend already sends `code_masked`; an older
+ *  backend (or the scripted sample) sends the full `code`, which is masked here so it never reaches the screen. */
+export function maskOtp(code: string | undefined): string {
+  if (!code) return '••••••'
+  if (code.includes('•')) return code
+  return '••••' + code.slice(-2)
 }

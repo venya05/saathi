@@ -146,10 +146,10 @@ function Transcript({ call }: { call: CallView }) {
       )}
       {call.otp && (
         <div style={{ fontSize: 13, color: 'var(--saffron-ink-2)', background: 'var(--tint-saffron)', borderRadius: 10, padding: '10px 12px' }}>
-          <strong>OTP sent by {CHANNEL[call.otp.channel] ?? call.otp.channel}:</strong>{' '}
-          <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700, letterSpacing: '0.12em' }}>{call.otp.code}</span>
+          <strong>OTP sent{call.otp.channel ? ` by ${CHANNEL[call.otp.channel] ?? call.otp.channel}` : ''} ·</strong>{' '}
+          <span style={{ fontFamily: 'ui-monospace, monospace', fontWeight: 700, letterSpacing: '0.12em' }}>{call.otp.masked}</span>
           {' '}· {call.otp.verified ? '✓ verified' : call.otp.verified === false ? '✗ wrong code given' : 'waiting for the caller to read it out'}
-          <span style={{ color: 'var(--muted)' }}> (demo: the caller's SMS; masked in transcripts)</span>
+          <span style={{ color: 'var(--muted)' }}> (only the caller sees the full code)</span>
         </div>
       )}
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>

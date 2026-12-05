@@ -2,7 +2,7 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { MicCapture } from '../lib/audio'
-import { requestCode } from '../lib/access'
+import { getCode, requestCode } from '../lib/access'
 import { useIdentity } from '../lib/identity'
 import { WS_ACCESS_CODE, WS_DAILY_LIMIT } from '../lib/ws'
 import { connectSop, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
@@ -51,13 +51,15 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
     let refused = ''
     let lastError = ''  // the server's last `error` text, shown if it then closes without a reason
     let gone = false    // this socket was replaced or the panel unmounted: ignore its late events
+    const sentCode = !!getCode()  // a 4401 after sending a code means the code is wrong
     const s = connectSop(areaRef.current, {
       onState: (st) => { if (gone) return; setConn(st); if (st !== 'closed') setClosed(null) },
       onClose: ({ code, reason }) => {
         if (gone) return
         if (code === WS_ACCESS_CODE) {
-          setClosed({ access: true, text: refused || 'This demo needs an access code.' })
-          void requestCode(refused).then((c) => { if (c) setGen((g) => g + 1) })
+          const text = (sentCode ? 'That code did not work. ' : '') + (refused || 'This demo needs an access code.')
+          setClosed({ access: true, text })
+          void requestCode(text).then((c) => { if (c) setGen((g) => g + 1) })
         } else {
           setClosed({ access: false, text: closeText(code, reason, lastError) })
         }

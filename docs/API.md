@@ -23,11 +23,12 @@ prompt), keeps it in `localStorage`, and sends it:
 
 | Where | How | Routes |
 |---|---|---|
-| REST | header **`X-Demo-Code: <code>`** | `POST /api/testlab/run`, `POST /api/testlab/personas`, `DELETE /api/testlab/personas/{id}`, `POST /api/sops/{area}/versions/{v}/test`, `POST /api/insights/ask`, `POST /api/insights/draft_sop` |
+| REST | header **`X-Demo-Code: <code>`** | **Every `POST` / `PUT` / `DELETE`** (6 Dec): settings (`/api/settings/tools/{key}`, `/limits`, `/publish`), `/api/integrations/{c}`, all SOP routes (`/api/sops…` create, draft save/discard, test, publish, rollback), `/api/policies/{id}`, `/api/glossary…`, Test Call Lab, Insights, `/api/demo/reset`; plus **`GET /api/calls`, `/api/audit`, `/api/approvals`** (they show live caller data). A test (`backend/tests/test_guard_routes.py`) fails if a write route lacks the check |
 | WebSocket | query **`?code=<code>`** (browsers can't set WebSocket headers) | `/ws/call` (incl. the pre-warm socket), `/ws/sop`, `/ws/console` (it can take over calls and talk to callers), `/ws/listen/{call_id}` (hears the call; talks during Take over). The code is checked before the call id, so a wrong code gets 4401 even for an unknown call |
 
-Sending the header/param on every request is harmless (other routes ignore it). Everything else (GETs, Settings,
-`/ws/console`, `/ws/listen`, SOP edits) stays open.
+Sending the header/param on every request is harmless (other routes ignore it); simplest is to send it on every
+request. Still open (read-only): `/api/health`, `/api/customers/demo`, `GET /api/settings`, `/api/integrations`,
+`/api/dashboard`, SOP/policy/glossary GETs, `/api/sop_audit`, Test Call Lab GETs.
 
 Errors:
 - Missing/wrong code: REST **401** `{ "error": "This demo needs an access code. Enter the code you were given.", "code": "access_code" }`;

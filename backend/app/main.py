@@ -382,7 +382,7 @@ SETTINGS_ORDER = ["get_orders", "search_policy", "update_address", "create_retur
                   "create_cod_order", "send_payment_link", "send_replacement", "change_payment"]
 
 
-@app.put("/api/settings/tools/{key}")
+@app.put("/api/settings/tools/{key}", dependencies=[Depends(guard.require_code)])
 async def put_mode(key: str, body: ModeIn):
     if body.mode not in MODES:
         raise HTTPException(400, f"mode must be one of {MODES}")
@@ -393,7 +393,7 @@ async def put_mode(key: str, body: ModeIn):
     return row
 
 
-@app.put("/api/settings/limits")
+@app.put("/api/settings/limits", dependencies=[Depends(guard.require_code)])
 async def put_limits(patch: dict):
     allowed = {"refund_auto_max_inr", "retention_discount_max_inr", "cod_max_inr", "otp_required_for", "dispute_words",
                "human_cost_per_resolved_inr"}
@@ -407,7 +407,7 @@ async def put_limits(patch: dict):
     return await store.update_limits(patch)
 
 
-@app.post("/api/settings/publish")
+@app.post("/api/settings/publish", dependencies=[Depends(guard.require_code)])
 async def publish_settings():
     ts = int(time.time() * 1000)
     await store.update_limits({"published_at": ts})
@@ -421,7 +421,7 @@ async def get_integrations():
     return sorted(cfg["integrations"].values(), key=lambda i: order.index(i["connector"]) if i["connector"] in order else 99)
 
 
-@app.put("/api/integrations/{connector}")
+@app.put("/api/integrations/{connector}", dependencies=[Depends(guard.require_code)])
 async def put_integration(connector: str, body: ConnectedIn):
     if not await store.get_doc("integrations", connector):
         raise HTTPException(404, f"unknown connector '{connector}'")
@@ -430,17 +430,17 @@ async def put_integration(connector: str, body: ConnectedIn):
     return row
 
 
-@app.get("/api/approvals")
+@app.get("/api/approvals", dependencies=[Depends(guard.require_code)])
 async def get_approvals(status: str = "pending"):
     return approvals.pending() if status == "pending" else list(hub.approvals.values())
 
 
-@app.get("/api/calls")
+@app.get("/api/calls", dependencies=[Depends(guard.require_code)])
 async def get_calls(status: str = "live"):
     return list(hub.calls.values())
 
 
-@app.get("/api/audit")
+@app.get("/api/audit", dependencies=[Depends(guard.require_code)])
 async def get_audit(call_id: str = "", limit: int = 50):
     rows = [d.to_dict() async for d in store.db().collection("audit").order_by("ts", direction="DESCENDING").limit(500).stream()]
     if call_id:

@@ -69,7 +69,7 @@ async def list_sops():
     return await sops.list_rows()
 
 
-@router.post("/api/sops")
+@router.post("/api/sops", dependencies=[Depends(guard.require_code)])
 async def create_sop(body: SopIn, x_saathi_role: str | None = Header(None), x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
     return (await sops.create(body.model_dump(), by, role))["draft"]
@@ -93,13 +93,13 @@ async def get_diff(area: str, frm: str = Query("live", alias="from"), to: str = 
     return sops.diff(await sops.resolve(area, frm), new)
 
 
-@router.put("/api/sops/{area}/draft")
+@router.put("/api/sops/{area}/draft", dependencies=[Depends(guard.require_code)])
 async def save_draft(area: str, body: SopIn, x_saathi_role: str | None = Header(None), x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
     return await sops.save_draft(area, body.model_dump(), by, role)
 
 
-@router.delete("/api/sops/{area}/draft")
+@router.delete("/api/sops/{area}/draft", dependencies=[Depends(guard.require_code)])
 async def discard_draft(area: str, x_saathi_role: str | None = Header(None), x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
     return await sops.discard_draft(area, by, role)
@@ -139,14 +139,14 @@ async def test_version(area: str, v: int, body: TestIn | None = None, x_saathi_r
         raise HTTPException(400, str(e))
 
 
-@router.post("/api/sops/{area}/versions/{v}/publish")
+@router.post("/api/sops/{area}/versions/{v}/publish", dependencies=[Depends(guard.require_code)])
 async def publish(area: str, v: int, body: PublishIn | None = None, x_saathi_role: str | None = Header(None),
                   x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
     return await sops.publish(area, v, by, role, note=(body.note if body else "") or "")
 
 
-@router.post("/api/sops/{area}/rollback")
+@router.post("/api/sops/{area}/rollback", dependencies=[Depends(guard.require_code)])
 async def rollback(area: str, body: RollbackIn | None = None, x_saathi_role: str | None = Header(None),
                    x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
@@ -164,7 +164,7 @@ async def policies():
     return sorted(await store.all_policies(), key=lambda p: p["id"])
 
 
-@router.put("/api/policies/{pid}")
+@router.put("/api/policies/{pid}", dependencies=[Depends(guard.require_code)])
 async def put_policy(pid: str, body: PolicyIn, x_saathi_role: str | None = Header(None), x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
     return await sops.update_policy(pid, body.model_dump(), by, role)
@@ -176,7 +176,7 @@ async def glossary():
     return sorted((sops.gl_public(g) for g in await store.glossary()), key=lambda g: g["term"].lower())
 
 
-@router.post("/api/glossary")
+@router.post("/api/glossary", dependencies=[Depends(guard.require_code)])
 async def add_glossary(body: GlossaryIn):
     term = (body.term or "").strip()
     if not term:
@@ -189,7 +189,7 @@ async def add_glossary(body: GlossaryIn):
     return sops.gl_public(doc)
 
 
-@router.put("/api/glossary/{slug}")
+@router.put("/api/glossary/{slug}", dependencies=[Depends(guard.require_code)])
 async def put_glossary(slug: str, body: GlossaryIn):
     doc = await store.get_doc("glossary", slug)
     if not doc:
@@ -207,7 +207,7 @@ async def put_glossary(slug: str, body: GlossaryIn):
     return sops.gl_public(doc)
 
 
-@router.delete("/api/glossary/{slug}")
+@router.delete("/api/glossary/{slug}", dependencies=[Depends(guard.require_code)])
 async def delete_glossary(slug: str):
     if not await store.get_doc("glossary", slug):
         raise sops.SopError("not_found", f"no glossary entry '{slug}'", 404)

@@ -41,7 +41,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   `X-Saathi-Role: manager`, `X-Saathi-Name` and the access code → green toast "Demo reset in N s…", and the open page
   remounts so SOPs / approvals / settings are fetched again. **409** (a call is live) shows a warning and turns the
   button into **Reset anyway** (`?force=1`); 403 says only a manager can reset. Checked against a fake backend
-  (headers, 409 → force, toast); not yet pressed against the deployed backend (it does have the route).
+  (headers, 409 → force, toast); not yet pressed against the deployed backend (revision 00011 has the route).
   Use it before every take instead of `scripts.seed --reset` (which also wipes the call log).
 - **Console OTP is masked**: "OTP sent by SMS · ••••13 · waiting…" from `code_masked` (last 2 digits; a full `code`
   from an older backend is masked in the browser too, so it never shows). The scripted sample uses masked codes. The
@@ -51,8 +51,8 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   calls)" = Gemini cost of all calls + a person's cost (Settings, ₹60) on each call a teammate finished, ÷ resolved
   calls; the note under it names the N calls and ₹ added. Second line: **"Resolved by AI alone: N, ₹X each"**
   (`ai_only_resolved`, `ai_only_cost_per_resolved_inr`). Checked against a fake backend with the documented fields.
-  **The deployed backend predates `7d91b92`** (as of 6 Dec 01:10 it still returns the old Gemini-only ₹14.63 and no
-  `ai_only_*`): until Session 1 redeploys, the page shows the old wording ("Saathi (Gemini cost)") and no AI-alone line.
+  Live on Cloud Run revision 00011 (6 Dec): 30d shows ₹24.00 all-in (10 calls a teammate finished, ₹600) and
+  "Resolved by AI alone: 64, ₹12.44 each".
 - Access code: every write route and `GET /api/calls|audit|approvals` now need it (`94456c9`); `api()` already sends
   `X-Demo-Code` on every request and asks once on 401, so no frontend change.
 

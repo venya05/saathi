@@ -48,6 +48,15 @@ async def tool(c: LiveCall, name: str, **args):
     return await TOOLS[name](tool_context=ctx, **args)
 
 
+async def address(c: LiveCall, **kw):
+    """update_address read-back gate: first call -> confirm_first; caller says yes; second call with confirmed=true."""
+    res = await tool(c, "update_address", **kw)
+    if res.get("status") != "confirm_first":
+        return res
+    c.turns.append({"role": "customer", "text": "haan, sahi hai"})
+    return await tool(c, "update_address", **kw, confirmed=True)
+
+
 async def main() -> None:
     otp_codes: dict[str, str] = {}
     q = hub.subscribe()
@@ -76,7 +85,7 @@ async def main() -> None:
     expect("wrong OTP -> wrong_code", res["status"] == "wrong_code", res)
     res = await tool(r, "verify_otp", code=otp_codes[r.call_id])
     expect("right OTP -> verified", res["status"] == "verified" and r.otp_verified, res)
-    res = await tool(r, "update_address", order_id="4417", new_address="Indiranagar, Bengaluru", pincode="5 6 0 0 3 8")
+    res = await address(r, order_id="4417", new_address="Indiranagar, Bengaluru", pincode="5 6 0 0 3 8")
     expect("update_address (Approval mode) -> pending_approval", res["status"] == "pending_approval", res)
     ap = approvals.pending()[-1]
     expect("approval card has from/to + checks", ap["from"].startswith("Koramangala") and ap["to"].endswith("560038")
@@ -91,7 +100,7 @@ async def main() -> None:
     print("Settings change applies on the next tool call")
     await store.set_mode("update_address", "auto")
     try:
-        res = await tool(r, "update_address", order_id="4417", new_address="HSR Layout, Bengaluru", pincode="560102")
+        res = await address(r, order_id="4417", new_address="HSR Layout, Bengaluru", pincode="560102")
         expect("update_address after switching to Auto -> done at once", res["status"] == "done", res)
     finally:
         await store.set_mode("update_address", "approval")

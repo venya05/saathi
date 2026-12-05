@@ -40,8 +40,12 @@ async def day(d: str) -> bool:
 
     pre = await store.preload("+919800000210")
     o = next(o for o in pre["orders"] if o["id"] == "4417")
-    _, ctx = fake_call("c01")
-    p = await orders.update_address.__wrapped__(tool_context=ctx, order_id="4417", new_address="Indiranagar, Bengaluru", pincode="560038")
+    call, ctx = fake_call("c01")
+    call.turns = []
+    kw = dict(tool_context=ctx, order_id="4417", new_address="Indiranagar, Bengaluru", pincode="560038")
+    await orders.update_address.__wrapped__(**kw)  # -> confirm_first (read-back gate)
+    call.turns.append({"role": "customer", "text": "haan"})
+    p = await orders.update_address.__wrapped__(**kw, confirmed=True)
     show("Call 1 Ramesh: #4417 open, eta", o["status"] == "placed" and day_words(o["eta"]) == "tomorrow", f"{o['status']}, eta {o['eta']} ({day_words(o['eta'])})")
     show("Call 1 Ramesh: update_address allowed", p.execute is not None, p.summary)
 

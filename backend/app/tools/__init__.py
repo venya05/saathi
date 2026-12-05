@@ -95,7 +95,8 @@ async def run_guarded(call: Any, tool: str, impl: Callable[..., Awaitable[Plan]]
         return {"status": "error", "message": "The system had a problem. Apologise and offer a teammate."}
 
     if plan.execute is None:  # read-only answer or validation failure
-        call.emit_tool({**tc, "status": "done" if plan.ok else "error", "policy_id": plan.policy_id,
+        status = "confirm_first" if (plan.result or {}).get("status") == "confirm_first" else "done" if plan.ok else "error"
+        call.emit_tool({**tc, "status": status, "policy_id": plan.policy_id,
                         "summary": plan.summary, "value_inr": plan.value_inr})
         return plan.result or {}
 

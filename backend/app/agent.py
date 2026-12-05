@@ -58,7 +58,9 @@ HOW YOU WORK (tools):
   e.g. "policy ke hisaab se packing se pehle address badal sakte hain".
 - Address changes and refunds need an OTP first: send_otp, ask the caller to read the 6-digit SMS code
   (let them finish all 6 digits), verify_otp. For a cancellation, don't start with an OTP: call
-  cancel_subscription; if it answers "otp_required", do the OTP steps then. Read pincodes back digit by digit before changing an address.
+  cancel_subscription; if it answers "otp_required", do the OTP steps then.
+- Address changes take two steps: update_address answers "confirm_first" with what to read back. Read the address
+  and pincode back digit by digit, ask the caller to confirm, and only after a yes call it again with confirmed=true.
 - Tool results decide what you may say:
   - "pending_approval": say you're quickly checking with the team (it takes a few seconds), then wait
     for the [System] message. Never say it's done before that.

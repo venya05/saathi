@@ -1,6 +1,7 @@
 """Store + orders connector: get_orders, update_address, create_cod_order."""
 from __future__ import annotations
 
+import re
 from typing import Any
 
 from google.adk.tools import ToolContext
@@ -55,15 +56,55 @@ async def get_orders(tool_context: ToolContext, order_id: str = "") -> Plan:
     return Plan(result=view, policy_id="POL-SHIP-01", summary=summary)
 
 
+YES_WORDS = re.compile(r"(?<![a-z])(haan|haa|ha|han|ji haan|yes|yeah|yep|yup|correct|right|sahi|theek|thik|ok|okay|"
+                       r"bilkul|aama|aamaa|aam|sari|seri|avunu|ho|hoy|hya|ha ji|confirm|confirmed|perfect|done)(?![a-z])"
+                       r"|हाँ|हां|जी|सही|ठीक|ஆமா|சரி|అవును|हो|হ্যাঁ", re.IGNORECASE)
+NO_WORDS = re.compile(r"(?<![a-z])(nahi|nahin|no|nope|galat|wrong|illa|illai|venda|kaadu|nako)(?![a-z])"
+                      r"|नहीं|गलत|இல்ல|కాదు|না", re.IGNORECASE)
+
+
+def _caller_turns(call: Any) -> list[dict[str, Any]]:
+    return [t for t in getattr(call, "turns", []) if t.get("role") == "customer"]
+
+
+def said_yes(text: str) -> bool:
+    return bool(YES_WORDS.search(text or "")) and not NO_WORDS.search(text or "")
+
+
+def readback_gate(call: Any, order_id: str, pin: str, address: str, confirmed: bool) -> dict[str, Any] | None:
+    """None = go ahead. Otherwise the "confirm_first" result: read back, get a yes, call again with confirmed=true.
+    Passes only if this exact order + pincode was read back on this call, a caller turn came after it, and that
+    turn is a yes (any of the caller languages)."""
+    want = {"order_id": order_id, "pin": pin}
+    rb = getattr(call, "address_readback", None)
+    if confirmed and rb and {k: rb[k] for k in want} == want:
+        after = _caller_turns(call)[rb["caller_turns"]:]
+        if after and said_yes(after[-1].get("text", "")):
+            return None
+    call.address_readback = {**want, "caller_turns": len(_caller_turns(call))}
+    spaced = " ".join(pin)
+    why = ("" if not confirmed else
+           "The caller has not clearly said yes to this exact address and pincode since you read it back. ")
+    return {"status": "confirm_first", "read_back": f"{address}, pincode {spaced}",
+            "instruction": why + f"Read back the new address and the pincode digit by digit ({spaced}) in the caller's "
+                           "language and ask them to confirm. Only after they say yes, call update_address again with "
+                           "the same order_id, new_address and pincode, and confirmed=true. If they correct it, use "
+                           "the corrected values (that needs a new read-back)."}
+
+
 @saathi_tool("update_address")
-async def update_address(tool_context: ToolContext, order_id: str, new_address: str, pincode: str) -> Plan:
+async def update_address(tool_context: ToolContext, order_id: str, new_address: str, pincode: str,
+                         confirmed: bool = False) -> Plan:
     """Change the delivery address of an order that is not packed yet (POL-SHIP-03).
-    Needs a verified OTP in this call. Read the pincode back to the caller before calling.
+    Needs a verified OTP in this call. Two steps: the first call returns "confirm_first" with the address and
+    pincode to read back; read them back (pincode digit by digit), ask the caller to confirm, and only after they
+    say yes call again with the same values and confirmed=true.
 
     Args:
         order_id: The order number, e.g. "4417".
         new_address: Area and city, e.g. "Indiranagar, Bengaluru".
         pincode: 6-digit Indian pincode, e.g. "560038".
+        confirmed: True only on the second call, after the caller said yes to the read-back.
     """
     call = call_of(tool_context)
     o = await caller_order(call, order_id)
@@ -81,8 +122,13 @@ async def update_address(tool_context: ToolContext, order_id: str, new_address: 
                     ok=False, policy_id="POL-SHIP-03", summary=f"#{o['id']} already {o['status']}")
     old = f'{o["address"]} {o["pincode"]}'
     new = f"{new_address.strip()} {pin}"
+    # Code safety (6 Dec): the change runs only after Saathi read the pincode back and the caller said yes, in this call.
+    gate = readback_gate(call, o["id"], pin, new_address.strip(), confirmed)
+    if gate:
+        return Plan(result=gate, policy_id="POL-SHIP-03", summary=f"Read back {new} · waiting for yes")
 
     async def execute() -> dict[str, Any]:
+        call.address_readback = None
         if not call.dry_run:
             await store.update_doc("orders", o["id"], {
                 "address": new_address.strip(), "pincode": pin,

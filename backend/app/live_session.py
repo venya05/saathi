@@ -135,6 +135,7 @@ class LiveCall:
         self.cancel_reason: str | None = None
         self.cancel_requests = 0       # caller turns asking to cancel (retention.py loop cap)
         self.cancelled_done = False
+        self.address_readback: dict[str, Any] | None = None  # update_address read-back gate (tools/orders.py)
         self.actions_done = 0
         self.pending_approvals = 0
         self.no_sop_hits = 0

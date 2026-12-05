@@ -53,8 +53,12 @@ async def test_call1_ramesh_order_4417_is_open_and_address_can_change(day, call,
     assert [o["id"] for o in open_orders] == ["4417"]
     assert day_words(open_orders[0]["eta"]) == "tomorrow"
     call.customer_id = "c01"
-    plan = await orders.update_address.__wrapped__(tool_context=ctx, order_id="4417",
-                                                   new_address="Indiranagar, Bengaluru", pincode="560038")
+    call.turns = []
+    kw = dict(tool_context=ctx, order_id="4417", new_address="Indiranagar, Bengaluru", pincode="560038")
+    plan = await orders.update_address.__wrapped__(**kw)
+    assert plan.execute is None and plan.result["status"] == "confirm_first"   # read back first
+    call.turns.append({"role": "customer", "text": "haan, sahi hai"})
+    plan = await orders.update_address.__wrapped__(**kw, confirmed=True)
     assert plan.execute is not None
 
 

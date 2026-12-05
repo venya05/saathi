@@ -35,6 +35,16 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `c210059`.
 
+## Address read-back (backend revision 00013): `confirm_first` chips
+- `update_address` now runs in two steps: the first call returns status **`confirm_first`** ("Read back <address>
+  <pincode> · waiting for yes", nothing changed); after the caller's yes, a second call with `confirmed=true` runs in
+  its mode as before. Console and Copilot show that chip **grey/neutral** with "waiting for caller to confirm" (not
+  red, even when the row is Copilot mode). The second chip (done / approval) appears below it.
+- Scripted sample (dev only, backend down) plays the read-back chip and a "Haan, sahi hai" turn before the approval.
+  Checked there in headless Chrome; not yet on a live call.
+- Test Call Lab "Right tools and modes" notes (e.g. "(pause_subscription instead of skip_subscription, allowed by the
+  SOP)") are plain text in the existing note field: shown as sent, no change.
+
 ## Changes on 6 Dec, later (Session 1 `4444fc6`, backend revision 00012): retention from the SOP, Tickets built in
 - **Settings → Integrations:** `helpdesk` is "Tickets (built in)", connected by default: it is real (tickets are made
   inside Saathi), so it has **no** "Demo store (prototype)" pill. Card: the server's `description` ("Tickets are created

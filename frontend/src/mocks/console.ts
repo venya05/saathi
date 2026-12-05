@@ -77,8 +77,10 @@ function start() {
     [500, () => turn(R, 'r5', 'agent', 'Aapke phone par ek OTP bheja hai. Please bata dijiye.', 'I have sent an OTP to your phone. Please tell me.', 'hinglish', { latency_ms: 640 })],
     [1800, () => turn(R, 'r6', 'customer', '••••••', 'Reads the OTP', 'hinglish')],
     [400, () => { tool(R, { id: 'rt4', turn_id: 'r6', tool: 'verify_otp', mode: 'auto', status: 'done', summary: 'passed' }); emit({ type: 'otp_status', call_id: R, verified: true }); update(R, { otp_verified: true }) }],
+    [400, () => tool(R, { id: 'rt5a', turn_id: 'r6', tool: 'update_address', args: { order_id: '4417', pincode: '560038', confirmed: false }, mode: 'approval', status: 'confirm_first', policy_id: 'POL-SHIP-03', summary: 'Read back Indiranagar, Bengaluru 560038 · waiting for yes' })],
+    [1200, () => turn(R, 'r6b', 'customer', 'Haan, sahi hai.', 'Yes, that is right.', 'hinglish')],
     [500, () => {
-      tool(R, { id: 'rt5', turn_id: 'r6', tool: 'update_address', args: { order_id: '4417', pincode: '560038' }, mode: 'approval', status: 'pending_approval', policy_id: 'POL-SHIP-03', summary: 'queued for approval' })
+      tool(R, { id: 'rt5', turn_id: 'r6b', tool: 'update_address', args: { order_id: '4417', pincode: '560038' }, mode: 'approval', status: 'pending_approval', policy_id: 'POL-SHIP-03', summary: 'queued for approval' })
       audit(R, 'update_address', 'approval', 'queued', 'approval mode')
       emit({ type: 'approval_requested', approval: { ...RAMESH_APPROVAL, created_at: now() } })
       update(R, { pending_approvals: 1, reason: 'Address change · #4417' })
@@ -145,7 +147,7 @@ function handle(m: ConsoleClientMsg): Ack {
       const yes = m.type === 'approve'
       emit({ type: 'approval_resolved', approval_id: m.approval_id, call_id: R, decision: yes ? 'approved' : 'rejected', by: 'supervisor' })
       update(R, { pending_approvals: 0 })
-      tool(R, { id: 'rt5', turn_id: 'r6', tool: 'update_address', args: { order_id: '4417', pincode: '560038' }, mode: 'approval', status: yes ? 'approved' : 'rejected', policy_id: 'POL-SHIP-03', summary: yes ? 'Indiranagar 560038' : 'rejected by supervisor' })
+      tool(R, { id: 'rt5', turn_id: 'r6b', tool: 'update_address', args: { order_id: '4417', pincode: '560038' }, mode: 'approval', status: yes ? 'approved' : 'rejected', policy_id: 'POL-SHIP-03', summary: yes ? 'Indiranagar 560038' : 'rejected by supervisor' })
       play(yes ? [
         [1200, () => turn(R, 'r8', 'agent', 'Ho gaya, Ramesh ji. Order #4417 ab Indiranagar jayega. Confirmation message bhej diya hai.',
           'Done, Ramesh. Order #4417 will now go to Indiranagar. I have sent a confirmation message.', 'hinglish', { latency_ms: 1200 })],

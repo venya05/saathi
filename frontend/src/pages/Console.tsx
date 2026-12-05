@@ -214,12 +214,13 @@ function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean })
 
 const CHIP_TONE: Record<string, [string, string]> = {
   pending_approval: ['var(--saffron-ink-2)', 'var(--tint-saffron)'],
+  confirm_first: ['#3A4152', 'var(--tint-grey)'],  // 6 Dec: read-back, waiting for the caller's yes (neutral, not an error)
   blocked: ['var(--maroon)', 'var(--tint-maroon)'], rejected: ['var(--maroon)', 'var(--tint-maroon)'], error: ['var(--maroon)', 'var(--tint-maroon)'],
   handed_off: ['var(--maroon)', 'var(--tint-maroon)'], approved: ['var(--green)', 'var(--tint-green)'],
 }
 const MODE_LABEL = { auto: 'Auto', approval: 'Approval mode', copilot: 'Copilot', off: 'Off' }
 const STATUS_LABEL: Record<string, string> = {
-  running: 'running…', pending_approval: 'waiting', approved: 'approved', rejected: 'rejected', blocked: 'blocked', handed_off: 'handed to a human', error: 'error',
+  running: 'running…', confirm_first: 'waiting for caller to confirm', pending_approval: 'waiting', approved: 'approved', rejected: 'rejected', blocked: 'blocked', handed_off: 'handed to a human', error: 'error',
 }
 
 function ToolChip({ c }: { c: Chip }) {

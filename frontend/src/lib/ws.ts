@@ -50,7 +50,7 @@ export type AuditEntry = {
 export type ToolCall = {
   call_id: string; id: string; turn_id: string; tool: string; args: Record<string, unknown>
   mode: Mode
-  status: 'running' | 'done' | 'pending_approval' | 'approved' | 'rejected' | 'blocked' | 'handed_off' | 'error'
+  status: 'running' | 'done' | 'confirm_first' | 'pending_approval' | 'approved' | 'rejected' | 'blocked' | 'handed_off' | 'error'
   policy_id?: string; summary?: string; value_inr?: number; agent_identity?: string; ts: number
 }
 export type ConsoleServerMsg =

@@ -357,12 +357,14 @@ function Row({ item, first }: { item: Exclude<Item, Chip>; first: string }) {
 const MODE = { auto: 'Auto', approval: 'Approval', copilot: 'Copilot', off: 'Off' }
 
 function ToolChip({ c }: { c: Chip }) {
-  const red = (c.mode === 'copilot' && c.status !== 'done') || ['handed_off', 'blocked', 'rejected', 'error'].includes(c.status)
+  const waiting = c.status === 'confirm_first'  // read-back, waiting for the caller's yes: neutral
+  const red = (c.mode === 'copilot' && c.status !== 'done' && !waiting) || ['handed_off', 'blocked', 'rejected', 'error'].includes(c.status)
   const green = (!red && c.status === 'done' && ((c.value_inr ?? 0) > 0 || c.mode === 'copilot')) || c.status === 'approved'
-  const [color, bg] = red ? ['var(--maroon)', 'var(--tint-maroon)'] : green ? ['var(--green)', 'var(--tint-green)'] : ['var(--navy)', 'var(--tint-navy)']
+  const [color, bg] = red ? ['var(--maroon)', 'var(--tint-maroon)'] : green ? ['var(--green)', 'var(--tint-green)'] : waiting ? ['#3A4152', 'var(--tint-grey)'] : ['var(--navy)', 'var(--tint-navy)']
   const parts: string[] = []
   if (c.policy_id) parts.push(c.policy_id)
   if (c.tool !== 'verify_otp' && c.tool !== 'send_otp') parts.push(MODE[c.mode])
+  if (waiting) parts.push('waiting for caller to confirm')
   if (c.summary) parts.push(c.summary)
   else parts.push(c.status.replace('_', ' '))
   if (c.value_inr && c.tool !== 'refund_order') parts.push(c.tool === 'add_to_next_box' ? `+${inr(c.value_inr)} upsell` : `${inr(c.value_inr)} saved`)

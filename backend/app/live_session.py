@@ -315,7 +315,7 @@ class LiveCall:
         msg = {"channel": channel or self.pre["customer"]["channel"], "text": text, "ts": int(time.time() * 1000)}
         self.followups.append(msg)
         await self._send({"type": "followup", **msg})
-        # Console sees follow-ups masked (OTP codes go only to the console via otp_sent).
+        # Console sees follow-ups masked (the full OTP code goes only to the customer socket).
         self._console({"type": "followup", **msg, "text": self.mask(text)})
         if not self.dry_run:
             self._spawn(store.add_doc("followups", {"call_id": self.call_id, "customer_id": self.customer_id,

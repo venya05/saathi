@@ -1,5 +1,5 @@
 """Messaging connector + OTP: send_otp, verify_otp, send_followup.
-OTP delivery is mocked: the code appears as an SMS card on the customer page and on the console.
+OTP delivery is mocked: the code appears as an SMS card on the customer page only; consoles see "••••13".
 It is never returned to the model, and 6-digit runs are masked in every transcript."""
 from __future__ import annotations
 
@@ -32,7 +32,10 @@ async def send_otp(tool_context: ToolContext) -> Plan:
         call.otp = {"hash": hashlib.sha256(code.encode()).hexdigest(), "expires": time.time() + OTP_TTL_S, "attempts": 0}
         call.otp_verified = False
         call.otp_codes.append(code)
-        hub.publish({"type": "otp_sent", "call_id": call.call_id, "code": code, "channel": "sms", "expires_s": OTP_TTL_S})
+        # Consoles get only the last 2 digits; the full code goes to this call's customer socket (the mock SMS).
+        hub.publish({"type": "otp_sent", "call_id": call.call_id, "code_masked": "••••" + code[-2:], "channel": "sms",
+                     "expires_s": OTP_TTL_S})
+        await call._send({"type": "otp_sent", "code": code, "channel": "sms", "expires_s": OTP_TTL_S})
         await call.push_followup(f"NutriPunch verification code: {code}. Valid for 5 minutes.", channel="sms")
         if not call.dry_run:
             await store.set_doc("otps", call.call_id, {"hash": call.otp["hash"], "expires": call.otp["expires"]})

@@ -54,8 +54,7 @@ async def main() -> None:
             async for raw in c:
                 m = json.loads(raw)
                 if m["type"] == "otp_sent":
-                    st["otp"] = m["code"]
-                    print(f"{ts()}   [console] OTP sent (code shown to supervisor)")
+                    print(f"{ts()}   [console] OTP sent ({m['code_masked']})")
                 elif m["type"] == "tool_call" and m["status"] != "running":
                     st["tools"].append(f"{m['tool']}:{m['mode']}:{m['status']}")
                     print(f"{ts()}   [console] tool {m['tool']} · {m['mode']} · {m['status']} · {m.get('policy_id') or ''} {m.get('summary', '')}")
@@ -99,6 +98,8 @@ async def main() -> None:
                 elif m["type"] == "interrupted":
                     print(f"{ts()} -- interrupted {m['turn_id']}")
                     st["speaking"] = False
+                elif m["type"] == "otp_sent":  # full code only on the customer socket (the SMS)
+                    st["otp"] = m["code"]
                 elif m["type"] == "followup":
                     print(f"{ts()} 📱 {m['channel']}: {m['text']}")
                     if m["channel"] != "sms":

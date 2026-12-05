@@ -55,8 +55,10 @@ async def main() -> None:
     def drain() -> None:
         while not q.empty():
             e = q.get_nowait()
-            if e.get("type") == "otp_sent":
-                otp_codes[e["call_id"]] = e["code"]
+            if e.get("type") == "otp_sent":  # consoles get code_masked only; the SMS code is on the call
+                assert "code" not in e and e["code_masked"].startswith("••••"), e
+                c = calls.active.get(e["call_id"])
+                otp_codes[e["call_id"]] = c.otp_codes[-1] if c else ""
 
     print("Call 1 · Ramesh (Hinglish)")
     r = await make_call("+919800000210")
@@ -69,7 +71,7 @@ async def main() -> None:
     res = await tool(r, "update_address", order_id="4417", new_address="Indiranagar, Bengaluru", pincode="560038")
     expect("update_address before OTP -> otp_required", res["status"] == "otp_required", res)
     await tool(r, "send_otp"); drain()
-    expect("OTP code went to the console only", r.call_id in otp_codes)
+    expect("console got only the masked OTP", r.call_id in otp_codes)
     res = await tool(r, "verify_otp", code="000000" if otp_codes[r.call_id] != "000000" else "111111")
     expect("wrong OTP -> wrong_code", res["status"] == "wrong_code", res)
     res = await tool(r, "verify_otp", code=otp_codes[r.call_id])

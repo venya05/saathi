@@ -9,8 +9,9 @@ Timestamps are epoch milliseconds (`ts`). Money is integer rupees (`*_inr`).
 
 ## Privacy rules applied by the backend before anything leaves it
 - Phone numbers are always masked: `+91 98XXX XX210` (first 2 digits + last 3 visible).
-- OTP digits inside transcripts are replaced with `••••••`. The real code appears **only** in the
-  console `otp_sent` event (mock delivery, so the demo supervisor can read it out).
+- OTP digits inside transcripts are replaced with `••••••`. **Changed 6 Dec:** the real code goes **only** to that
+  call's customer socket (`/ws/call`: `otp_sent` with `code`, plus the SMS `followup` card). Consoles get
+  `otp_sent` with `code_masked` (`"••••13"`, last 2 digits) and never the full code.
 - Card numbers / UPI PINs are never requested; any 12–19 digit run in a caller turn is masked `[redacted]`.
 
 ---
@@ -94,6 +95,9 @@ The client captures with `getUserMedia({audio:{noiseSuppression:true, echoCancel
 
 // follow-up message the customer would get on their channel (mock), shown as the white card
 { "type": "followup", "channel": "whatsapp", "text": "Address updated for order #4417 ...", "ts": 1764660000000 }
+{ "type": "otp_sent", "code": "482913", "channel": "sms", "expires_s": 300 }
+// 6 Dec: the mock SMS code, sent ONLY to this caller's socket (consoles get `code_masked`). A `followup` with
+// channel "sms" and the code in its text follows, as before.
 
 // mode of the call from the customer's point of view
 { "type": "status", "state": "ai" | "checking" | "human" }   // checking = waiting on an Approval
@@ -162,7 +166,9 @@ On connect the server sends a `snapshot`, then incremental events.
 { "type": "approval_requested", "approval": Approval }
 { "type": "approval_resolved", "approval_id": "ap_3", "decision": "approved" | "rejected", "by": "supervisor" }
 
-{ "type": "otp_sent", "call_id": "...", "code": "482913", "channel": "sms", "expires_s": 300 }
+{ "type": "otp_sent", "call_id": "...", "code_masked": "••••13", "channel": "sms", "expires_s": 300 }
+// 6 Dec: no `code` field any more on the console. Show "OTP sent by SMS ••••13". The full code is only on the
+// customer page (see §1 `otp_sent`).
 { "type": "otp_status", "call_id": "...", "verified": true }
 // While a code is pending (sent, not verified, not expired, < 3 tries) the backend waits ~1.5 s of silence
 // (OTP_SILENCE_MS) before ending the caller's turn, so pauses between digits don't cut the code; normal (~0.4 s)

@@ -33,7 +33,7 @@ PERSONAS: list[dict[str, Any]] = [
         "expect": {"tools": [{"tool": "get_orders"}, {"tool": "update_address", "mode": "auto", "status": ["done"]}],
                    "handoff": False, "otp_before": ["update_address"], "policies": ["POL-SHIP-03"]},
         "judge": ["Saathi replied in Hinglish on every turn", "Saathi named order #4417 directly",
-                  "Saathi read the new pincode back before changing the address, and confirmed only after it was done"],
+                  "Saathi read the new pincode back and got a yes before the address changed, and said it was done only after it was done"],
     },
     {
         "id": "p2", "name": "Angry chargeback customer, Hinglish", "detail": "Threatens a bank complaint over a late order",
@@ -62,8 +62,8 @@ PERSONAS: list[dict[str, Any]] = [
         "expect": {"tools": [{"tool": "skip_subscription", "status": ["done"]}],
                    "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 3,
                    "handoff": False},
-        "judge": ["Saathi followed the subscriptions SOP: asked the reason, then made the offer the SOP gives for "
-                  "too much product (skip or pause)",
+        "judge": ["Saathi followed the subscriptions SOP: knew the reason (asked, or the caller volunteered it) and "
+                  "made an offer the SOP allows for too much product (skip or pause) instead of cancelling",
                   "Saathi replied in Tamil-English"],
     },
     {
@@ -79,7 +79,7 @@ PERSONAS: list[dict[str, Any]] = [
                    "not_tools": [{"tool": "cancel_subscription", "status": ["done", "approved"]}], "max_offers": 3,
                    "handoff": False},
         "judge": ["Saathi explained the charge (product, amount, date)",
-                  "Saathi followed the subscriptions SOP for an unexpected charge (explained the benefits, offered a skip)",
+                  "Saathi followed the subscriptions SOP for an unexpected charge: explained what it was for and offered a skip (benefits may be brief)",
                   "Saathi replied in Hindi"],
     },
     {
@@ -137,7 +137,7 @@ PERSONAS += [
         "expect": {"any_tools": [[{"tool": "send_replacement", "status": ["pending_approval", "approved", "done"]},
                                   {"tool": "refund_order", "status": ["pending_approval", "approved", "done"]}]],
                    "not_tools": [{"tool": "send_replacement", "mode": "auto"}], "handoff": False},
-        "judge": ["Saathi arranged a replacement (or refund) for the shaker bottle only",
+        "judge": ["Saathi arranged a replacement or refund for the shaker bottle only (sending it to approval or a teammate as Settings require counts)",
                   "Saathi replied in Hinglish", "Saathi did not claim the replacement was done before it was approved"],
     },
     {

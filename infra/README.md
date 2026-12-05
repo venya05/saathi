@@ -8,7 +8,8 @@
 | `create_memory_engine.py` | One Agent Runtime instance `saathi-memory`, no code: Memory Bank (Flash + text-embedding-005, 30-day TTL) + Sessions. Prints `AGENT_ENGINE_ID` | small (memory generation tokens); asks |
 | `../insights_agent/deploy.py` | Insights agent (`--agent sop_manager` for the SOP Manager) to Agent Runtime: min 0 / max 1, 1 vCPU / 1 GiB, as `saathi-agents@` (or `--agent-identity`) | per request only; asks |
 | `../insights_agent/register_gemini_enterprise.py` | Adds a deployed agent to the Gemini Enterprise app "Saathi Insights" (`--list` is read-only) | free; asks |
-| `teardown.sh` | 21 Dec (after the 18–19 Dec finale): force-deletes every `saathi*` Agent Runtime instance, the Cloud Run service, Artifact Registry repo, staging bucket; disables Hosting | — ; asks |
+| `schedule_reset.sh` | Cloud Scheduler job `saathi-demo-reset` (asia-south1): `POST /api/demo/reset?force=1` daily at 03:00 IST, 6–20 Dec only (cron `0 3 6-20 12 *`, Asia/Kolkata), with `X-Demo-Code` (from `.env`) + `X-Saathi-Role: manager`. Re-run after the access code changes. Run once now: `gcloud scheduler jobs run saathi-demo-reset --location asia-south1` | free (3 jobs/billing account) |
+| `teardown.sh` | 21 Dec (after the 18–19 Dec finale): force-deletes every `saathi*` Agent Runtime instance, the Cloud Scheduler reset job, the Cloud Run service, Artifact Registry repo, staging bucket; disables Hosting | — ; asks |
 
 Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (with `AGENT_ENGINE_ID`) → `deploy_frontend.sh`
 → `insights_agent/deploy.py` (+ `--agent sop_manager`) → `register_gemini_enterprise.py`. Python scripts run from
@@ -50,6 +51,7 @@ Order: `setup.sh` (done) → `create_memory_engine.py` → `deploy_backend.sh` (
 | 3 Dec | Gemini Enterprise registration "Saathi Insights agent" in app `saathi-insights_1796162126086` (`.../agents/12900226144948890599`) | `register_gemini_enterprise.py --delete <name>` or console |
 | 3 Dec | APIs enabled: agentidentity, agentidentitycredentials; Discovery Engine service agent granted aiplatform.user | leave |
 | 3 Dec | Agent Runtime `saathi-sop-manager` (own Agent Identity), `reasoningEngines/3793693347827154944`, min 0 / max 1, 1 vCPU / 1 GiB; principal granted aiplatform.user, datastore.user, logging.logWriter. Registered in Gemini Enterprise (`.../agents/2237688065404462638`). Working (unbound tokens, see below) | `teardown.sh`; remove IAM bindings + registration |
+| 6 Dec | Cloud Scheduler job `saathi-demo-reset` (asia-south1), daily 03:00 IST 6–20 Dec; API `cloudscheduler` enabled | `teardown.sh` |
 | 3 Dec | Budget "Saathi hackathon (about USD 60)": ₹5,100 (billing account is INR), alerts at 50/80/100% | `gcloud billing budgets delete` (optional) |
 
 **Resolved (3 Dec): Agent Identity + Firestore.** Under Agent Identity, google-auth requests certificate-bound
@@ -60,3 +62,12 @@ are no longer tied to the agent's certificate, so a leaked token would work from
 Also: Agent Runtime sets `GOOGLE_CLOUD_PROJECT` to the project number, and Firestore then can't find the `(default)`
 database, so the deploy passes the id as `SAATHI_PROJECT`. Checked: Insights answers from BigQuery + Firestore; the
 SOP Manager lists all 7 SOPs.
+
+## Demo reset (6 Dec)
+
+`POST /api/demo/reset` (docs/API.md §4; access code + `X-Saathi-Role: manager`) puts the demo customers back to the
+seed: orders, subscriptions, OTPs, refund idempotency docs, approvals, tickets, follow-ups, seed SOP versions live,
+Memory Bank + local memories deleted. Manual run:
+`curl -X POST -H "X-Demo-Code: $CODE" -H "X-Saathi-Role: manager" $URL/api/demo/reset`.
+Scheduled by `schedule_reset.sh` (03:00 IST, 6–20 Dec); `teardown.sh` deletes the job. The image now includes
+`data/seed.json` (backend/Dockerfile) for this.

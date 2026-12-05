@@ -19,14 +19,14 @@ from typing import Any
 from contextlib import asynccontextmanager
 from pathlib import Path
 
-from fastapi import Depends, FastAPI, HTTPException, Request, WebSocket, WebSocketDisconnect
+from fastapi import Depends, FastAPI, Header, HTTPException, Request, WebSocket, WebSocketDisconnect
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, copilot, dashboard, guard, permissions, sop_api, sops, store
+from . import approvals, calls, config, copilot, dashboard, demo_reset, guard, permissions, sop_api, sops, store
 from .hub import hub
 from .live_session import LiveCall
 
@@ -356,6 +356,17 @@ class ModeIn(BaseModel):
 
 class ConnectedIn(BaseModel):
     connected: bool
+
+
+@app.post("/api/demo/reset", dependencies=[Depends(guard.require_code)])
+async def post_demo_reset(force: str = "", x_saathi_role: str | None = Header(None), x_saathi_name: str | None = Header(None)):
+    """Back to the seed state for the demo customers (app/demo_reset.py). Managers only."""
+    by, role = sop_api.who(x_saathi_role, x_saathi_name)
+    if role != "manager":
+        raise HTTPException(403, "Only a manager can reset the demo (X-Saathi-Role: manager).")
+    if hub.calls and force not in ("1", "true"):
+        raise HTTPException(409, "A call is live; reset after it ends (or add ?force=1).")
+    return await demo_reset.reset(by)
 
 
 @app.get("/api/settings")

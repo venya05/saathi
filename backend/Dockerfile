@@ -6,6 +6,7 @@ COPY backend/requirements.txt .
 RUN pip install --no-cache-dir -r requirements.txt
 COPY backend/app ./app
 COPY backend/scripts ./scripts
+COPY data/seed.json ./data/seed.json
 COPY testlab ./testlab
 COPY sop_manager ./sop_manager
 COPY insights_agent ./insights_agent

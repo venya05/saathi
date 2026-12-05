@@ -7,7 +7,7 @@ import { api, type Mode } from '../lib/ws'
 import { mockIntegrations, mockSettings } from '../mocks/settings'
 
 type Row = { key: string; label: string; tool: string; mode: Mode }
-type Integration = { connector: string; name: string; connected: boolean; tools: string[] }
+type Integration = { connector: string; name: string; connected: boolean; tools: string[]; description?: string }
 type Limits = { refund_auto_max_inr: number; otp_required_for: string[]; dispute_words: string[]; human_cost_per_resolved_inr?: number; published_at?: number }
 type Settings = { tools: Row[]; limits: Limits; published_at?: number }
 
@@ -20,7 +20,7 @@ const BLURB: Record<string, string> = {
   payments: 'UPI payment links, refunds',
   shipping: 'Tracking, returns, pickup slots',
   messaging: 'WhatsApp, SMS, email: whatever the customer uses',
-  helpdesk: 'Tickets and customer records',
+  helpdesk: 'Tickets are created inside Saathi',
 }
 // Honesty labels: the prototype's connectors write to a demo store; these are the apps they stand in for.
 const IN_PRODUCTION: Record<string, string> = {
@@ -29,7 +29,7 @@ const IN_PRODUCTION: Record<string, string> = {
   payments: 'Razorpay / Cashfree (UPI, COD links)',
   shipping: 'Shiprocket / Delhivery',
   messaging: 'WhatsApp Business, SMS (DLT), email',
-  helpdesk: 'Freshdesk / Zendesk / Gorgias',
+  // helpdesk is "Tickets (built in)" since 6 Dec: no outside app, so no "In production" line.
 }
 const OTP_LABEL: Record<string, string> = { refund_order: 'Refunds', cancel_subscription: 'Cancellations', update_address: 'Address changes' }
 
@@ -154,8 +154,8 @@ export default function Settings() {
                   </button>
                 </div>
                 {IN_PRODUCTION[i.connector] && <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 2 }}>In production: {IN_PRODUCTION[i.connector]}</div>}
-                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{BLURB[i.connector] ?? i.tools.join(', ')}</div>
-                <span style={{ display: 'inline-block', marginTop: 10, fontSize: 11, fontWeight: 600, color: '#5A6275', background: 'var(--tint-grey)', borderRadius: 999, padding: '2px 8px' }}>Demo store (prototype)</span>
+                <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 6 }}>{i.description ?? BLURB[i.connector] ?? i.tools.join(', ')}</div>
+                <span style={{ display: 'inline-block', marginTop: 10, fontSize: 11, fontWeight: 600, color: '#5A6275', background: 'var(--tint-grey)', borderRadius: 999, padding: '2px 8px' }}>{i.connector === 'helpdesk' ? 'Built into Saathi' : 'Demo store (prototype)'}</span>
               </div>
             )
           })}

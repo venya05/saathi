@@ -35,6 +35,19 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `c210059`.
 
+## Changes on 6 Dec, later (Session 1 `4444fc6`, backend revision 00012): retention from the SOP, Tickets built in
+- **Settings → Integrations:** `helpdesk` is "Tickets (built in)", connected by default; the card shows the server's
+  `description` ("Tickets are created inside Saathi"), no "In production" line, and a "Built into Saathi" pill instead
+  of "Demo store (prototype)". Cancel row label "Cancel a subscription" comes from the server.
+- **Copilot, prepared cancel:** no more "one offer made / no second offer (POL-SUB-02)" (the `caller_insisted` arg is
+  gone). The Offer row says Saathi followed the subscriptions SOP and the caller still wants to cancel; the offers
+  themselves are in the transcript. Medical/hardship still says no offer was made. Not checked on a live call.
+- **Dashboard → Retention:** "Saved by an offer" / "Cancelled"; footnote: offers follow the subscriptions SOP, at most
+  3 per call, a cancellation the caller insists on is never refused.
+- **Test Call Lab:** check labels ("Offers within the cap", "followed the subscriptions SOP …") are shown as the server
+  sends them; nothing matched on the old text, so no change.
+- Sample data (`mocks/settings.ts`, dev only) updated to match.
+
 ## Changes on 6 Dec (Session 1: `9a04d57` reset, `7d91b92` ROI honesty, `376793b` OTP privacy)
 - **Reset demo** (header, next to "You are"): shown only when You are = **Supervisor**. Confirm dialog ("Resets orders,
   SOPs and memories for the demo customers"; Settings, call log and audit are kept) → `POST /api/demo/reset` with

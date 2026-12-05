@@ -176,10 +176,10 @@ function Body({ d, realOnly }: { d: DashboardData; realOnly: boolean }) {
           <h2 id="ret-h" style={ph2}>Retention</h2>
           <div style={{ display: 'flex', flexDirection: 'column', gap: 10, fontSize: 14 }}>
             <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Cancel requests</span><strong>{r.requests}</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Saved with one offer</span><strong style={{ color: 'var(--green)' }}>{r.saved} ({pct(r.saved, r.requests)}%)</strong></div>
-            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Cancelled at once on request</span><strong>{r.cancelled}</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Saved by an offer</span><strong style={{ color: 'var(--green)' }}>{r.saved} ({pct(r.saved, r.requests)}%)</strong></div>
+            <div style={{ display: 'flex', justifyContent: 'space-between' }}><span>Cancelled</span><strong>{r.cancelled}</strong></div>
             <div style={{ fontSize: 13, color: 'var(--muted)', borderTop: '1px solid #EEF0F4', paddingTop: 10 }}>
-              {r.top_reason ? `Top reason: ${r.top_reason.toLowerCase()}.` : 'No cancel requests yet.'} Saathi makes one offer at most, then cancels if asked.
+              {r.top_reason ? `Top reason: ${r.top_reason.toLowerCase()}.` : 'No cancel requests yet.'} Offers follow the subscriptions SOP: at most 3 per call, and a cancellation the caller insists on is never refused.
             </div>
           </div>
         </section>

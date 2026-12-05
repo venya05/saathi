@@ -303,19 +303,20 @@ const CANCEL_REASON: Record<string, string> = {
   forgot_charge: 'Forgot about the charge', medical_or_hardship: 'Medical or hardship', other: 'Other',
 }
 
-/** Prepared cancel_subscription: the plan (from the label "Cancel <plan> · <reason>"), the reason, the one offer, OTP state. */
+/** Prepared cancel_subscription: the plan (from the label "Cancel <plan> · <reason>"), the reason, OTP state.
+ *  6 Dec: offers come from the subscriptions SOP (no offer count in the args); the transcript shows what was offered. */
 function CancelDetail({ prepared, otp, first }: { prepared: { label: string; args: Record<string, unknown> }; otp: boolean; first: string }) {
   const reason = String(prepared.args.reason ?? 'other')
   const plan = prepared.label.replace(/^Cancel\s+/i, '').split(' · ')[0]
   const offerNote = reason === 'medical_or_hardship' ? 'No offer made (medical or hardship)'
-    : prepared.args.caller_insisted ? `Saathi made one offer; ${first} declined` : 'One offer made'
+    : `Saathi followed the subscriptions SOP; ${first} still wants to cancel (offers are in the transcript)`
   return (
     <>
       <div style={{ fontSize: 17, fontWeight: 600 }}>Cancel subscription</div>
       {plan && <div style={{ fontSize: 14, marginTop: 2 }}>{plan}</div>}
       <dl style={{ display: 'grid', gridTemplateColumns: 'auto 1fr', gap: '4px 12px', margin: '10px 0 0', fontSize: 13 }}>
         <dt style={{ color: 'var(--muted)' }}>Reason</dt><dd style={{ margin: 0, fontWeight: 600 }}>{CANCEL_REASON[reason] ?? reason}</dd>
-        <dt style={{ color: 'var(--muted)' }}>Offer</dt><dd style={{ margin: 0 }}>{offerNote} · no second offer (POL-SUB-02)</dd>
+        <dt style={{ color: 'var(--muted)' }}>Offer</dt><dd style={{ margin: 0 }}>{offerNote}</dd>
         <dt style={{ color: 'var(--muted)' }}>Identity</dt>
         <dd style={{ margin: 0, color: otp ? 'var(--green)' : 'var(--saffron-ink-2)', fontWeight: 600 }}>{otp ? 'OTP verified' : `OTP not verified: confirm it's ${first} before you confirm`}</dd>
       </dl>

@@ -41,7 +41,7 @@ export const mockSettings = () => ({
   },
   {
     "key": "cancel_subscription",
-    "label": "Cancel a subscription (one offer, then a teammate)",
+    "label": "Cancel a subscription",
     "tool": "cancel_subscription",
     "mode": "copilot"
   },
@@ -148,8 +148,9 @@ export const mockIntegrations = () => [
   },
   {
     "connector": "helpdesk",
-    "name": "Helpdesk / CRM",
-    "connected": false,
+    "name": "Tickets (built in)",
+    "description": "Tickets are created inside Saathi",
+    "connected": true,
     "tools": [
       "create_ticket"
     ]

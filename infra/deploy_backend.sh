@@ -110,7 +110,7 @@ ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD
 ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=360,VOICE_CALLS_PER_DAY=${VOICE_CALLS_PER_DAY:-40}"
 ENV+=",AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
 ENV+=",AGENT_ENGINE_LOCATION=${AGENT_ENGINE_LOCATION:-asia-south1}"
-ENV+=",RECORDINGS_BUCKET=saathi-recordings-${PROJECT},BACKEND_SA=${SA}"
+ENV+=",RECORDINGS_BUCKET=saathi-recordings-${PROJECT}"  # BACKEND_SA: config.py default (an "@" would break the ^@^ delimiter)
 # min-instances 1 while judging runs (no cold start for judges, ~$0.08/h always on). Back to 0 after 20 Dec.
 gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-account "$SA" \
   --min-instances 1 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \

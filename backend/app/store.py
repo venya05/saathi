@@ -80,7 +80,8 @@ async def preload(phone: str) -> dict[str, Any] | None:
 
 async def demo_customers() -> list[dict[str, str]]:
     out = [d.to_dict() async for d in db().collection("customers").stream()]
-    return [{"phone": c["phone"], "name": c["name"], "lang": c["preferred_language"]} for c in sorted(out, key=lambda c: c["id"])]
+    return [{"id": c["id"], "phone": c["phone"], "name": c["name"], "lang": c["preferred_language"]}
+            for c in sorted(out, key=lambda c: c["id"])]
 
 
 async def glossary() -> list[dict[str, Any]]:

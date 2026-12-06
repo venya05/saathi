@@ -87,7 +87,8 @@ async def all_versions() -> list[dict[str, Any]]:
 
 def _meta(v: dict[str, Any]) -> dict[str, Any]:
     return {k: v.get(k) for k in ("version", "status", "created_by", "created_at", "published_at", "request_text", "source",
-                                  "last_test")}
+                                  "last_test", "published_by", "published_with_override", "tests_passed", "tests_total",
+                                  "tests_label", "override_note")}
 
 
 def _split(vs: list[dict[str, Any]]) -> tuple[dict[str, Any] | None, dict[str, Any] | None]:

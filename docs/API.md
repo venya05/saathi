@@ -165,7 +165,9 @@ On connect the server sends a `snapshot`, then incremental events.
   "lang": "hinglish", "partial": false,
   "latency_ms": 640,            // agent turns only
   "interrupted": false,         // agent turns only
-  "ts": 1764660000000 }
+  "ts": 1764660000000,
+  "offset_ms": 41250 }          // 6 Dec: ms since the call started = position in the recording (customer: start of
+                                // speech; agent: start of her reply; human: start of the teammate's utterance)
 
 { "type": "tool_call", "call_id": "...", "id": "tc_12", "turn_id": "t5",
   "tool": "update_address", "args": { "order_id": "4417", "pincode": "560038" },
@@ -407,8 +409,9 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 | POST | `/api/settings/publish` | | `{ published_at }` (Settings "Publish changes") |
 | GET | `/api/integrations` | | `[{connector, name, connected, tools, description?}]`. **6 Dec:** connector `helpdesk` (id unchanged) is now named **"Tickets (built in)"**, `description` "Tickets are created inside Saathi", connected by default; `create_ticket` works as before |
 | PUT | `/api/integrations/{connector}` | `{ "connected": false }` | updated; its tools disappear from the agent on the next call |
-| GET | `/api/calls` | `?status=live\|recent&limit=20` | `[CallSummary \| CallRecord]` |
-| GET | `/api/calls/{call_id}` | | full transcript + tool calls |
+| GET | `/api/calls` | `?limit=20&cursor=&q=` (access code) | **Call history (6 Dec):** `{ calls: [CallListItem], next_cursor: string \| null }`, every finished call in Firestore, **newest first**. `limit` 1–100 (default 20). `cursor` = the previous page's `next_cursor` (opaque; 400 if malformed). `q` = search words, all must match (case-insensitive) in name, customer id, reason, reason key, English summary, call id, masked phone, language, outcome, handled_by, e.g. `q=ramesh`, `q=priya subscription`, `q=c04`. `?status=live` still returns the live calls as `[CallSummary]`. See **Call history** below |
+| GET | `/api/calls/{call_id}` | (access code) | **CallDetail (6 Dec):** the call record + full transcript (English lines, language, latency, `offset_ms`), tool calls (mode, status, policy id, `offset_ms`), takeover/whisper events, follow-ups, recording availability. A live call returns its details so far with `status: "live"`. 404 if unknown. See **Call history** below |
+| GET | `/api/calls/{call_id}/recording` | (access code) | **6 Dec:** `{ call_id, url, expires_in_s: 600, content_type: "audio/ogg" }`: a **10-minute signed Cloud Storage URL** for the call's recording (Opus in OGG, mono 16 kHz; plays in Chrome/Firefox `<audio>`; Safari ≥ 17). **404** if the call has no recording (seeded calls, Test Call Lab text runs, calls before 6 Dec, local dev). Fetch a fresh URL each time the player opens; don't store it. Works for Test Call Lab voice-run and sandbox `call_id`s too |
 | GET | `/api/approvals` | `?status=pending` | `[Approval]` |
 | GET | `/api/audit` | `?call_id=&limit=50` | `[AuditEntry]` |
 | GET | `/api/dashboard` | `?range=today\|7d\|30d` `&real_only=1` (optional) | tiles + panels (see below). `real_only=1` leaves every `is_sample` call out of everything: tiles (incl. `sample_calls` = 0), `human_comparison`, `reasons`, `languages`, `retention`, `recent`, headline, and the repeat-call look-back. Response echoes `"real_only": true\|false`. (`approvals` comes from the audit log, which only real calls write.) Today there are no real calls in Firestore, so `real_only=1` currently returns the empty state. |
@@ -542,8 +545,61 @@ Built from Firestore `calls` (one record per finished call; Test Call Lab calls 
   (from the tools used), sorted by count, `other` last. `languages[].lang`: `hinglish | hindi | tamil-english | english | other`.
 - `retention.top_reason`: the commonest cancel reason among saves + cancels, or `null`.
 - `recent`: last 10 calls. `handled_by`: `ai | ai_approval | copilot | copilot_ai` (handed back).
-  `outcome`: `resolved | escalated | abandoned | cancelled | order_placed | handed_off` or `"Saved ₹1,798"`.
+  `outcome`: `resolved | no_action | escalated | abandoned | cancelled | order_placed | handed_off` or `"Saved ₹1,798"`.
 - Empty range: zeros, empty lists, `headline` "No calls yet in this range."
+
+### Call history (6 Dec)
+
+```jsonc
+// GET /api/calls?limit=2&q=ramesh
+{ "calls": [
+    { "call_id": "call_8f2c", "customer_id": "c01", "name": "Ramesh Kumar", "phone_masked": "+91 98XXX XX210",
+      "lang": "hinglish",                 // the language the caller mostly spoke
+      "reason": "Order #4417", "reason_key": "address_change", "started_at": 1796540000000, "ended_at": 1796540124000,
+      "duration_s": 124, "outcome": "resolved" | "no_action" | "handed_off" | "abandoned",
+      "handled_by": "ai" | "ai_approval" | "copilot" | "copilot_ai", "handoff": false, "trigger": null, "approvals": 1,
+      "cost_usd": 0.0186, "median_latency_ms": 840, "summary_en": "Ramesh moved #4417 to Indiranagar after OTP.",
+      "is_sample": false, "synthetic": false, "dry_run": false,
+      "has_recording": true }
+  ],
+  "next_cursor": "1796539000000:call_77aa" }   // null on the last page
+
+// GET /api/calls/call_8f2c  (CallDetail = every CallListItem field + the following)
+{ ...,
+  "status": "ended" | "live",
+  "details_available": true,             // false for seeded calls (no transcript stored)
+  "transcript": [
+    { "turn_id": "t1", "role": "agent", "text": "Namaste Ramesh ji…", "text_en": "Hello Ramesh ji…", "lang": "hinglish",
+      "latency_ms": null, "interrupted": false, "ts": 1796540001200, "offset_ms": 1200 },
+    { "turn_id": "t2", "role": "customer", "text": "Mujhe address change karna tha", "text_en": "I wanted to change my address",
+      "lang": "hinglish", "ts": 1796540006900, "offset_ms": 5400 },
+    { "turn_id": "t9", "role": "human", "text": "…", "text_en": "…", "lang": "english", "offset_ms": 61000 }  // teammate (Take over)
+  ],
+  "tool_calls": [
+    { "id": "tc_12", "tool": "update_address", "args": { "order_id": "4417", "pincode": "560038" },
+      "mode": "auto" | "approval" | "copilot" | "off", "status": "done" | "approved" | "rejected" | "pending_approval" | "handed_off" | "blocked" | "error" | "confirm_first",
+      "policy_id": "POL-SHIP-03", "summary": "#4417 → Indiranagar, 560038", "value_inr": 0, "action_key": "update_address",
+      "approval_id": null, "ts": 1796540040000, "turn_id": "t7", "offset_ms": 40000 }
+  ],
+  "events": [                              // Copilot / supervisor, in order
+    { "kind": "handoff" | "take_over" | "say" | "whisper" | "hand_back", "by": "Asha", "text": "Supervisor took over",
+      "ts": 1796540050000, "offset_ms": 50000,
+      "trigger": "dispute_words",          // handoff only
+      "target": "saathi" | "agent", "to": "Asha" }   // whisper only (voice whispers to a teammate: text "voice note, 3.2 s")
+  ],
+  "followups": [ { "channel": "whatsapp", "text": "Your address is updated…", "ts": 1796540090000 } ],
+  "recording": { "available": true, "duration_s": 124.2, "format": "ogg/opus" },   // { "available": false } if none
+  "summary_en": "…", "outcomes": [ { "kind": "saved", "reason": "too_much_product", "value_inr": 1798, "detail": "" } ],
+  "latencies": [640, 811, 1006], "interruptions": 1, "end_reason": "caller_hangup" }
+```
+
+- **Recording** (6 Dec): every customer call, sandbox call ("Call Saathi yourself") and Test Call Lab **voice** run is
+  recorded as one mono track: the caller, Saathi (exactly what the caller heard; cut at a barge-in), and the
+  teammate during Take over, with real timing. `offset_ms` on turns, tool calls and events is the position in that
+  recording, so the player can jump to a turn (`audio.currentTime = offset_ms / 1000`). Stored in
+  `gs://saathi-recordings-<project>` (asia-south1), **deleted after 30 days**; only the backend service account can read it.
+  Get a fresh URL from `GET /api/calls/{id}/recording` when the player opens (valid 10 minutes).
+- Text and English lines are masked like everything else (OTPs, phone numbers).
 
 ### TestRun (Test Call Lab, FR7)
 

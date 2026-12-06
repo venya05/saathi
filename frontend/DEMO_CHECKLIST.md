@@ -11,10 +11,10 @@ Settings): the page always tries the backend first and uses sample data only if 
 are on. They need no change when the backend is running. (`mockable()`, the mock-first helper, was removed with the
 last mock-first page, Insights.)
 
-Backend routes present as of `100f650`: `/healthz`, `/api/customers/demo`, `/api/settings*`, `/api/integrations*`,
+Backend routes present as of `f391feb`: `/healthz`, `/api/customers/demo`, `/api/settings*`, `/api/integrations*`,
 `/api/approvals`, `/api/calls`, `/api/audit`, `/api/dashboard`, `/api/testlab/*` (incl. personas POST/DELETE),
 `/ws/call`, `/ws/console`, `/ws/listen/{call_id}`, `/api/sops*`, `/api/policies*`, `/api/glossary*`, `/api/sop_audit`, `/ws/sop`,
-and (`105cb9b`) `/api/insights/ask`, `/api/insights/draft_sop`.
+and (`ef594a3`) `/api/insights/ask`, `/api/insights/draft_sop`.
 
 **Dev server:** one server, from `frontend/`: `npm run dev -- --port 5174 --strictPort` (the proxy defaults to
 the backend on `:8080`; set `BACKEND_PORT` only to point elsewhere). The backend must be restarted after Session 1
@@ -24,18 +24,18 @@ pulls in new routes (uvicorn runs without `--reload`).
 |---|---|---|---|---|---|
 | Customer call | `/call` | `/ws/call`, `GET /api/customers/demo` | **Live only** (no mock). Mic: browser noiseSuppression + echoCancellation, then RNNoise (WASM, bundled) — "Noise filter: on" shows on the page. With no backend the caller list falls back to Ramesh only and "Call NutriPunch" shows an error | Yes | Nothing to change. Needs the backend for both demo calls |
 | Live calls (Console) | `/console` | `/ws/console`; **Listen** → `/ws/listen/{call_id}` | **Live-first.** If the socket can't connect within 1.5 s and mocks are on, it plays the scripted Call 1 + Call 2 (`mocks/console.ts`) | Yes | Nothing to change. Start the backend; reload the tab if it fell back to the script earlier (the fallback sticks for that tab) |
-| Copilot | `/copilot` | `/ws/console` (`hello`, `take_over`, `agent_audio`, `say`, `run_prepared`, `hand_back`; incoming agent `whisper`); **Listen** → `/ws/listen/{call_id}` | **Live-first**, same feed as Console | Yes (`2a7090c`) | Nothing to change. See "Take over + Whisper" below. Prepared **cancel_subscription** (`86869bc`): card shows the plan, reason in words, the offer line ("Following the brand's SOP; Priya still wants to cancel"), OTP state (`prepared_action.otp_verified`; when false the teammate is told to confirm identity) and one-click **Confirm cancellation** → "Subscription cancelled". **Not checked on a live call yet** (needs a voice call where Priya still wants to cancel) |
+| Copilot | `/copilot` | `/ws/console` (`hello`, `take_over`, `agent_audio`, `say`, `run_prepared`, `hand_back`; incoming agent `whisper`); **Listen** → `/ws/listen/{call_id}` | **Live-first**, same feed as Console | Yes (`c63c666`) | Nothing to change. See "Take over + Whisper" below. Prepared **cancel_subscription** (`c827ffa`): card shows the plan, reason in words, the offer line ("Following the brand's SOP; Priya still wants to cancel"), OTP state (`prepared_action.otp_verified`; when false the teammate is told to confirm identity) and one-click **Confirm cancellation** → "Subscription cancelled". **Not checked on a live call yet** (needs a voice call where Priya still wants to cancel) |
 | Settings | `/settings` | `/api/settings*`, `/api/integrations*` | **Live-first** (`liveOrMock`). Sample: Publish applies in the tab only | Yes | Nothing to change. 5 Dec seeded modes (checked live): address change **Auto**, new row "Pause a subscription (1–3 months)" **Auto**, "Cancel a subscription" **Copilot**. Safety limits has "A person's cost per resolved call" (₹60, feeds the Dashboard comparison). Integrations carry honesty labels (text only, frontend only): a line at the top ("Prototype: connectors write to a demo store with fictional data…"), "In production: …" under each name (Shopify / WooCommerce, Recharge / Appstle, Razorpay / Cashfree, Shiprocket / Delhivery, WhatsApp Business / SMS (DLT) / email), and a grey "Demo store (prototype)" pill on those five cards. "Tickets (built in)" is real: no pill, and its note reads "Optional: sync to Zendesk / Freshdesk". The "In production" names are keyed by `connector` id in `pages/Settings.tsx` (`IN_PRODUCTION`) |
-| Dashboard | `/dashboard` | `GET /api/dashboard?range=today\|7d\|30d[&real_only=1]` | **Live only** (no mock). Opens on "Today"; if today has no calls yet it switches to "Last 30 days" on first load | Yes (business case `35c5f9a`, 74 seeded calls) | Done. Checked on the deployed backend (5 Dec), 30d: 74 calls, AI 86%, resolution 86%, repeat calls 24%, revenue saved ₹12,586 (upsell shown apart as a bonus), ₹12.65/call; **Cost per resolved call** ₹14.63 Saathi vs ₹60 person (assumed, set in Settings) = 24%, est. saving ₹2,904 on 64 calls; "Sample data" badge; Sample / Repeat call tags per row; per-call cost, duration, resolved, saved. **"Real calls only"** (remembered per browser) sends `real_only=1`: the backend leaves sample calls out of everything (`f84712d`+). No real calls are stored yet, so it shows the empty state ("No calls yet in this range", Saathi cost "—"); make a real call before showing it on camera |
-| Test Call Lab | `/testlab` | `GET/POST/DELETE /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run); **Listen to the call** → `/ws/listen/{call_id}` | **Live only** (no mock). Needs the backend | Yes (`c210059`) | Done. Checked with text runs only: p5 (5/5 Pass); a new persona made in the UI ("Late delivery, Hindi", 3/3 Pass), then deleted. "+ New persona" form: name, language, scenario; "Delete persona" on custom personas only |
-| SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*` (with `X-Saathi-Role` + `X-Saathi-Name`), `/ws/sop?by=&role=&area=`; editor tests poll `/api/testlab/runs/{id}` | **Live only** (no mock; `mocks/sops.ts` and `mocks/testlab.ts` removed). Needs the backend | Yes (`100f650`) | Done. See "Train Saathi" below for what was checked |
-| Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Live only** (no mock; `mocks/insights.ts` removed). Opens empty with three suggested questions | Yes (`105cb9b`) | Done. Checked: "Why did handoffs rise this week?" → answer (handoffs 3 → 7, damaged items on the Chennai route), 3 bullets, sources "call log (BigQuery)" + "SOPs", in ~10 s; "Draft an SOP for this" → *Damaged item, partial refund · v3*, 10 steps, "Drafted from 6 calls", 2 non-blocking conflicts shown; both buttons open `/sops?area=damaged_item_partial_refund`. The test draft was discarded (SOP back to Live v1, no draft) |
+| Dashboard | `/dashboard` | `GET /api/dashboard?range=today\|7d\|30d[&real_only=1]` | **Live only** (no mock). Opens on "Today"; if today has no calls yet it switches to "Last 30 days" on first load | Yes (business case `30e70a9`, 74 seeded calls) | Done. Checked on the deployed backend (5 Dec), 30d: 74 calls, AI 86%, resolution 86%, repeat calls 24%, revenue saved ₹12,586 (upsell shown apart as a bonus), ₹12.65/call; **Cost per resolved call** ₹14.63 Saathi vs ₹60 person (assumed, set in Settings) = 24%, est. saving ₹2,904 on 64 calls; "Sample data" badge; Sample / Repeat call tags per row; per-call cost, duration, resolved, saved. **"Real calls only"** (remembered per browser) sends `real_only=1`: the backend leaves sample calls out of everything (`54110a7`+). No real calls are stored yet, so it shows the empty state ("No calls yet in this range", Saathi cost "—"); make a real call before showing it on camera |
+| Test Call Lab | `/testlab` | `GET/POST/DELETE /api/testlab/personas`, `POST /api/testlab/run` (`engine: "text"`), `GET /api/testlab/runs/{id}` (polled every 2 s), `GET /api/testlab/runs?limit=1` (opens the latest run); **Listen to the call** → `/ws/listen/{call_id}` | **Live only** (no mock). Needs the backend | Yes (`183fde6`) | Done. Checked with text runs only: p5 (5/5 Pass); a new persona made in the UI ("Late delivery, Hindi", 3/3 Pass), then deleted. "+ New persona" form: name, language, scenario; "Delete persona" on custom personas only |
+| SOPs + Train Saathi | `/sops` | `/api/sops*`, `/api/policies*`, `/api/glossary*` (with `X-Saathi-Role` + `X-Saathi-Name`), `/ws/sop?by=&role=&area=`; editor tests poll `/api/testlab/runs/{id}` | **Live only** (no mock; `mocks/sops.ts` and `mocks/testlab.ts` removed). Needs the backend | Yes (`f391feb`) | Done. See "Train Saathi" below for what was checked |
+| Insights | `/insights` | `POST /api/insights/ask`, `POST /api/insights/draft_sop` | **Live only** (no mock; `mocks/insights.ts` removed). Opens empty with three suggested questions | Yes (`ef594a3`) | Done. Checked: "Why did handoffs rise this week?" → answer (handoffs 3 → 7, damaged items on the Chennai route), 3 bullets, sources "call log (BigQuery)" + "SOPs", in ~10 s; "Draft an SOP for this" → *Damaged item, partial refund · v3*, 10 steps, "Drafted from 6 calls", 2 non-blocking conflicts shown; both buttons open `/sops?area=damaged_item_partial_refund`. The test draft was discarded (SOP back to Live v1, no draft) |
 
 ## Fields the frontend reads that `docs/API.md` doesn't list yet
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
-`draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `c210059`.
+`draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `183fde6`.
 
-## Publish anyway, voice tests, "Call Saathi yourself" (Session 1 `2880ac7`, `f9d4255`, `6fbbd56`)
+## Publish anyway, voice tests, "Call Saathi yourself" (Session 1 `cf34dd2`, `51d0e3e`, `e6f03ab`)
 - **Publish anyway (SOPs editor):** if the latest tests on the draft passed, **Publish** works as before (green). If
   some failed or none ran, the button reads **Publish…** (saffron) and opens "2 of 3 test calls failed (see
   scorecards). Publish anyway?" (or "No test calls have run on Draft vN") with an optional note → `POST …/publish`
@@ -76,7 +76,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
 - Test Call Lab "Right tools and modes" notes (e.g. "(pause_subscription instead of skip_subscription, allowed by the
   SOP)") are plain text in the existing note field: shown as sent, no change.
 
-## Changes on 6 Dec, later (Session 1 `4444fc6`, backend revision 00012): retention from the SOP, Tickets built in
+## Changes on 6 Dec, later (Session 1 `e312329`, backend revision 00012): retention from the SOP, Tickets built in
 - **Settings → Integrations:** `helpdesk` is "Tickets (built in)", connected by default: it is real (tickets are made
   inside Saathi), so it has **no** "Demo store (prototype)" pill. Card: the server's `description` ("Tickets are created
   inside Saathi") and the note "Optional: sync to Zendesk / Freshdesk". Cancel row label "Cancel a subscription" comes
@@ -91,7 +91,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   sends them; nothing matched on the old text, so no change.
 - Sample data (`mocks/settings.ts`, dev only) updated to match.
 
-## Changes on 6 Dec (Session 1: `9a04d57` reset, `7d91b92` ROI honesty, `376793b` OTP privacy)
+## Changes on 6 Dec (Session 1: `107c945` reset, `4adc8f8` ROI honesty, `898d9d1` OTP privacy)
 - **Reset demo** (header, next to "You are"): shown only when You are = **Supervisor**. Confirm dialog ("Resets orders,
   SOPs and memories for the demo customers"; Settings, call log and audit are kept) → `POST /api/demo/reset` with
   `X-Saathi-Role: manager`, `X-Saathi-Name` and the access code → green toast "Demo reset in N s…", and the open page
@@ -109,7 +109,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   (`ai_only_resolved`, `ai_only_cost_per_resolved_inr`). Checked against a fake backend with the documented fields.
   Live on Cloud Run revision 00011 (6 Dec): 30d shows ₹24.00 all-in (10 calls a teammate finished, ₹600) and
   "Resolved by AI alone: 64, ₹12.44 each".
-- Access code: every write route and `GET /api/calls|audit|approvals` now need it (`94456c9`); `api()` already sends
+- Access code: every write route and `GET /api/calls|audit|approvals` now need it (`f13b297`); `api()` already sends
   `X-Demo-Code` on every request and asks once on 401, so no frontend change.
 
 ## Changes on 5 Dec (follow `docs/DEMO_SCRIPT.md`)
@@ -118,7 +118,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
 - Approval is shown in Settings (refund above the limit, now ₹1,000) and in Train Saathi, not in Calls 1–2. Seed (6 Dec,
   Session 1): `send_replacement` Copilot, `cancel_subscription` and `damaged_item` Auto, `product_questions` SOP live v1.
 - Pause is `pause_subscription` (Auto); its chip shows POL-SUB-01 and "₹N saved" when it replaces a cancel.
-- Console ended calls and Dashboard rows show cost, duration, resolved and saved (`cde296a`).
+- Console ended calls and Dashboard rows show cost, duration, resolved and saved (`73f205a`).
 
 ## Demo script coverage (`docs/DEMO_SCRIPT.md`)
 Checked end to end in headless Chrome with the scripted console feed (all 33 on-screen checks pass):
@@ -140,14 +140,14 @@ Checked end to end in headless Chrome with the scripted console feed (all 33 on-
   check). Draft v3 was discarded with Undo. Not re-run, so **Publish from the chat's quick reply was not checked
   end to end** (the editor's Publish button was).
 - End state: Live v1, no draft; v2 remains in history as *retired*.
-- ~~The demo will say "Draft v3"~~: fixed in `dee4b6b` (rolled-back numbers are reused; restart the backend). To
+- ~~The demo will say "Draft v3"~~: fixed in `b945028` (rolled-back numbers are reused; restart the backend). To
   reset everything else before recording (backend, Session 1 / you):
   `cd backend && .venv/bin/python -m scripts.seed --reset`, then restart the backend. That also wipes approvals,
   audit, OTPs, live calls, follow-ups, tickets and `sop_audit`, and reseeds the 30 past calls.
 - Audit rows show the acting name (`X-Saathi-Name`; the name is `localStorage["saathi.name"]`, default "Asha"); the one publish before that fix shows "Agent".
 - Typical failure to expect on camera: a Gemini 504 on one test persona fails the run; "Run tests" again.
 
-## Live walkthrough, 3 Dec (backend at `100f650`, text only, no voice)
+## Live walkthrough, 3 Dec (backend at `f391feb`, text only, no voice)
 | Page | Checked on live data | Result |
 |---|---|---|
 | Console | socket connects, empty snapshot, empty state | ok. No live call possible without voice; call flows were checked earlier with the scripted feed |
@@ -167,16 +167,16 @@ End state: all 7 SOPs on live v1, no drafts (`damaged_item_partial_refund`: live
 integrations, POL-COD-01 and the glossary as seeded; no custom personas.
 
 ## Backend issues for Session 1 (not fixed here)
-Issues 1–5 are fixed in `dee4b6b` (needs a backend restart: the `:8080` checked on 3 Dec at 01:20 predates it).
+Issues 1–5 are fixed in `b945028` (needs a backend restart: the `:8080` checked on 3 Dec at 01:20 predates it).
 The frontend also handles the new `/ws/sop` messages `draft_discarded` and `removed` (it reloads the SOP list/editor).
-1. *(fixed in `dee4b6b`)* **Rollback keeps version numbers**: after rolling back v2, the next draft is v3, so the demo shows
+1. *(fixed in `b945028`)* **Rollback keeps version numbers**: after rolling back v2, the next draft is v3, so the demo shows
    "Live v1 → Draft v3". Reseed (`scripts.seed --reset`) before recording, or reuse the number of a rolled-back version.
-2. *(fixed in `dee4b6b`)* **`GET /api/testlab/runs` lists only runs in memory**: empty after a restart although runs are in Firestore
+2. *(fixed in `b945028`)* **`GET /api/testlab/runs` lists only runs in memory**: empty after a restart although runs are in Firestore
    (`GET /api/testlab/runs/{id}` still finds them). Test Call Lab then opens with "No test run yet".
-3. *(fixed in `dee4b6b`)* **Discarding a brand-new SOP** replies "Discarded Draft v1. The live SOP is unchanged." though there is no live SOP,
+3. *(fixed in `b945028`)* **Discarding a brand-new SOP** replies "Discarded Draft v1. The live SOP is unchanged." though there is no live SOP,
    and sends no message saying the SOP is gone (the frontend now copes).
-4. *(documented in `dee4b6b`)* **`POST /api/sops` needs at least one step** (`400 invalid`), which `docs/API.md` doesn't say.
-5. *(fixed in `dee4b6b`)* **Error shape**: Test Call Lab persona routes return FastAPI's `{ "detail": … }`, not `{ "error": … }` as
+4. *(documented in `b945028`)* **`POST /api/sops` needs at least one step** (`400 invalid`), which `docs/API.md` doesn't say.
+5. *(fixed in `b945028`)* **Error shape**: Test Call Lab persona routes return FastAPI's `{ "detail": … }`, not `{ "error": … }` as
    `docs/API.md` says (the frontend reads both).
 6. **"Undo last change" with no draft rolls back the live SOP** (as documented). Worth knowing on camera: a second Undo
    after discarding a draft would roll back the last publish.
@@ -187,10 +187,10 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
 - **Draft an SOP saves a real draft** on the SOP it matches (`damaged_item_partial_refund` for the handoffs question).
   That is the same SOP the Train Saathi segment edits: if you show both, the second one finds the draft already open
   (409 `draft_open` for Insights). Discard it (SOPs → Undo last change) between takes, or show Insights after Train Saathi.
-- This test made Draft v3 because the backend on `:8080` predates `dee4b6b`; after a restart, discarded and
+- This test made Draft v3 because the backend on `:8080` predates `b945028`; after a restart, discarded and
   rolled-back drafts give their numbers back, so the demo shows "Live v1 → Draft v2" without a reseed.
 
-## Deployed site: access code, daily cap, languages (`a747bb0`, `9f5add9`)
+## Deployed site: access code, daily cap, languages (`39b0a61`, `0cbca0a`)
 - The deployed backend needs a **demo access code** for Gemini-spending actions (Test Call Lab runs and personas,
   SOP tests, Insights, `/ws/call`, `/ws/sop`, `/ws/console`, `/ws/listen`). So Live calls, Copilot and Listen ask too. The site asks for it once in a dialog and keeps it in the browser; see
   `DEPLOY.md`. Have the code ready before recording on the deployed URL (the `/call` page asks as soon as it loads).
@@ -204,7 +204,7 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
   Test Call Lab); "+ New persona" offers them too. New built-in personas p10 (Telugu) and p11 (Marathi) come from
   the server with no frontend change.
 
-## Take over + Whisper (`2a7090c`)
+## Take over + Whisper (`c63c666`)
 - Every console socket sends `hello` (`role` = the Agent/Manager switch, `name` = `localStorage["saathi.name"]`, default
   "Asha") on each (re)connect. The name is who took over, and where whispers to the agent go.
 - **Copilot, after Take over** (only on the console whose name took over; others see "Asha took over this call; only
@@ -225,7 +225,7 @@ The frontend also handles the new `/ws/sop` messages `draft_discarded` and `remo
   default for new windows, and sent in `hello` on `/ws/console` (re-sent when changed). For the demo on one laptop:
   window 1 = Asha · Agent, window 2 = Venya · Supervisor. Only Supervisor sees Whisper (Live calls); the agent whose
   name took over sees Talk / Say / "Whispers for you" (Copilot). Set window 1 first, then open window 2 and change it.
-- `/ws/console` (`6b5a883`) and `/ws/listen/{call_id}` (`1219ab9`) need the access code on the deployed backend. Both
+- `/ws/console` (`16104af`) and `/ws/listen/{call_id}` (`5df5851`) need the access code on the deployed backend. Both
   send `?code=` and re-prompt on close 4401; Listen reconnects after the code is entered (Cancel shows "Listening
   needs the demo access code"). Checked against a fake server: 4401 → dialog → Cancel note → code → reconnect → playing.
 

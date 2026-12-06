@@ -42,6 +42,7 @@ class SopIn(BaseModel):
 class TestIn(BaseModel):
     persona_ids: list[str] | None = None
     engine: str = "text"
+    mode: str | None = None     # alias of engine: "text" | "voice"
 
 
 class PublishIn(BaseModel):
@@ -133,7 +134,7 @@ async def test_version(area: str, v: int, body: TestIn | None = None, x_saathi_r
     by, role = who(x_saathi_role, x_saathi_name)
     body = body or TestIn()
     try:
-        return await start_test(area, v, by, role, persona_ids=body.persona_ids, engine=body.engine)
+        return await start_test(area, v, by, role, persona_ids=body.persona_ids, engine=(body.mode or body.engine))
     except ValueError as e:
         if type(e).__name__ == "DailyLimit":
             raise HTTPException(429, str(e))

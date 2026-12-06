@@ -95,7 +95,7 @@ async def start(persona_ids: list[str], engine: str = "text", sop: dict[str, Any
             raise DailyLimit(guard.limit_message())
         await guard.count_voice(len(ids), "testlab run")
     run_id = "tr_" + uuid.uuid4().hex[:6]
-    run = {"run_id": run_id, "engine": engine, "status": "running", "by": by, "created_at": int(time.time() * 1000),
+    run = {"run_id": run_id, "engine": engine, "mode": engine, "status": "running", "by": by, "created_at": int(time.time() * 1000),
            "sop": {"area": sop["area"], "version": sop.get("version")} if sop else None,
            "passed": 0, "total": len(ids), "cost_usd": 0.0,
            "results": [{**personas.public(personas.get(p)), "persona_id": p, "status": "queued", "pass": None, "checks": []}

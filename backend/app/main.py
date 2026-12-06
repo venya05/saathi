@@ -459,6 +459,7 @@ async def get_dashboard(range: str = "today", real_only: str = ""):  # noqa: A00
 class TestRunIn(BaseModel):
     persona_ids: list[str] | None = None   # default: all personas (or those related to `sop`)
     engine: str = "text"                    # "text" (fast, cheap) | "voice" (two Live sessions per persona)
+    mode: str | None = None                 # same as engine ("text" | "voice"); wins when both are sent
     sop: dict | None = None                 # {"area": "refunds", "version": 2}: test that draft instead of the live SOP
 
 
@@ -516,13 +517,16 @@ async def testlab_run(body: TestRunIn):
             raise HTTPException(404, f"no SOP version {area}@v{version}")
         sop = {"area": area, "version": version, "doc": doc}
     ids = body.persona_ids or (tl_personas.for_sop(sop["area"]) if sop else [p["id"] for p in tl_personas.PERSONAS])
+    engine = (body.mode or body.engine or "text").lower()
+    if engine not in ("text", "voice"):
+        raise HTTPException(400, 'mode must be "text" or "voice"')
     try:
-        run_id = await tl_runner.start(ids, engine=body.engine, sop=sop)
+        run_id = await tl_runner.start(ids, engine=engine, sop=sop)
     except tl_runner.DailyLimit as e:
         raise HTTPException(429, str(e))
     except ValueError as e:
         raise HTTPException(400, str(e))
-    return {"run_id": run_id, "persona_ids": ids, "engine": body.engine}
+    return {"run_id": run_id, "persona_ids": ids, "engine": engine, "mode": engine}
 
 
 @app.get("/api/testlab/runs")

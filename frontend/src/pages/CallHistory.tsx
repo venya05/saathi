@@ -259,7 +259,9 @@ function Detail({ id, onClose }: { id: string; onClose: () => void }) {
         marks={[...d.tool_calls.flatMap((c) => (c.offset_ms != null ? [{ ms: c.offset_ms, label: c.tool }] : [])), ...d.events.flatMap((e) => (e.offset_ms != null ? [{ ms: e.offset_ms, label: EVENT[e.kind] ?? e.kind }] : []))]} />
 
       {d.details_available === false ? (
-        <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>No transcript is stored for this sample call. Sample calls feed the Dashboard only.</p>
+        <p style={{ margin: 0, fontSize: 14, color: 'var(--muted)' }}>{d.is_sample
+          ? 'No transcript is stored for this sample call. Sample calls feed the Dashboard only.'
+          : 'No transcript was stored for this call. Transcripts and recordings are kept for calls from 6 Dec onwards.'}</p>
       ) : (
         <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
           {entries.map((e) => {

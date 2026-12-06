@@ -51,8 +51,11 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   "No recording for this call". Live calls → ended call also has **Open in Call history**.
 - Checked against a fake backend in headless Chrome (list, search "priya", No-recording state, detail with turns /
   events / chips / follow-up, click a line → plays from 00:07 with that line highlighted, 2x moves the highlight on).
-  **Not checked on the real backend yet:** as of this commit the deployed backend doesn't have the recording route,
-  so check one real call (and its recording) before recording the video.
+  **Backend live** (Session 1 `3fbe444`): Session 1 checked a Test Call Lab voice run's recording (43 s Opus, signed
+  URL 200). Calls before that deploy have no transcript or recording ("No transcript was stored for this call…") and
+  may show language "english". Test Call Lab voice runs and sandbox calls are recorded but are not listed in Call
+  history. **Still to do by hand:** one new real call (Customer page → Live calls → Call history → Play) before
+  recording the video; it needs the mic and the access code, so it wasn't done from here.
 - **Screenshots:** the top menu gained "Call history", so the README screenshots show the old menu.
 
 ## Demo-recording fixes (Session 1 `91210f6`, `8c0caec`, `d39062c`)

@@ -141,10 +141,16 @@ async def _count_local(customer_ids: set[str]) -> int:
 
 
 async def _memory_counts(customer_ids: set[str]) -> dict[str, Any]:
-    try:
-        bank: Any = await _count_bank_memories(customer_ids)
-    except Exception as e:
-        bank = f"error: {type(e).__name__}"
+    bank: Any = None
+    for attempt in (1, 2):  # the first Memory Bank call on a fresh instance failed once (6 Dec); retry once
+        try:
+            bank = await _count_bank_memories(customer_ids)
+            break
+        except Exception as e:
+            log.warning("Memory Bank count failed (attempt %d): %s", attempt, repr(e)[:300])
+            bank = f"error: {type(e).__name__}"
+            if attempt == 1:
+                await asyncio.sleep(1)
     return {"memory_bank": "off" if bank is None else bank, "local": await _count_local(customer_ids)}
 
 

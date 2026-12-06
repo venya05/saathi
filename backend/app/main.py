@@ -26,7 +26,8 @@ from starlette.exceptions import HTTPException as StarletteHTTPException
 from fastapi.middleware.cors import CORSMiddleware
 from pydantic import BaseModel
 
-from . import approvals, calls, config, copilot, dashboard, demo_reset, guard, permissions, sop_api, sops, store
+from . import (approvals, call_history, calls, config, copilot, dashboard, demo_reset, guard, permissions, recording,
+               sop_api, sops, store)
 from .hub import hub
 from .live_session import LiveCall
 
@@ -274,6 +275,7 @@ async def whisper(call: Any, msg: dict, by: str, role: str) -> tuple[bool, str |
         if hub.send_to(owner, ev) == 0:
             return False, f"{owner}'s console is not connected (it must send hello with name '{owner}')"
         what = f"{ev['duration_s']} s of audio" if audio else f"{len(text)} chars"
+        call.note_event("whisper", by, f"voice note, {ev['duration_s']} s" if audio else text, target="agent", to=owner)
         permissions.audit_note(call, "whisper", f"agent:{owner}", by, f"whisper {by} -> {owner}: {what}",
                                "" if audio else call.mask(text))
         return True, None
@@ -449,8 +451,34 @@ async def get_approvals(status: str = "pending"):
 
 
 @app.get("/api/calls", dependencies=[Depends(guard.require_code)])
-async def get_calls(status: str = "live"):
-    return list(hub.calls.values())
+async def get_calls(limit: int = call_history.LIMIT_DEFAULT, cursor: str = "", q: str = "", status: str = ""):
+    """Call history from Firestore, newest first (app/call_history.py). ?status=live: the live calls (CallSummary[])."""
+    if status == "live":
+        return list(hub.calls.values())
+    try:
+        return await call_history.list_calls(limit, cursor, q)
+    except call_history.CursorError as e:
+        raise HTTPException(400, str(e))
+
+
+@app.get("/api/calls/{call_id}", dependencies=[Depends(guard.require_code)])
+async def get_call(call_id: str):
+    c = await call_history.get_call(call_id)
+    if not c:
+        raise HTTPException(404, "No such call")
+    return c
+
+
+@app.get("/api/calls/{call_id}/recording", dependencies=[Depends(guard.require_code)])
+async def get_call_recording(call_id: str):
+    """10-minute signed URL for the call's recording (Opus/OGG in Cloud Storage); 404 if there is none."""
+    if not call_id.replace("_", "").isalnum():
+        raise HTTPException(404, "No recording for this call")
+    url = await recording.signed_url(call_id)
+    if not url:
+        raise HTTPException(404, "No recording for this call")
+    return {"call_id": call_id, "url": url, "expires_in_s": recording.SIGNED_URL_MINUTES * 60,
+            "content_type": recording.CONTENT_TYPE}
 
 
 @app.get("/api/audit", dependencies=[Depends(guard.require_code)])

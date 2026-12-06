@@ -5,7 +5,7 @@ from fastapi.routing import APIRoute
 
 from app import guard, main
 
-SENSITIVE_GETS = {"/api/calls", "/api/audit", "/api/approvals"}
+SENSITIVE_GETS = {"/api/calls", "/api/calls/{call_id}", "/api/calls/{call_id}/recording", "/api/audit", "/api/approvals"}
 
 
 def _routes(routes=None):

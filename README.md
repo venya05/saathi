@@ -2,6 +2,34 @@
 
 **Multilingual voice AI for customer support, built on Gemini Live and Gemini Enterprise.**
 
+## Screenshots
+
+**Live call console:** every turn with an English translation, latency, tool calls and the masked OTP.
+![Live call console](docs/screenshots/01-live-call-console.jpg)
+
+**SOP-driven retention:** Saathi asks why the caller is cancelling and offers a pause, following the brand's subscriptions SOP.
+![SOP-driven retention](docs/screenshots/02-sop-driven-retention.jpg)
+
+**Copilot takeover:** a teammate takes the call with a summary and a suggested reply, then hands it back to Saathi.
+![Copilot takeover](docs/screenshots/03-copilot-takeover.jpg)
+
+**Action settings:** each action is Auto, Approval, Copilot or Off, with safety limits enforced in code.
+![Action settings](docs/screenshots/04-action-settings.jpg)
+
+**Train Saathi / SOP Manager:** a spoken or typed request becomes a versioned SOP draft, tested before it is published.
+![Train Saathi / SOP Manager](docs/screenshots/05-train-saathi-sop-manager.jpg)
+
+**Test Call Lab:** AI customers call Saathi in a sandbox before any change goes live.
+![Test Call Lab](docs/screenshots/06-test-call-lab.jpg)
+
+**Dashboard ROI:** resolution rate, latency, revenue saved and cost per resolved call compared with a person.
+![Dashboard ROI](docs/screenshots/07-dashboard-roi.jpg)
+
+**Insights agent:** managers ask about calls, cancellations and languages from the Gemini Enterprise app.
+![Insights agent](docs/screenshots/08-insights-agent.jpg)
+
+> Screenshots from the live prototype; NutriPunch is a fictional demo brand.
+
 Saathi answers a brand's customer calls in the caller's own language (Hinglish, Hindi, Tamil-English, English and
 more), takes real actions in the brand's systems, and hands hard calls to a person, then takes them back.
 

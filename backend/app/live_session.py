@@ -141,6 +141,7 @@ class LiveCall:
         self.no_sop_hits = 0
         self.sops_loaded: set[str] = set()
         self.memories: list[str] = []
+        self.strip: list[str] = []  # memory strip items (memory.strip_items)
         self.memory_source = "customer_record"  # stable code: memory_bank | local | customer_record
         self.outcomes: list[dict[str, Any]] = []
         self.tool_calls: dict[str, dict[str, Any]] = {}
@@ -261,17 +262,20 @@ class LiveCall:
         return list(by_area.values())
 
     def memory_items(self) -> list[str]:
-        """Memory strip. Day 4 replaces this with Memory Bank memories for the caller."""
-        c, orders, subs = self.pre["customer"], self.pre["orders"], self.pre["subscriptions"]
-        items = list(self.memories[:4]) + [f"Prefers {flash.LANG_LABELS.get(c.get('preferred_language', ''), c.get('preferred_language', 'English'))}",
-                 f"{len(orders)} orders"]
-        open_ = [o for o in orders if o["status"] in ("placed", "packed", "shipped")]
-        if open_:
-            items.append(f"{len(open_)} open: " + ", ".join(f"#{o['id']} {o['status']}" for o in open_))
-        active = [s for s in subs if s.get("status") == "active"]
-        if active:
-            items.append(f"{len(active)} active subscription{'s' if len(active) > 1 else ''}")
-        return items
+        """Memory strip: <= 3 short third-person items (memory.strip_items), else current-record items."""
+        return self.strip or memory.record_items(self.pre)
+
+    def _memory_event(self) -> None:
+        items = self.memory_items()
+        from_memory = set(items) - set(memory.record_items(self.pre))  # all memories dropped -> record only
+        code = self.memory_source if self.memories and from_memory else "customer_record"
+        self._console({"type": "memory", "items": items,
+                       "source_code": code, "source": memory.SOURCE_LABELS.get(code, code)})
+
+    async def _build_strip(self) -> None:
+        self.strip = await memory.strip_items(self.memories, self.pre, self)
+        if self.t_start is not None and self.call_id in hub.calls:  # call already on the console: update the strip
+            self._memory_event()
 
     # ------------------------------------------------------------------ hooks for tools / approvals
     REASON_LABELS = {
@@ -620,6 +624,8 @@ class LiveCall:
             self.pre["memories"] = self.memories
             log.info("[%s] recalled %d memories (%s) in %d ms", self.call_id, len(self.memories), self.memory_source,
                      (time.monotonic() - t_pre) * 1000)
+            if self.memories:
+                self._spawn(self._build_strip())
 
         session = await _session_service.create_session(
             app_name=APP_NAME, user_id=cust["id"], session_id=self.call_id,
@@ -718,9 +724,7 @@ class LiveCall:
         if not self.testlab:
             hub.calls[self.call_id] = summary
             hub.publish({"type": "call_started", "call": summary})
-        code = self.memory_source if self.memories else "customer_record"
-        self._console({"type": "memory", "items": self.memory_items(),
-                       "source_code": code, "source": memory.SOURCE_LABELS.get(code, code)})
+        self._memory_event()
         # Make Saathi speak first (consent + greeting).
         self.queue.send_content(types.Content(role="user", parts=[types.Part(text="[Call connected. Say the opening line now.]")]))
 

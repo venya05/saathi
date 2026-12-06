@@ -15,7 +15,9 @@ from __future__ import annotations
 import asyncio
 import json
 import logging
+import re
 import time
+from datetime import datetime
 from typing import Any
 
 from google.genai import types
@@ -36,7 +38,7 @@ one short sentence with a date if useful, e.g. "Prefers Tamil-English", "Skipped
 3 Dec (too much stock)", "Moved to Indiranagar, Bengaluru (Nov 2026)", "Got a replacement for a crushed bar box;
 was promised a callback". Only facts useful in a future call: preferences, recurring issues, decisions, promises,
 upsell declines. Never store OTPs, phone numbers, card or UPI details, or anything about other people.
-At most 10 notes. Return JSON only: {"notes": ["..."]}"""
+At most 10 notes, newest first. Return JSON only: {"notes": ["..."]}"""
 
 
 def backend() -> str:
@@ -84,9 +86,26 @@ def _events(call: Any) -> list[Any]:
             for who, text in _transcript(call)]
 
 
+def _day(ts: Any) -> str:
+    """Memory timestamp -> "6 Dec" ("" if unknown)."""
+    if not ts:
+        return ""
+    try:
+        d = ts if isinstance(ts, datetime) else datetime.fromisoformat(str(ts).replace("Z", "+00:00"))
+        return f"{d.day} {d.strftime('%b')}"
+    except ValueError:
+        return ""
+
+
 async def _bank_recall(customer_id: str) -> list[str]:
+    """Memory Bank facts, newest first, each prefixed with its date: "(6 Dec) I paused my subscription..."."""
     r = await _bank_svc().search_memory(app_name=APP, user_id=customer_id, query=QUERY)
-    return [p.text for m in r.memories for p in (m.content.parts or []) if p.text][:MAX_FACTS]
+    mems = sorted(r.memories, key=lambda m: str(m.timestamp or ""), reverse=True)
+    out = []
+    for m in mems:
+        day = _day(m.timestamp)
+        out += [f"({day}) {p.text}" if day else p.text for p in (m.content.parts or []) if p.text]
+    return out[:MAX_FACTS]
 
 
 async def _bank_remember(call: Any) -> None:
@@ -133,6 +152,117 @@ async def _local_remember(call: Any) -> None:
     notes = [str(n).strip() for n in json.loads(r.text).get("notes", []) if str(n).strip()][:MAX_FACTS]
     await store.set_doc("memories", call.customer_id, {"customer_id": call.customer_id, "notes": notes,
                                                        "updated_at": int(time.time() * 1000), "last_call": call.call_id})
+
+
+# ---------------------------------------------------------------- memory strip (console)
+STRIP_MAX = 3
+STRIP_MAX_CHARS = 48
+OPEN = ("placed", "packed", "shipped")
+_FIRST_PERSON = re.compile(r"\b(i|i'm|i've|i'd|me|my|mine|myself|we|our|us|mera|meri|mere|main|mujhe|maine|hum|"
+                           r"humara|hamara|naan|enakku|ennoda)\b", re.I)
+_ORDER_REF = re.compile(r"#\s?(\w+)")
+_STATUS_WORDS = ("placed", "packed", "shipped", "delivered", "cancelled", "refunded", "returned")
+
+_STRIP_SYS = """You write the memory strip on a support agent's screen: at most 3 very short notes about the caller
+from earlier calls. You get the remembered facts (newest first, some with dates) and the CURRENT customer record.
+Rules:
+- Third person, no name, no pronoun: start with a verb or "Prefers", e.g. "Prefers Hinglish", "Paused subscription
+  on 6 Dec", "Moved to Indiranagar", "Got a replacement shaker in Nov". At most 6 words each.
+- Newest first. Keep a date ("on 6 Dec") when the fact has one.
+- The current record always wins: drop any fact it contradicts (e.g. an address, order status or subscription state
+  that is different now). Drop facts that are only greetings or small talk.
+- Never include OTPs, phone numbers, card or UPI details.
+Return JSON only: {"items": ["..."]}"""
+
+
+def _lang_label(code: str) -> str:
+    return flash.LANG_LABELS.get(code, code.replace("-", " ").title() if code else "English")
+
+
+def record_items(pre: dict[str, Any]) -> list[str]:
+    """Strip items from the current record only (no memories yet, or the clean-up failed)."""
+    c, orders, subs = pre["customer"], pre.get("orders") or [], pre.get("subscriptions") or []
+    items = [f"Prefers {_lang_label(c.get('preferred_language', ''))}"]
+    items += [f"Order #{o['id']} {o['status']}" for o in orders if o.get("status") in OPEN][:1]
+    active = [s for s in subs if s.get("status") == "active"]
+    paused = [s for s in subs if s.get("status") == "paused"]
+    if active:
+        items.append(f"{len(active)} active subscription{'s' if len(active) > 1 else ''}")
+    elif paused:
+        items.append("Subscription paused")
+    return items[:STRIP_MAX]
+
+
+def _contradicts(item: str, pre: dict[str, Any]) -> bool:
+    """Cheap code check on top of the model's: order ids and states, cancelled subscriptions."""
+    low = item.casefold()
+    orders = {str(o["id"]): o for o in pre.get("orders") or []}
+    for ref in _ORDER_REF.findall(item):
+        o = orders.get(ref)
+        if o is None:
+            return True  # not this caller's order
+        said = [w for w in _STATUS_WORDS if w in low]
+        if said and o.get("status") not in said:
+            return True
+    subs = pre.get("subscriptions") or []
+    if "cancel" in low and "subscription" in low and subs and not any(s.get("status") == "cancelled" for s in subs):
+        return True
+    return False
+
+
+def clean_items(items: list[Any], pre: dict[str, Any]) -> list[str]:
+    out: list[str] = []
+    for it in items:
+        t = re.sub(r"^\(\d{1,2} \w{3}\)\s*", "", str(it)).strip().rstrip(".").strip()
+        if not t or len(t) > STRIP_MAX_CHARS or _FIRST_PERSON.search(t) or _contradicts(t, pre):
+            continue
+        t = t[0].upper() + t[1:]
+        if t.casefold() not in {x.casefold() for x in out}:
+            out.append(t)
+    return out[:STRIP_MAX]
+
+
+def _pad(items: list[str], pre: dict[str, Any]) -> list[str]:
+    """Fill up to 3 with current-record facts the memories don't already cover."""
+    out = list(items)
+    for r in record_items(pre):
+        if len(out) >= STRIP_MAX:
+            break
+        if r.startswith("Prefers") and any(x.startswith("Prefers") for x in out):
+            continue
+        if r.casefold() not in {x.casefold() for x in out}:
+            out.append(r)
+    return out
+
+
+def _record_text(pre: dict[str, Any]) -> str:
+    c = pre["customer"]
+    lines = [f"Preferred language: {_lang_label(c.get('preferred_language', ''))}"]
+    lines += [f"Order #{o['id']}: {o['status']}, address {o.get('address', '?')}" for o in pre.get("orders") or []]
+    lines += [f"Subscription {s['id']}: {s.get('status')}, next charge {s.get('next_charge', '?')}"
+              for s in pre.get("subscriptions") or []]
+    return "\n".join(lines)
+
+
+async def strip_items(memories: list[str], pre: dict[str, Any], call: Any = None) -> list[str]:
+    """Memory strip: <= 3 short third-person items, newest first, never contradicting the current record.
+    Never raises; falls back to record-only items."""
+    if not memories:
+        return record_items(pre)
+    try:
+        prompt = "Remembered facts (newest first):\n" + "\n".join(f"- {m}" for m in memories) + \
+                 "\n\nCurrent record:\n" + _record_text(pre)
+        r = await asyncio.wait_for(flash.generate(config.FLASH_MODEL, prompt, types.GenerateContentConfig(
+            system_instruction=_STRIP_SYS, response_mime_type="application/json", temperature=0,
+            thinking_config=types.ThinkingConfig(thinking_budget=0))), timeout=5)
+        if call is not None and r.usage_metadata:
+            call.flash_tok_in += r.usage_metadata.prompt_token_count or 0
+            call.flash_tok_out += r.usage_metadata.candidates_token_count or 0
+        items = clean_items(json.loads(r.text).get("items", []), pre)
+    except Exception as e:
+        log.warning("memory strip clean-up failed: %s", repr(e)[:160])
+        items = []
+    return _pad(items, pre)
 
 
 # ---------------------------------------------------------------- public

@@ -136,7 +136,8 @@ def render_customer_context(pre: dict[str, Any]) -> str:
         lines.append("; ".join(f'{pid}: {p["name"]} Rs {p["price_inr"]}' for pid, p in sorted(products.items())))
     memories = pre.get("memories") or []
     if memories:
-        lines.append("Remembered from earlier calls:")
+        lines.append("Remembered from earlier calls (newest first; the orders and subscriptions above are current, "
+                     "so if a memory disagrees with them, the data above wins):")
         lines += [f"- {m}" for m in memories]
     return "\n".join(lines)
 

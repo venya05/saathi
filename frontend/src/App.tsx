@@ -10,6 +10,7 @@ import Dashboard from './pages/Dashboard'
 import Insights from './pages/Insights'
 import TestLab from './pages/TestLab'
 import SOPs from './pages/SOPs'
+import CallHistory from './pages/CallHistory'
 
 export default function App() {
   return (
@@ -22,6 +23,7 @@ export default function App() {
         <Route element={<ConsoleLayout />}>
           <Route path="/console" element={<Console />} />
           <Route path="/copilot" element={<Copilot />} />
+          <Route path="/calls" element={<CallHistory />} />
           <Route path="/dashboard" element={<Dashboard />} />
           <Route path="/insights" element={<Insights />} />
           <Route path="/settings" element={<Settings />} />

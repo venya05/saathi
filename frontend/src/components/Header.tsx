@@ -5,6 +5,7 @@ import ResetDemo from './ResetDemo'
 const NAV = [
   ['/console', 'Live calls'],
   ['/copilot', 'Copilot'],
+  ['/calls', 'Call history'],
   ['/dashboard', 'Dashboard'],
   ['/insights', 'Insights'],
   ['/settings', 'Settings'],

@@ -1,13 +1,15 @@
 // Live call console. Ports design/mockups/Main.dc.html: calls list · transcript · supervisor panel.
 import { useEffect, useState, type CSSProperties, type ReactNode } from 'react'
 import { Link, useNavigate, useSearchParams } from 'react-router-dom'
-import { LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
+import { groupChips, LANG_LABEL, mmss, sortedItems, useConsole, useNow, type CallView, type Chip, type ConsoleState, type Item } from '../lib/console'
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
 import { toBase64 } from '../lib/audio'
 import { MIC_RATE, useRecorder, WHISPER_MAX_S } from '../lib/voice'
 import { useIdentity } from '../lib/identity'
 import { callValue, costInr, fmtInr, INR_PER_USD, isResolved, outcomeLabel } from '../lib/money'
 import type { Approval, ConsoleClientMsg, WhisperTarget } from '../lib/ws'
+import { playingKey, useRecording } from '../lib/recording'
+import RecordingPlayer from '../components/RecordingPlayer'
 
 const card: CSSProperties = { background: '#fff', border: '1px solid var(--line)', borderRadius: 16, padding: 16 }
 const h2: CSSProperties = { margin: '0 0 10px', fontSize: 13, fontWeight: 600, color: 'var(--muted)', letterSpacing: '0.04em', textTransform: 'uppercase' }
@@ -26,6 +28,8 @@ const CHANNEL = { whatsapp: 'WhatsApp', sms: 'SMS', email: 'Email' } as Record<s
 
 const lang = (l?: string) => (l ? LANG_LABEL[l] ?? l : '')
 const inr = (n: number) => '₹' + n.toLocaleString('en-IN')
+/** Scripted sample calls (dev, backend down) have no recording or history. */
+const mockCall = (id: string) => id.startsWith('mock_')
 
 export default function Console() {
   const { state, send, mock } = useConsole()
@@ -122,6 +126,9 @@ function Transcript({ call }: { call: CallView }) {
   const items = sortedItems(call)
   const firstAgent = items.find((i) => i.kind === 'turn' && i.role === 'agent')
   const verified = s.otp_verified || call.otp?.verified
+  const rec = useRecording(s.ended && !mockCall(s.call_id) ? s.call_id : null, mockCall(s.call_id))
+  const nowKey = playingKey(items, (i) => (i.kind === 'turn' ? i.offset_ms : null), (i) => (i.kind === 'turn' ? i.turn_id : ''), rec)
+  const canSeek = s.ended && rec.state !== 'none'
   return (
     <section aria-label="Call transcript" style={{ ...card, flex: '999 1 560px', minWidth: 0, padding: 20, display: 'flex', flexDirection: 'column', gap: 14 }}>
       <div style={{ display: 'flex', flexWrap: 'wrap', justifyContent: 'space-between', gap: 10, alignItems: 'flex-start' }}>
@@ -155,28 +162,24 @@ function Transcript({ call }: { call: CallView }) {
       <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
         {groupChips(items).map((g) => Array.isArray(g)
           ? <div key={g[0].id} style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>{g.map((c) => <ToolChip key={c.id} c={c} />)}</div>
-          : <Row key={g.kind === 'turn' ? g.turn_id : `f${g.seq}`} item={g} consent={g === firstAgent} />)}
+          : <Row key={g.kind === 'turn' ? g.turn_id : `f${g.seq}`} item={g} consent={g === firstAgent}
+              playing={g.kind === 'turn' && g.turn_id === nowKey} onSeek={canSeek && g.kind === 'turn' && g.offset_ms != null ? () => rec.seek(g.offset_ms!) : undefined} />)}
         {items.length === 0 && <p style={{ margin: 0, fontSize: 13, color: 'var(--muted)' }}>Waiting for the first words…</p>}
         {s.ended && <CallTotals s={s} items={items} />}
+        {s.ended && (
+          <>
+            <RecordingPlayer rec={rec} fallbackDuration={s.duration_s}
+              marks={items.flatMap((i) => (i.kind === 'tool' && i.offset_ms != null ? [{ ms: i.offset_ms, label: i.tool }] : []))} />
+            {!mockCall(s.call_id) && <Link to={`/calls?call=${encodeURIComponent(s.call_id)}`} style={{ fontSize: 13, color: 'var(--navy)', alignSelf: 'flex-start' }}>Open in Call history</Link>}
+          </>
+        )}
       </div>
     </section>
   )
 }
 
-/** Consecutive tool chips share one wrapping row, as in the mockup. */
-function groupChips(items: Item[]): (Exclude<Item, Chip> | Chip[])[] {
-  const out: (Exclude<Item, Chip> | Chip[])[] = []
-  for (const it of items) {
-    if (it.kind === 'tool') {
-      const last = out[out.length - 1]
-      if (Array.isArray(last)) last.push(it)
-      else out.push([it])
-    } else out.push(it)
-  }
-  return out
-}
-
-function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean }) {
+/** One transcript line. With onSeek (a recording is open), clicking it plays the recording from there. */
+export function Row({ item, consent, playing, onSeek }: { item: Exclude<Item, Chip>; consent: boolean; playing?: boolean; onSeek?: () => void }) {
   if (item.kind === 'followup') {
     return (
       <div style={{ alignSelf: 'center', maxWidth: '90%', fontSize: 13, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 10, padding: '8px 12px' }}>
@@ -185,7 +188,7 @@ function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean })
     )
   }
   if (item.role === 'system' || item.role === 'human') {
-    return <div style={{ alignSelf: 'center', maxWidth: '90%', fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '8px 12px' }}>{item.text}</div>
+    return <div {...seekProps(onSeek, playing)} style={{ alignSelf: 'center', maxWidth: '90%', fontSize: 13, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 10, padding: '8px 12px', ...playRing(playing), cursor: onSeek ? 'pointer' : undefined }}>{item.role === 'human' ? <strong>Teammate: </strong> : null}{item.text}{item.role === 'human' && item.text_en && item.text_en.trim() !== item.text.trim() ? <span style={{ color: 'var(--muted)' }}> “{item.text_en}”</span> : null}</div>
   }
   const agent = item.role === 'agent'
   const showEn = item.text_en && item.lang !== 'english' && item.text_en.trim() !== item.text.trim()
@@ -200,10 +203,10 @@ function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean })
     if (item.lang) meta.push(lang(item.lang))
   }
   return (
-    <div style={{
+    <div {...seekProps(onSeek, playing)} style={{
       alignSelf: agent ? 'flex-end' : 'flex-start', maxWidth: '78%', padding: '10px 14px',
       background: agent ? 'var(--navy)' : 'var(--tint-grey)', color: agent ? '#fff' : 'var(--ink)',
-      borderRadius: agent ? '14px 14px 4px 14px' : '14px 14px 14px 4px',
+      borderRadius: agent ? '14px 14px 4px 14px' : '14px 14px 14px 4px', ...playRing(playing), cursor: onSeek ? 'pointer' : undefined,
     }}>
       <div style={{ fontSize: 14 }}>{item.text || '…'}{item.interrupted ? '…' : ''}</div>
       {agent && showEn && <div style={{ fontSize: 12, color: 'var(--on-navy)', marginTop: 6 }}>“{item.text_en}”</div>}
@@ -211,6 +214,14 @@ function Row({ item, consent }: { item: Exclude<Item, Chip>; consent: boolean })
     </div>
   )
 }
+
+/** Clickable transcript line: plays the recording from that point (keyboard too). */
+function seekProps(onSeek?: () => void, playing?: boolean) {
+  if (!onSeek) return {}
+  return { role: 'button', tabIndex: 0, title: 'Play the recording from here', 'aria-current': playing ? ('true' as const) : undefined,
+    onClick: onSeek, onKeyDown: (e: React.KeyboardEvent) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); onSeek() } } }
+}
+const playRing = (playing?: boolean): CSSProperties => (playing ? { outline: '3px solid var(--saffron)', outlineOffset: 2 } : {})
 
 const CHIP_TONE: Record<string, [string, string]> = {
   pending_approval: ['var(--saffron-ink-2)', 'var(--tint-saffron)'],
@@ -223,7 +234,7 @@ const STATUS_LABEL: Record<string, string> = {
   running: 'running…', confirm_first: 'waiting for caller to confirm', pending_approval: 'waiting', approved: 'approved', rejected: 'rejected', blocked: 'blocked', handed_off: 'handed to a human', error: 'error',
 }
 
-function ToolChip({ c }: { c: Chip }) {
+export function ToolChip({ c }: { c: Chip }) {
   const [color, bg] = CHIP_TONE[c.status] ?? (c.value_inr && c.status === 'done' ? ['var(--green)', 'var(--tint-green)'] : ['var(--navy)', 'var(--tint-navy)'])
   const money = c.value_inr ? (c.tool === 'refund_order' ? inr(c.value_inr) : c.tool === 'add_to_next_box' ? `+${inr(c.value_inr)} upsell` : `${inr(c.value_inr)} saved`) : null
   const parts = [c.policy_id, c.mode !== 'auto' || c.status !== 'done' ? `${MODE_LABEL[c.mode]}${STATUS_LABEL[c.status] ? ' · ' + STATUS_LABEL[c.status] : ''}` : null, c.summary, money]

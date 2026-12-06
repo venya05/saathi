@@ -9,6 +9,7 @@ import { wsUrl, WS_ACCESS_CODE, type Approval, type AuditEntry, type CallSummary
 export type Turn = {
   kind: 'turn'; seq: number; turn_id: string; role: Role; text: string; text_en?: string; lang?: string
   latency_ms?: number | null; interrupted?: boolean; ts: number
+  offset_ms?: number   // 6 Dec: ms since the call started = position in the recording
 }
 export type Chip = { kind: 'tool'; seq: number } & ToolCall
 export type Followup = { kind: 'followup'; seq: number; channel: string; text: string; ts: number }
@@ -80,7 +81,7 @@ function reduce(s: ConsoleState, m: Action): ConsoleState {
           const prev = c.items[m.turn_id] as Turn | undefined
           const turn: Turn = { ...prev, kind: 'turn', seq: prev?.seq ?? seq, turn_id: m.turn_id, role: m.role, text: m.text,
             text_en: m.text_en ?? prev?.text_en, lang: m.lang ?? prev?.lang, latency_ms: m.latency_ms ?? prev?.latency_ms,
-            interrupted: m.interrupted ?? prev?.interrupted, ts: m.ts }
+            interrupted: m.interrupted ?? prev?.interrupted, ts: m.ts, offset_ms: prev?.offset_ms ?? m.offset_ms }
           return { ...c, items: { ...c.items, [m.turn_id]: turn } }
         }), seq,
       }
@@ -211,6 +212,19 @@ function sendHello(ws: WebSocket) {
 
 /** Once a tab has fallen back to the demo script it stays there (until reload), so pages agree. */
 let mockActive = false
+
+/** Consecutive tool chips share one wrapping row, as in the mockup. */
+export function groupChips(items: Item[]): (Exclude<Item, Chip> | Chip[])[] {
+  const out: (Exclude<Item, Chip> | Chip[])[] = []
+  for (const it of items) {
+    if (it.kind === 'tool') {
+      const last = out[out.length - 1]
+      if (Array.isArray(last)) last.push(it)
+      else out.push([it])
+    } else out.push(it)
+  }
+  return out
+}
 
 export function sortedItems(c: CallView): Item[] {
   return Object.values(c.items).sort((a, b) => a.seq - b.seq)

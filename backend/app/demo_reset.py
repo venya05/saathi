@@ -4,9 +4,11 @@ Puts the demo back to the seed state so every rehearsal / judge visit starts the
   - demo customers (every customer in data/seed.json): customer docs, orders, subscriptions re-written from the
     seed; orders/subscriptions they gained at runtime (COD orders etc.) deleted
   - runtime collections cleared: otps, refunds (idempotency docs), approvals, tickets, followups
-    (+ pending approvals in this instance's memory)
+  - console hub (this instance's memory): ended calls ("Just ended"), their replay history and approvals; every
+    open console gets a fresh snapshot
   - SOPs: every area back to its seed version as live; drafts / later versions removed (sop_versions + sops)
-  - caller memory: Memory Bank memories (scope user_id = customer id) and local `memories/{id}` deleted
+  - caller memory: Memory Bank memories (scope user_id = customer id) and local `memories/{id}` deleted; counted
+    before and after so the response proves they are gone
 Leaves alone: Settings modes + limits, integrations, the call log (dashboard), audit, Test Call Lab, sop_audit.
 """
 from __future__ import annotations
@@ -100,23 +102,50 @@ async def _reset_sops(seed_sops: list[dict[str, Any]]) -> dict[str, Any]:
     return {"live": sorted(areas), "removed_versions": removed}
 
 
-async def _delete_bank_memories(customer_ids: set[str]) -> int | str:
-    if not config.AGENT_ENGINE_ID:
-        return "off"
+def _bank():
     import vertexai
     client = vertexai.Client(project=config.PROJECT, location=config.AGENT_ENGINE_LOCATION)
     name = (f"projects/{config.PROJECT}/locations/{config.AGENT_ENGINE_LOCATION}"
             f"/reasoningEngines/{config.AGENT_ENGINE_ID}")
+    return client, name
+
+
+def _bank_list(customer_ids: set[str]) -> list[Any]:
+    client, name = _bank()
+    return [m for m in client.agent_engines.memories.list(name=name)
+            if (m.scope or {}).get("user_id") in customer_ids]
+
+
+async def _count_bank_memories(customer_ids: set[str]) -> int | None:
+    if not config.AGENT_ENGINE_ID:
+        return None
+    return len(await asyncio.to_thread(_bank_list, customer_ids))
+
+
+async def _delete_bank_memories(customer_ids: set[str]) -> int | str:
+    if not config.AGENT_ENGINE_ID:
+        return "off"
 
     def run() -> int:
-        n = 0
-        for m in client.agent_engines.memories.list(name=name):
-            if (m.scope or {}).get("user_id") in customer_ids:
-                client.agent_engines.memories.delete(name=m.name)
-                n += 1
-        return n
+        client, _ = _bank()
+        found = _bank_list(customer_ids)  # list first: deleting while paging can skip items
+        for m in found:
+            client.agent_engines.memories.delete(name=m.name)
+        return len(found)
 
     return await asyncio.to_thread(run)
+
+
+async def _count_local(customer_ids: set[str]) -> int:
+    return sum([1 for cid in customer_ids if (await store.db().collection("memories").document(cid).get()).exists])
+
+
+async def _memory_counts(customer_ids: set[str]) -> dict[str, Any]:
+    try:
+        bank: Any = await _count_bank_memories(customer_ids)
+    except Exception as e:
+        bank = f"error: {type(e).__name__}"
+    return {"memory_bank": "off" if bank is None else bank, "local": await _count_local(customer_ids)}
 
 
 async def reset(by: str = "manager") -> dict[str, Any]:
@@ -134,10 +163,9 @@ async def reset(by: str = "manager") -> dict[str, Any]:
         out["orders"] = await _reseed_owned("orders", seed.get("orders", []), cids)
         out["subscriptions"] = await _reseed_owned("subscriptions", seed.get("subscriptions", []), cids)
         out["cleared"] = {c: await _wipe(c) for c in RUNTIME}
-        for aid in [a for a, v in hub.approvals.items() if v.get("status") == "pending"]:
-            hub.approvals.pop(aid, None)
         out["sops"] = await _reset_sops(seed.get("sops", []))
 
+        before = await _memory_counts(cids)
         local = 0
         for cid in cids:
             ref = store.db().collection("memories").document(cid)
@@ -149,7 +177,12 @@ async def reset(by: str = "manager") -> dict[str, Any]:
         except Exception as e:  # report, don't fail the whole reset
             log.warning("Memory Bank delete failed: %s", repr(e)[:200])
             bank = f"error: {type(e).__name__}"
-        out["memories"] = {"memory_bank": bank, "local": local}
+        after = await _memory_counts(cids)
+        if after["memory_bank"] not in (0, "off"):  # deletes are long-running operations; give them a moment
+            await asyncio.sleep(3)
+            after = await _memory_counts(cids)
+        out["memories"] = {"memory_bank": bank, "local": local, "before": before, "after": after}
+        out["hub"] = hub.clear_ended()
 
         store._cache.clear()
         store.invalidate_config()

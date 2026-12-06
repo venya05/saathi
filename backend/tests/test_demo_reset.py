@@ -42,7 +42,44 @@ async def test_reset_restores_seed(fake):
     assert f"{area}@v9" not in fake.data["sop_versions"]
     want = next(x["version"] for x in seed["sops"] if x["area"] == area and x["status"] == "live")
     assert fake.data["sops"][area]["version"] == want
-    assert out["memories"] == {"memory_bank": "off", "local": 1}
+    assert out["memories"] == {"memory_bank": "off", "local": 1, "before": {"memory_bank": "off", "local": 1},
+                               "after": {"memory_bank": "off", "local": 0}}
+
+
+async def test_reset_clears_console_hub(fake):
+    from app.hub import hub
+    q = hub.subscribe()
+    try:
+        hub.calls = {"call_live": {"call_id": "call_live", "started_at": 1}}
+        hub.ended = {"call_old": {"call_id": "call_old", "ended": True}}
+        hub.history = {"call_old": [{"type": "transcript"}], "call_live": [{"type": "transcript", "call_id": "call_live"}]}
+        hub.approvals = {"ap1": {"approval_id": "ap1", "call_id": "call_old", "status": "pending"},
+                         "ap2": {"approval_id": "ap2", "call_id": "call_live", "status": "pending"}}
+        out = await demo_reset.reset("test")
+        assert out["hub"] == {"ended": 1, "history": 1, "approvals": 1}
+        assert hub.ended == {} and list(hub.history) == ["call_live"] and list(hub.approvals) == ["ap2"]
+        snap = q.get_nowait()  # open consoles are cleaned at once
+        assert snap["type"] == "snapshot" and snap["recent"] == [] and [a["approval_id"] for a in snap["approvals"]] == ["ap2"]
+        assert q.get_nowait()["call_id"] == "call_live"  # live call replay follows
+    finally:
+        hub.unsubscribe(q)
+        hub.calls, hub.ended, hub.history, hub.approvals = {}, {}, {}, {}
+
+
+async def test_reset_counts_bank_memories(fake, monkeypatch):
+    monkeypatch.setattr(config, "AGENT_ENGINE_ID", "123")
+    bank = {"c01": 2, "c02": 1}
+    monkeypatch.setattr(demo_reset, "_bank_list", lambda cids: [object()] * sum(n for c, n in bank.items() if c in cids))
+
+    async def delete(cids):
+        n = sum(bank.values())
+        bank.clear()
+        return n
+    monkeypatch.setattr(demo_reset, "_delete_bank_memories", delete)
+    out = await demo_reset.reset("test")
+    assert out["memories"]["before"]["memory_bank"] == 3
+    assert out["memories"]["memory_bank"] == 3
+    assert out["memories"]["after"]["memory_bank"] == 0
 
 
 def test_reset_needs_code_and_manager(fake, monkeypatch):

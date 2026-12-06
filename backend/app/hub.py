@@ -71,6 +71,26 @@ class Hub:
                 self.ended.pop(old)
                 self.history.pop(old, None)
 
+    def clear_ended(self) -> dict[str, int]:
+        """Demo reset: forget everything about calls that are not live ("Just ended", replay history, approvals),
+        then send every console a fresh snapshot (+ the live calls' replay) so its screen is cleaned at once."""
+        live = set(self.calls)
+        out = {"ended": len(self.ended),
+               "history": sum(1 for c in self.history if c not in live),
+               "approvals": sum(1 for a in self.approvals.values() if a.get("call_id") not in live)}
+        self.ended.clear()
+        self.history = {c: h for c, h in self.history.items() if c in live}
+        self.approvals = {k: a for k, a in self.approvals.items() if a.get("call_id") in live}
+        snap, replay = self.snapshot(), self.replay()
+        for q in list(self._subs):
+            for e in (snap, *replay):
+                try:
+                    q.put_nowait(e)
+                except asyncio.QueueFull:
+                    log.warning("console subscriber too slow; dropping reset snapshot")
+                    break
+        return out
+
     def publish(self, event: dict[str, Any]) -> None:
         self._remember(event)
         for q in list(self._subs):

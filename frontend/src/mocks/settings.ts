@@ -94,7 +94,7 @@ export const mockSettings = () => ({
     "mode": "off"
   }
 ] as { key: string; label: string; tool: string; mode: Mode }[]),
-  limits: {"refund_auto_max_inr": 1500, "retention_discount_max_inr": 200, "cod_max_inr": 5000, "otp_required_for": ["refund_order", "cancel_subscription", "update_address"], "dispute_words": ["chargeback", "bank complaint", "consumer court", "consumer forum", "police complaint"]},
+  limits: {"refund_auto_max_inr": 1000, "retention_discount_max_inr": 200, "cod_max_inr": 5000, "otp_required_for": ["refund_order", "cancel_subscription", "update_address"], "dispute_words": ["chargeback", "bank complaint", "consumer court", "consumer forum", "police complaint"]},
 })
 
 export const mockIntegrations = () => [

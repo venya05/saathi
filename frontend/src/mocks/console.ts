@@ -110,10 +110,10 @@ function start() {
     [1600, () => turn(P, 'p8', 'customer', '••••••', 'Reads the OTP', 'tamil-english')],
     [400, () => { tool(P, { id: 'pt4', turn_id: 'p8', tool: 'verify_otp', mode: 'auto', status: 'done', summary: 'passed' }); emit({ type: 'otp_status', call_id: P, verified: true }); update(P, { otp_verified: true }) }],
     [500, () => {
-      tool(P, { id: 'pt5', turn_id: 'p8', tool: 'refund_order', args: { order_id: '3982', amount_inr: 4000 }, mode: 'copilot', status: 'handed_off', summary: 'refund ₹4,000 above ₹1,500 + damaged item' })
+      tool(P, { id: 'pt5', turn_id: 'p8', tool: 'refund_order', args: { order_id: '3982', amount_inr: 4000 }, mode: 'copilot', status: 'handed_off', summary: 'refund ₹4,000 above ₹1,000 + damaged item' })
       audit(P, 'refund_order', 'copilot', 'handed_off', 'above refund limit + damaged item')
-      update(P, { state: 'copilot', copilot: { phase: 'waiting', trigger: 'refund_above_limit', reason: 'Refund ₹4,000 above ₹1,500 + damaged item', by: null, since: now() } })
-      emit({ type: 'copilot_brief', call_id: P, phase: 'waiting', trigger: 'refund_above_limit', summary: 'Refund ₹4,000 above ₹1,500 + damaged item', suggested_reply: '', prepared_action: null })
+      update(P, { state: 'copilot', copilot: { phase: 'waiting', trigger: 'refund_above_limit', reason: 'Refund ₹4,000 above ₹1,000 + damaged item', by: null, since: now() } })
+      emit({ type: 'copilot_brief', call_id: P, phase: 'waiting', trigger: 'refund_above_limit', summary: 'Refund ₹4,000 above ₹1,000 + damaged item', suggested_reply: '', prepared_action: null })
     }],
     [300, () => turn(P, 'p9', 'agent', 'Oru nimisham Priya, en teammate-kitta connect panren.', 'One moment Priya, I am connecting you to my teammate.', 'tamil-english', { latency_ms: 600 })],
     [900, () => emit({ type: 'copilot_brief', call_id: P, phase: 'waiting', trigger: 'refund_above_limit', ...PRIYA_BRIEF })],

@@ -45,9 +45,8 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   After publishing, the editor says "Published with 1/3 tests passing. Live vN…", and the chat's "Live vN" card shows
   the label (saffron) and the note.
 - **Version history** shows "Published with 2/3 tests passing" / "Published without tests" (+ the note) from
-  `published_with_override`, `tests_passed`, `tests_total`, `override_note`. **Backend gap (asked Session 1):**
-  history entries (`sops.py` `_meta`) don't carry those fields yet, so older history rows show no label until they
-  do; the just-published version shows it in the editor message and the chat card.
+  `published_with_override`, `tests_passed`, `tests_total`, `override_note`. History entries carry those fields from backend
+  revision 00014 (Session 1), so every published row shows its label.
 - **Test Call Lab, voice mode:** a **Text (cheap) | Voice (~₹25 per test)** toggle above "Run all" (remembered per
   browser) sends `mode: "text" | "voice"`. Voice "Run all" asks first ("Run N voice test calls? About ₹…"). While a
   voice persona is calling, **Listen to the call** is enabled (the selected persona, else whichever one is calling:
@@ -60,7 +59,7 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
   the SOPs chat adds "Your test call as Ramesh on Draft v3: scored when you hang up…", then passed/failed with the
   failed checks. After hanging up, the call screen itself shows "Passed · N of M checks" and a scorecard link.
   "You" has **Call again** instead of "Run this test again".
-  Customer ids are the seed ids (`/api/customers/demo` has no `id` yet; asked Session 1).
+  Customer ids are the seed ids c01 / c02 (`/api/customers/demo` returns the same `id`s from revision 00014).
 - Checked against a fake backend in headless Chrome: history labels, the dialog text and the override POST body
   `{override: true, note}`, `mode: "voice"` in the run POST, the sandbox URL and the `/ws/call?prewarm=1&sandbox=1&
   customer_id=c02&sop_area=…&sop_version=3` socket, the banner, and the scorecard showing up in Test Call Lab and in
@@ -116,7 +115,8 @@ None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draf
 ## Changes on 5 Dec (follow `docs/DEMO_SCRIPT.md`)
 - Call 1: the address change is **Auto** now (no approval card). The Console's scripted fallback (`mocks/console.ts`, dev only,
   backend down) still plays the old approval flow; the real call does not.
-- Approval is shown in Settings (refund above ₹1,500, replacement) and in Train Saathi, not in Calls 1–2.
+- Approval is shown in Settings (refund above the limit, now ₹1,000) and in Train Saathi, not in Calls 1–2. Seed (6 Dec,
+  Session 1): `send_replacement` Copilot, `cancel_subscription` and `damaged_item` Auto, `product_questions` SOP live v1.
 - Pause is `pause_subscription` (Auto); its chip shows POL-SUB-01 and "₹N saved" when it replaces a cancel.
 - Console ended calls and Dashboard rows show cost, duration, resolved and saved (`cde296a`).
 

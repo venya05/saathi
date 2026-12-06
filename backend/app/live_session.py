@@ -149,6 +149,9 @@ class LiveCall:
         self.sop_overrides: dict[str, dict[str, Any]] = {}  # Test Call Lab: area -> draft SOP version
         self.sop_docs: dict[str, dict[str, Any]] = {}       # area -> SOP get_sop served on this call
         self.testlab = False  # Test Call Lab sandbox call: not shown on the console
+        self.sandbox = False  # "Call Saathi yourself" (testlab/sandbox.py): a real voice call, dry-run, scored after
+        self.on_begin: Any = None   # callables set by /ws/call for sandbox calls
+        self.on_end: Any = None
         # Copilot (app/copilot.py): phase waiting -> active -> handed back
         self.copilot: dict[str, Any] | None = None
         self.ai_muted = False          # Saathi's audio is not sent to the caller
@@ -658,8 +661,11 @@ class LiveCall:
             self.begin(t_pre)
             tasks |= {asyncio.create_task(self.upstream(), name="upstream"),
                       asyncio.create_task(self.cap_timer(), name="cap")}
-            await self._send({"type": "call_started", "call_id": self.call_id, "brand": "NutriPunch",
-                              "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS})
+            started = {"type": "call_started", "call_id": self.call_id, "brand": "NutriPunch",
+                       "customer": {"first_name": cust["name"].split()[0]}, "max_seconds": config.CALL_MAX_SECONDS}
+            if self.sandbox:  # the Test Call Lab run this call becomes (testlab/sandbox.py)
+                started.update(sandbox=True, run_id=getattr(self, "sandbox_run_id", None))
+            await self._send(started)
             await self._send({"type": "language", "lang": self.lang, "label": flash.LANG_LABELS.get(self.lang, self.lang)})
             done, _ = await asyncio.wait(tasks, return_when=asyncio.FIRST_COMPLETED)
             for t in done:
@@ -696,8 +702,13 @@ class LiveCall:
 
     def begin(self, t_pre: float) -> None:
         cust = self.pre["customer"]
-        if not self.testlab:  # counts against VOICE_CALLS_PER_DAY (guard.py) when the call really starts
+        if not self.testlab or self.sandbox:  # counts against VOICE_CALLS_PER_DAY (guard.py) when the call really starts
             asyncio.create_task(guard.count_voice(1, self.call_id))
+        if self.on_begin:
+            try:
+                self.on_begin(self)
+            except Exception:
+                log.exception("[%s] on_begin failed", self.call_id)
         self.t_start = time.monotonic()
         self.started = self.t_start
         self.started_ms = int(time.time() * 1000)
@@ -760,6 +771,11 @@ class LiveCall:
                 pass
         if not self.testlab:
             await self.persist(dur, cost["total_usd"], outcome)
+        if self.on_end:  # sandbox: score + save as a Test Call Lab run
+            try:
+                await self.on_end(self, dur)
+            except Exception:
+                log.exception("[%s] on_end failed", self.call_id)
 
     async def persist(self, dur: float, cost_usd: float, outcome: str) -> None:
         """After the caller is gone: call summary, call record (Firestore -> dashboard), BigQuery row (Pub/Sub ->

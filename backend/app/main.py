@@ -34,7 +34,7 @@ from .live_session import LiveCall
 _ROOT = Path(__file__).resolve().parents[2]
 if (_ROOT / "testlab").is_dir() and str(_ROOT) not in sys.path:
     sys.path.append(str(_ROOT))
-from testlab import personas as tl_personas, runner as tl_runner  # noqa: E402
+from testlab import personas as tl_personas, runner as tl_runner, sandbox as tl_sandbox  # noqa: E402
 from sop_manager.chat import SopChat, ws_role  # noqa: E402
 from . import insights_api  # noqa: E402  (imports insights_agent/ from the repo root)
 
@@ -104,17 +104,30 @@ async def ws_call(ws: WebSocket):
     if await guard.voice_left() <= 0:
         await guard.ws_reject(ws, "daily_limit", guard.limit_message(), 4429)
         return
-    phone = ws.query_params.get("phone", "")
-    if not phone:
-        await ws.send_json({"type": "error", "message": "phone query param required"})
-        await ws.close()
-        return
-    call = LiveCall(ws, phone, lang_hint=ws.query_params.get("lang"), dry_run=ws.query_params.get("dry_run") == "1",
-                    prewarm=ws.query_params.get("prewarm") == "1")
+    q = ws.query_params
+    if q.get("sandbox") == "1":  # "Call Saathi yourself" (testlab/sandbox.py): dry-run, given SOP version, scored after
+        try:
+            call = await tl_sandbox.prepare(ws, q.get("customer_id", ""), q.get("sop_area", ""), q.get("sop_version", ""),
+                                            lang=q.get("lang"), prewarm=q.get("prewarm") == "1")
+        except tl_sandbox.SandboxError as e:
+            await ws.send_json({"type": "error", "code": "invalid", "message": str(e)})
+            await ws.close()
+            return
+        call.on_begin, call.on_end = tl_sandbox.started, tl_sandbox.finish
+    else:
+        phone = q.get("phone", "")
+        if not phone:
+            await ws.send_json({"type": "error", "message": "phone query param required"})
+            await ws.close()
+            return
+        call = LiveCall(ws, phone, lang_hint=q.get("lang"), dry_run=q.get("dry_run") == "1",
+                        prewarm=q.get("prewarm") == "1")
     try:
         await call.run()
     except Exception:
         log.exception("call crashed")
+        if call.sandbox:
+            tl_sandbox.cleanup(call)
         try:
             await ws.send_json({"type": "error", "message": "internal error"})
             await ws.close()

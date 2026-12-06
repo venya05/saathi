@@ -50,6 +50,17 @@ Query params:
 | `phone` | yes | `+919800000210` | Caller ID. Used for preload, **not** as verification. |
 | `lang` | no | `hinglish` | Hint only. Saathi follows the caller's latest turn. |
 | `dry_run` | no | `1` | Test Call Lab: tools are simulated, nothing written. |
+| `sandbox` | no | `1` | **6 Dec, "Call Saathi yourself"** (Test Call Lab page). Needs `customer_id` instead of `phone`. Real voice call (counts against the daily voice cap; access code required as for every call) in dry-run: tools don't change Firestore, approvals are auto-approved by the test bot, nothing reaches the console, dashboard, BigQuery or Memory Bank (tagged testlab). |
+| `customer_id` | with `sandbox` | `c01` | A demo customer (`/api/customers/demo` ids). Unknown → `{type:"error", code:"invalid"}` then close. |
+| `sop_area` | no | `subscriptions` | With `sandbox`: the SOP to test. |
+| `sop_version` | no | `3` | With `sandbox` + `sop_area`: use this version (draft or older) instead of the live one, for this call only. Omit = live. Unknown version → `invalid` error. |
+
+Sandbox flow: `call_started` also carries `"sandbox": true, "run_id": "tr_ab12cd"`. That Test Call Lab run exists
+from the start (`GET /api/testlab/runs/{run_id}`: `mode: "sandbox"`, one result, persona `"You"`, `status:
+"running"`, `call_id`). When the call ends it is scored with the same checks as personas (code: OTP before risky
+actions; Gemini: language, right action or handoff, nothing invented, "followed the <area> SOP (vN)") and saved
+to `testlab_runs` (status `passed` / `failed`, transcript, tool calls, latency, cost); it shows in
+`GET /api/testlab/runs`.
 | `prewarm` | no | `1` | Load the caller + connect Gemini Live now; server replies `ready`; the call (timer, billing, greeting) starts on `{"type":"start"}`. Closed after 90 s if never started. |
 
 ### Audio

@@ -123,7 +123,7 @@ async def _archive_session(call: Any, events: list[Any]) -> None:
     """Agent Runtime Sessions: the finished call's conversation, written once after the call."""
     svc = _session_svc()
     s = await svc.create_session(app_name=APP, user_id=call.customer_id,
-                                 state={"call_id": call.call_id, "lang": call.lang, "reason": call.reason() or ""})
+                                 state={"call_id": call.call_id, "lang": call.main_lang(), "reason": call.reason() or ""})
     for ev in events:
         await svc.append_event(s, ev)
     log.info("[%s] session archived to Agent Runtime Sessions (%s, %d events)", call.call_id, s.id, len(events))
@@ -141,7 +141,7 @@ async def _local_remember(call: Any) -> None:
         return
     old = await _local_recall(call.customer_id)
     prompt = "\n".join(["Existing notes:", *([f"- {n}" for n in old] or ["(none)"]),
-                        f"New call on {time.strftime('%d %b %Y')} (language: {call.lang}, outcome: {call.reason() or 'n/a'}):",
+                        f"New call on {time.strftime('%d %b %Y')} (language: {call.main_lang()}, outcome: {call.reason() or 'n/a'}):",
                         *[f"{w}: {t}" for w, t in lines[-40:]]])
     r = await flash.generate(config.FLASH_MODEL, prompt, types.GenerateContentConfig(
         system_instruction=_EXTRACT_SYS, response_mime_type="application/json", temperature=0,

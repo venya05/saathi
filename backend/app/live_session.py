@@ -213,7 +213,7 @@ class LiveCall:
         c = self.pre["customer"]
         return {
             "call_id": self.call_id, "customer_id": c["id"], "name": c["name"],
-            "phone_masked": mask_phone(c["phone"]), "lang": self.lang, "reason": self.reason(), "state": self.state,
+            "phone_masked": mask_phone(c["phone"]), "lang": self.main_lang(), "reason": self.reason(), "state": self.state,
             "pending_approvals": self.pending_approvals, "otp_verified": self.otp_verified, "mood": self.mood,
             "dispute_risk": triggers.dispute_risk(self),
             "started_at": self.started_ms,
@@ -243,7 +243,7 @@ class LiveCall:
                       else "ai_approval" if approvals_n else "ai")
         return {
             "call_id": self.call_id, "customer_id": c["id"], "name": c["name"], "phone_masked": mask_phone(c["phone"]),
-            "lang": self.lang, "reason": self.reason() or "Call", "reason_key": reason_key,
+            "lang": self.main_lang(), "reason": self.reason() or "Call", "reason_key": reason_key,
             "started_at": self.started_ms, "ended_at": int(time.time() * 1000), "duration_s": round(dur_s),
             "date": dashboard.ist_date(self.started_ms),
             "outcome": outcome, "handled_by": handled_by, "handoff": bool(cop),
@@ -254,6 +254,32 @@ class LiveCall:
             "tools": [f"{tc['tool']}:{tc.get('mode')}:{tc.get('status')}" for tc in tcs],
             "end_reason": self.end_reason, "dry_run": self.dry_run, "synthetic": False, "is_sample": False,
         }
+
+    def main_lang(self) -> str:
+        """The language the caller mostly spoke (words per tagged caller turn), for call labels and the call log.
+        self.lang stays the language of the latest turn (what Saathi replies in)."""
+        words: dict[str, int] = {}
+        for t in self.turns:
+            if t["role"] == "customer" and t.get("lang") and t["lang"] != "other":
+                words[t["lang"]] = words.get(t["lang"], 0) + max(1, len((t.get("text") or "").split()))
+        if not words:
+            return self.lang
+        top = max(words.values())
+        tied = {k for k, v in words.items() if v == top}
+        return self.lang if self.lang in tied else max(words, key=words.get)
+
+    # Tools that only prepare or wrap up; on their own they don't handle the caller's request.
+    NOT_HANDLING = {"get_sop", "send_otp", "verify_otp", "send_followup", "handoff_to_human"}
+
+    def outcome(self) -> str:
+        """abandoned (Live error) | handed_off | resolved (a tool answered or did something) | no_action."""
+        if self.end_reason == "error":
+            return "abandoned"
+        if self.escalated:
+            return "handed_off"
+        handled = any(tc["tool"] not in self.NOT_HANDLING and tc.get("status") in ("done", "approved")
+                      for tc in self.tool_calls.values())
+        return "resolved" if handled else "no_action"
 
     def sop_list(self, live: list[dict[str, Any]]) -> list[dict[str, Any]]:
         """Live SOPs, with any test-only overrides (Test Call Lab runs a draft in place of the live one)."""
@@ -764,7 +790,7 @@ class LiveCall:
         await self._send({"type": "call_ended", "reason": self.end_reason})
         if self.call_id in hub.calls:
             hub.calls[self.call_id] = self._summary()
-        outcome = ("abandoned" if self.end_reason == "error" else "handed_off" if self.escalated else "resolved")
+        outcome = self.outcome()
         self._console({"type": "call_ended", "outcome": outcome, "cost_usd": round(cost["total_usd"], 4),
                        "duration_s": round(dur), "median_latency_ms": int(statistics.median(self.latencies)) if self.latencies else None})
         hub.calls.pop(self.call_id, None)
@@ -1016,6 +1042,6 @@ class LiveCall:
         if update_language and lang not in ("other",) and lang != self.lang:
             self.lang = lang
             await self._send({"type": "language", "lang": lang, "label": flash.LANG_LABELS.get(lang, lang)})
-            if self.call_id in hub.calls:
-                hub.calls[self.call_id]["lang"] = lang
-                hub.publish({"type": "call_updated", "call": hub.calls[self.call_id]})
+        if turn["role"] == "customer" and self.call_id in hub.calls and hub.calls[self.call_id].get("lang") != self.main_lang():
+            hub.calls[self.call_id]["lang"] = self.main_lang()
+            hub.publish({"type": "call_updated", "call": hub.calls[self.call_id]})

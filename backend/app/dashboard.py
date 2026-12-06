@@ -70,7 +70,7 @@ def is_sample(c: dict[str, Any]) -> bool:
 
 def is_resolved(c: dict[str, Any]) -> bool:
     """The caller's request was completed on the call: by Saathi, or by Saathi after a teammate handed it back.
-    A call left with a person (handed_off) or dropped (abandoned) is not."""
+    A call left with a person (handed_off), dropped (abandoned) or where nothing was handled (no_action) is not."""
     return c.get("outcome") == "resolved" or c.get("handled_by") == "copilot_ai"
 
 

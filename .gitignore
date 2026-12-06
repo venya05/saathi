@@ -31,3 +31,7 @@ firestore-debug.log*
 .idea/
 .vscode/
 *.log
+
+# local deliverables (deck contains the demo access code) — never commit
+Claude outputs/
+*.zip

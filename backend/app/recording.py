@@ -154,13 +154,15 @@ def _signed_url(call_id: str) -> str | None:
         return None
     kw: dict[str, Any] = {"version": "v4", "expiration": dt.timedelta(minutes=SIGNED_URL_MINUTES), "method": "GET",
                           "response_type": CONTENT_TYPE}
-    creds = _storage()._credentials
-    if not hasattr(creds, "sign_bytes") or not getattr(creds, "signer", None):
-        # Cloud Run / user credentials have no private key: sign through IAM (signBlob) as the service account.
-        import google.auth.transport.requests
-        creds.refresh(google.auth.transport.requests.Request())
-        kw.update(service_account_email=getattr(creds, "service_account_email", None) or config.BACKEND_SA,
-                  access_token=creds.token)
+    # Cloud Run credentials have no private key: sign through IAM signBlob as the backend service account. The
+    # storage client's token only has storage scopes (signBlob answered 403 ACCESS_TOKEN_SCOPE_INSUFFICIENT, 6 Dec),
+    # so use a cloud-platform token for the signing call.
+    import google.auth
+    import google.auth.transport.requests
+    creds, _ = google.auth.default(scopes=["https://www.googleapis.com/auth/cloud-platform"])
+    creds.refresh(google.auth.transport.requests.Request())
+    email = getattr(creds, "service_account_email", None)
+    kw.update(service_account_email=email if email and "@" in email else config.BACKEND_SA, access_token=creds.token)
     return blob.generate_signed_url(**kw)
 
 

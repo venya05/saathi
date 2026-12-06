@@ -35,6 +35,26 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `183fde6`.
 
+## Call history + recordings (Session 1 `6889675`; frontend `d6285b4`)
+- **Call history** (`/calls`, top menu after Copilot): every finished call, newest first, from `GET /api/calls`
+  (`limit=25`, **Load more** with `next_cursor`). Search box (debounced) sends `q` (name, customer id, reason,
+  language, outcome, call id…). Table: customer (+ Sample / Test / ● Rec tags), date + duration, language, reason,
+  handled by, outcome (Resolved green, Handed off red, No action / Caller hung up grey), cost. Click a row → the list
+  narrows and the call opens on the right (`?call=<id>`, shareable): reason, handled by, duration, Gemini cost, median
+  reply, English summary, then the full transcript (original + English line, language, latency, consent line,
+  teammate lines), tool chips (same as Live calls), takeover / whisper / hand-back events, follow-ups, interruptions
+  and end reason. Seeded sample calls say "No transcript is stored for this sample call."
+- **▶ Play recording** (Call history and ended calls in Live calls): fetches a fresh signed URL
+  (`GET /api/calls/{id}/recording`) when opened, and again if it expires mid-listen. Play/pause, timeline with
+  saffron ticks at tool calls and takeover events, `mm:ss / mm:ss`, **1x / 1.5x / 2x**, "Recordings are kept for 30
+  days". **Click any transcript line (or event)** to jump there; the line playing now has a saffron outline. 404 →
+  "No recording for this call". Live calls → ended call also has **Open in Call history**.
+- Checked against a fake backend in headless Chrome (list, search "priya", No-recording state, detail with turns /
+  events / chips / follow-up, click a line → plays from 00:07 with that line highlighted, 2x moves the highlight on).
+  **Not checked on the real backend yet:** as of this commit the deployed backend doesn't have the recording route,
+  so check one real call (and its recording) before recording the video.
+- **Screenshots:** the top menu gained "Call history", so the README screenshots show the old menu.
+
 ## Demo-recording fixes (Session 1 `91210f6`, `8c0caec`, `d39062c`)
 - **"No action"** outcome (`no_action`: the caller hung up after the greeting, or the only action was rejected or
   blocked): Live calls cards say "Ended · no action", the ended-call totals say "Resolved: No action" (neutral, not

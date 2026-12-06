@@ -39,7 +39,7 @@ const HANDLED: Record<string, string> = {
   ai: 'AI', ai_approval: 'AI + approval', approval: 'AI + approval', copilot: 'Copilot', copilot_ai: 'Copilot → AI', human: 'Person',
 }
 const OUTCOME: Record<string, [string, string?]> = {
-  resolved: ['Resolved'], handed_off: ['Escalated', '#9A4A0E'], escalated: ['Escalated', '#9A4A0E'], abandoned: ['Caller hung up', '#545B6E'],
+  resolved: ['Resolved'], no_action: ['No action', '#545B6E'], handed_off: ['Escalated', '#9A4A0E'], escalated: ['Escalated', '#9A4A0E'], abandoned: ['Caller hung up', '#545B6E'],
   saved: ['Saved', '#1E7A47'], cancelled: ['Cancelled'], order_placed: ['Order placed', '#1E7A47'],
 }
 

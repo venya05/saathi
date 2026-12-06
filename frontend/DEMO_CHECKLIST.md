@@ -35,6 +35,18 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `183fde6`.
 
+## Demo-recording fixes (Session 1 `91210f6`, `8c0caec`, `d39062c`)
+- **"No action"** outcome (`no_action`: the caller hung up after the greeting, or the only action was rejected or
+  blocked): Live calls cards say "Ended · no action", the ended-call totals say "Resolved: No action" (neutral, not
+  green or red), Dashboard rows say "No action" in grey. Other outcomes unchanged.
+- **Language tag** on live and ended calls is now the language the caller mostly spoke (server side; no frontend
+  change).
+- **Memory strip** shows the server's items only (at most 3, newest first, third person), capped at 3 in the UI too;
+  a second `memory` event replaces the strip. The UI adds no record facts of its own.
+- **Reset demo** now also clears the server's "Just ended" list and sends every open console a fresh `snapshot`,
+  which the console treats as a full replace: "Just ended" empties with no refresh, in every open window. The window
+  that pressed Reset also reloads its page data.
+
 ## Publish anyway, voice tests, "Call Saathi yourself" (Session 1 `cf34dd2`, `51d0e3e`, `e6f03ab`)
 - **Publish anyway (SOPs editor):** if the latest tests on the draft passed, **Publish** works as before (green). If
   some failed or none ran, the button reads **Publish…** (saffron) and opens "2 of 3 test calls failed (see

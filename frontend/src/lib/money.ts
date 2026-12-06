@@ -21,8 +21,14 @@ export function isResolved(outcome: string | null | undefined): boolean | null {
   if (!outcome) return null
   const o = outcome.toLowerCase()
   if (/^(resolved|order_placed|saved|cancelled)$/.test(o) || o.startsWith('saved ')) return true
-  if (/^(handed_off|escalated|abandoned)$/.test(o)) return false
+  if (/^(handed_off|escalated|abandoned|no_action)$/.test(o)) return false
   return null
+}
+
+/** Call outcome in words (Console cards, ended-call totals). no_action (6 Dec) = nothing was handled: neutral. */
+export function outcomeLabel(outcome: string | null | undefined): string {
+  const o = (outcome ?? '').toLowerCase()
+  return o === 'resolved' ? 'resolved' : o === 'handed_off' ? 'handed off' : o === 'abandoned' ? 'caller hung up' : o === 'no_action' ? 'no action' : (outcome ?? '')
 }
 
 /** "Saved ₹1,798" -> 1798 (the dashboard's outcome text for a retention save). */

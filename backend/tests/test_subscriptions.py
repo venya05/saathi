@@ -58,7 +58,7 @@ async def guarded(call, ctx, name, impl, **args):
 def test_seed_modes(db):
     s = db.data["settings"]
     assert s["update_address"]["mode"] == "auto"
-    assert s["cancel_subscription"]["mode"] == "copilot"
+    assert s["cancel_subscription"]["mode"] == "auto"  # seed = live demo state (6 Dec export)
     assert s["pause_subscription"]["mode"] == "auto" and s["pause_subscription"]["tool"] == "pause_subscription"
     assert "pause_subscription" in db.data["integrations"]["subscriptions"]["tools"]
 
@@ -94,6 +94,7 @@ async def test_pause_instead_of_cancel_counts_as_saved(db, sub_call, ctx):
 
 async def test_cancel_copilot_hands_off_at_once_with_cancel_prepared(db, sub_call, ctx):
     """No retention gate in code: cancel_subscription goes straight to its Settings mode (Copilot here)."""
+    db.data["settings"]["cancel_subscription"]["mode"] = "copilot"
     cancel = subscriptions.cancel_subscription.__wrapped__
     r = await guarded(sub_call, ctx, "cancel_subscription", cancel, reason="too_much_product")
     assert r["status"] == "handed_to_human"

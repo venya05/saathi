@@ -40,7 +40,8 @@ async def test_reset_restores_seed(fake):
         assert fake.data[c] == {}
     assert fake.data["memories"] == {}
     assert f"{area}@v9" not in fake.data["sop_versions"]
-    assert fake.data["sops"][area]["version"] == 1
+    want = next(x["version"] for x in seed["sops"] if x["area"] == area and x["status"] == "live")
+    assert fake.data["sops"][area]["version"] == want
     assert out["memories"] == {"memory_bank": "off", "local": 1}
 
 

@@ -688,47 +688,75 @@
   ],
   "sops": [
     {
-      "area": "orders",
-      "title": "Where is my order",
-      "group": "Orders",
-      "version": 1,
-      "status": "live",
-      "when_to_use": "Caller asks where their order is, when it will arrive, or why it is late.",
-      "steps": [
-        "Identify the order (ask only if more than one is open)",
-        "Give status and expected date from get_orders",
-        "Offer to send tracking on the customer's channel"
-      ],
+      "source": "editor",
+      "published_at": 1796083200000,
       "allowed_tools": [
         "get_orders",
         "send_followup",
         "search_policy"
       ],
-      "handoff_rules": [
-        "order not found after two tries"
-      ],
+      "when_to_use": "Caller asks where their order is, when it will arrive, or why it is late.",
       "policies": [
         "POL-SHIP-01",
         "POL-SHIP-02"
       ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Identify the order (ask only if more than one is open)",
+        "Give status and expected date from get_orders",
+        "Offer to send tracking on the customer's channel"
+      ],
+      "handoff_rules": [
+        "order not found after two tries"
+      ],
       "created_by": "seed",
-      "source": "editor"
+      "area": "orders",
+      "title": "Where is my order",
+      "status": "retired",
+      "group": "Orders",
+      "version": 1
     },
     {
-      "area": "address",
-      "title": "Address change",
-      "group": "Orders",
-      "version": 1,
-      "status": "live",
-      "when_to_use": "Caller wants to change the delivery address of an order.",
-      "steps": [
-        "Confirm the order",
-        "Check POL-SHIP-03: allowed only before packing",
-        "Send and verify OTP",
-        "Read the new pincode back digit by digit",
-        "Call update_address (Auto: done at once, then send_followup)",
-        "If already packed, offer a reattempt or return after delivery"
+      "source": "sop_manager",
+      "published_at": 1796532697913,
+      "allowed_tools": [
+        "get_orders",
+        "send_followup"
       ],
+      "updated_at": 1796532184204,
+      "when_to_use": "Caller asks where their order is or why it is late.",
+      "last_test": {
+        "total": 5,
+        "passed_count": 5,
+        "at": 1796532273622,
+        "run_id": "tr_494b2e",
+        "passed": true
+      },
+      "published_by": "Asha",
+      "policies": [
+        "POL-SHIP-01",
+        "POL-SHIP-02"
+      ],
+      "created_at": 1796532184204,
+      "steps": [
+        "Find the order with get_orders and tell the status in one line.",
+        "Delivery takes 2–4 days in metros and 4–7 days elsewhere.",
+        "If it is late, apologise and send the tracking link with send_followup."
+      ],
+      "handoff_rules": [
+        "order not found after two tries"
+      ],
+      "title": "Where is my order",
+      "area": "orders",
+      "created_by": "sop_manager:Asha",
+      "status": "live",
+      "group": "Orders",
+      "version": 2,
+      "request_text": "Replace these SOPs with the simple versions below. Keep my wording exactly, then run tests on all drafts.  --- SOP: Where is my order (area: orders) When to use: Caller asks where their order is or why it is late. Steps: 1. Find the order with get_orders and tell the status in one line. 2. Delivery takes 2–4 days in metros and 4–7 days elsewhere. 3. If it is late, apologise and send the tracking link with send_followup. Handoff rules: order not found after two tries  --- SOP: Address change (area: address) When to use: Caller wants to change the delivery address. Steps: 1. Find the order. Only orders not yet packed can change address. 2. Verify with OTP. 3. Ask for the new area, city and pincode. Say the pincode back and wait for \"yes\" before changing anything. 4. Call update_address, then send the new address with send_followup. 5. If already packed or shipped, say it can't be changed now. Handoff rules: OTP fails 3 times Policies: POL-SHIP-03  --- SOP: Subscriptions (area: subscripti"
+    },
+    {
+      "source": "editor",
+      "published_at": 1796083200000,
       "allowed_tools": [
         "get_orders",
         "send_otp",
@@ -737,28 +765,71 @@
         "search_policy",
         "send_followup"
       ],
-      "handoff_rules": [],
+      "when_to_use": "Caller wants to change the delivery address of an order.",
       "policies": [
         "POL-SHIP-03"
       ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Confirm the order",
+        "Check POL-SHIP-03: allowed only before packing",
+        "Send and verify OTP",
+        "Read the new pincode back digit by digit",
+        "Call update_address (Auto: done at once, then send_followup)",
+        "If already packed, offer a reattempt or return after delivery"
+      ],
+      "handoff_rules": [],
       "created_by": "seed",
-      "source": "editor"
+      "area": "address",
+      "title": "Address change",
+      "status": "retired",
+      "group": "Orders",
+      "version": 1
     },
     {
-      "area": "subscriptions",
-      "title": "Skip, pause, cancel + retention",
-      "group": "Subscriptions",
-      "version": 1,
-      "status": "retired",
-      "when_to_use": "Caller wants to skip, pause, change or cancel a subscription, or asks about a subscription charge.",
-      "steps": [
-        "Skip 1–3 months or change frequency: skip_subscription. Pause 1–3 months (resumes automatically, POL-SUB-01): pause_subscription",
-        "Cancel: ask the reason once",
-        "Make ONE matched offer: too much product→skip, pause or slower frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
-        "If declined or the customer insists, call cancel_subscription at once: a teammate completes the cancellation (Copilot). Never a second offer",
-        "Log reason and outcome",
-        "Optional single upsell only if mood is positive and no teammate was involved"
+      "source": "sop_manager",
+      "published_at": 1796532633748,
+      "allowed_tools": [
+        "get_orders",
+        "send_otp",
+        "verify_otp",
+        "update_address",
+        "send_followup"
       ],
+      "updated_at": 1796532191454,
+      "when_to_use": "Caller wants to change the delivery address.",
+      "last_test": {
+        "total": 3,
+        "passed_count": 3,
+        "at": 1796532274764,
+        "run_id": "tr_de64f4",
+        "passed": true
+      },
+      "published_by": "Asha",
+      "policies": [
+        "POL-SHIP-03"
+      ],
+      "created_at": 1796532191454,
+      "steps": [
+        "Find the order. Only orders not yet packed can change address.",
+        "Verify with OTP.",
+        "Ask for the new area, city and pincode. Say the pincode back and wait for \"yes\" before changing anything.",
+        "Call update_address, then send the new address with send_followup.",
+        "If already packed or shipped, say it can't be changed now."
+      ],
+      "handoff_rules": [
+        "OTP fails 3 times"
+      ],
+      "title": "Address change",
+      "area": "address",
+      "created_by": "sop_manager:Asha",
+      "status": "live",
+      "group": "Orders",
+      "version": 2,
+      "request_text": "Replace these SOPs with the simple versions below. Keep my wording exactly, then run tests on all drafts.  --- SOP: Where is my order (area: orders) When to use: Caller asks where their order is or why it is late. Steps: 1. Find the order with get_orders and tell the status in one line. 2. Delivery takes 2–4 days in metros and 4–7 days elsewhere. 3. If it is late, apologise and send the tracking link with send_followup. Handoff rules: order not found after two tries  --- SOP: Address change (area: address) When to use: Caller wants to change the delivery address. Steps: 1. Find the order. Only orders not yet packed can change address. 2. Verify with OTP. 3. Ask for the new area, city and pincode. Say the pincode back and wait for \"yes\" before changing anything. 4. Call update_address, then send the new address with send_followup. 5. If already packed or shipped, say it can't be changed now. Handoff rules: OTP fails 3 times Policies: POL-SHIP-03  --- SOP: Subscriptions (area: subscripti"
+    },
+    {
+      "source": "editor",
       "allowed_tools": [
         "skip_subscription",
         "pause_subscription",
@@ -768,26 +839,53 @@
         "verify_otp",
         "send_followup"
       ],
-      "handoff_rules": [
-        "cancellation: after the one offer, hand to a teammate with the cancellation prepared",
-        "medical or hardship reason: no offer, hand over at once and tag for follow-up"
-      ],
+      "when_to_use": "Caller wants to skip, pause, change or cancel a subscription, or asks about a subscription charge.",
+      "retired_at": 1796515200000,
       "policies": [
         "POL-SUB-01",
         "POL-SUB-02",
         "POL-SUB-03"
       ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Skip 1–3 months or change frequency: skip_subscription. Pause 1–3 months (resumes automatically, POL-SUB-01): pause_subscription",
+        "Cancel: ask the reason once",
+        "Make ONE matched offer: too much product→skip, pause or slower frequency; too expensive→discount ≤ ₹200; not working→usage tip or swap; forgot charge→explain + offer skip",
+        "If declined or the customer insists, call cancel_subscription at once: a teammate completes the cancellation (Copilot). Never a second offer",
+        "Log reason and outcome",
+        "Optional single upsell only if mood is positive and no teammate was involved"
+      ],
+      "handoff_rules": [
+        "cancellation: after the one offer, hand to a teammate with the cancellation prepared",
+        "medical or hardship reason: no offer, hand over at once and tag for follow-up"
+      ],
       "created_by": "seed",
-      "source": "editor",
-      "retired_at": 1796515200000
-    },
-    {
       "area": "subscriptions",
       "title": "Skip, pause, cancel + retention",
+      "status": "retired",
       "group": "Subscriptions",
-      "version": 2,
-      "status": "live",
+      "version": 1
+    },
+    {
+      "source": "editor",
+      "allowed_tools": [
+        "skip_subscription",
+        "pause_subscription",
+        "cancel_subscription",
+        "add_to_next_box",
+        "send_otp",
+        "verify_otp",
+        "send_followup"
+      ],
+      "published_at": 1796515200000,
       "when_to_use": "Caller wants to skip, pause, change or cancel a subscription, or mentions an unexpected subscription charge.",
+      "published_by": "NutriPunch CX lead",
+      "policies": [
+        "POL-SUB-01",
+        "POL-SUB-02",
+        "POL-SUB-03"
+      ],
+      "created_at": 1796515200000,
       "steps": [
         "Skip 1–3 months or change frequency: skip_subscription. Pause 1–3 months (resumes automatically, POL-SUB-01): pause_subscription",
         "When a customer wants to cancel or mentions an unexpected charge: ask the reason and explain what the charge was for (product, amount, date)",
@@ -797,72 +895,50 @@
         "If they still want to cancel, cancel it (cancel_subscription): Settings decide if it's automatic, needs approval or goes to a teammate",
         "Optional single upsell only if mood is positive and no teammate was involved"
       ],
-      "allowed_tools": [
-        "skip_subscription",
-        "pause_subscription",
-        "cancel_subscription",
-        "add_to_next_box",
-        "send_otp",
-        "verify_otp",
-        "send_followup"
-      ],
       "handoff_rules": [
         "medical or hardship reason: no offer; cancel (per Settings) and tag for follow-up"
       ],
-      "policies": [
-        "POL-SUB-01",
-        "POL-SUB-02",
-        "POL-SUB-03"
-      ],
       "created_by": "NutriPunch CX lead",
-      "source": "editor",
-      "request_text": "Retention now follows the brand's SOP (6 Dec): ask the reason, explain the charge, matched offer, then cancel per Settings.",
-      "created_at": 1796515200000,
-      "published_at": 1796515200000,
-      "published_by": "NutriPunch CX lead"
+      "area": "subscriptions",
+      "title": "Skip, pause, cancel + retention",
+      "status": "live",
+      "group": "Subscriptions",
+      "version": 2,
+      "request_text": "Retention now follows the brand's SOP (6 Dec): ask the reason, explain the charge, matched offer, then cancel per Settings."
     },
     {
-      "area": "returns",
-      "title": "Return or exchange",
-      "group": "Returns and refunds",
-      "version": 1,
-      "status": "live",
-      "when_to_use": "Caller wants to return or exchange a delivered item.",
-      "steps": [
-        "Check POL-RET-01/02",
-        "Create the return or exchange",
-        "Share the pickup slot and send a follow-up message"
-      ],
+      "source": "editor",
+      "published_at": 1796083200000,
       "allowed_tools": [
         "get_orders",
         "create_return",
         "search_policy",
         "send_followup"
       ],
-      "handoff_rules": [
-        "outside window"
-      ],
+      "when_to_use": "Caller wants to return or exchange a delivered item.",
       "policies": [
         "POL-RET-01",
         "POL-RET-02"
       ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Check POL-RET-01/02",
+        "Create the return or exchange",
+        "Share the pickup slot and send a follow-up message"
+      ],
+      "handoff_rules": [
+        "outside window"
+      ],
       "created_by": "seed",
-      "source": "editor"
+      "area": "returns",
+      "title": "Return or exchange",
+      "status": "live",
+      "group": "Returns and refunds",
+      "version": 1
     },
     {
-      "area": "refunds",
-      "title": "Refunds",
-      "group": "Returns and refunds",
-      "version": 1,
-      "status": "live",
-      "when_to_use": "Caller asks for a refund or about a refund's status.",
-      "steps": [
-        "Check the order has shipped; if it hasn't, don't refund: offer to cancel it (create_ticket, tag order_cancellation)",
-        "Apologise; for damage ask for a photo on the customer's channel",
-        "Verify OTP",
-        "Refund ≤ limit in Auto; above limit goes to Approval",
-        "Damaged item above limit → Copilot"
-      ],
+      "source": "editor",
+      "published_at": 1796083200000,
       "allowed_tools": [
         "get_orders",
         "send_otp",
@@ -873,59 +949,63 @@
         "handoff_to_human",
         "create_ticket"
       ],
-      "handoff_rules": [
-        "dispute words",
-        "refund above limit with damage"
-      ],
+      "when_to_use": "Caller asks for a refund or about a refund's status.",
       "policies": [
         "POL-REF-01",
         "POL-REF-02"
       ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Check the order has shipped; if it hasn't, don't refund: offer to cancel it (create_ticket, tag order_cancellation)",
+        "Apologise; for damage ask for a photo on the customer's channel",
+        "Verify OTP",
+        "Refund ≤ limit in Auto; above limit goes to Approval",
+        "Damaged item above limit → Copilot"
+      ],
+      "handoff_rules": [
+        "dispute words",
+        "refund above limit with damage"
+      ],
       "created_by": "seed",
-      "source": "editor"
+      "area": "refunds",
+      "title": "Refunds",
+      "status": "live",
+      "group": "Returns and refunds",
+      "version": 1
     },
     {
-      "area": "new_orders",
-      "title": "New orders and upsell",
-      "group": "Sales",
-      "version": 1,
-      "status": "live",
+      "source": "editor",
+      "published_at": 1796083200000,
+      "allowed_tools": [
+        "create_cod_order",
+        "send_payment_link",
+        "send_followup"
+      ],
       "when_to_use": "Caller wants to place a new order (COD or UPI link) or asks about products.",
+      "policies": [
+        "POL-COD-01",
+        "POL-PAY-01"
+      ],
+      "created_at": 1796083200000,
       "steps": [
         "Recommend from the catalogue",
         "Read back items, total and address",
         "Place COD order or send a UPI payment link",
         "Send confirmation"
       ],
-      "allowed_tools": [
-        "create_cod_order",
-        "send_payment_link",
-        "send_followup"
-      ],
       "handoff_rules": [
         "order above COD limit and customer refuses UPI"
       ],
-      "policies": [
-        "POL-COD-01",
-        "POL-PAY-01"
-      ],
       "created_by": "seed",
-      "source": "editor"
+      "area": "new_orders",
+      "title": "New orders and upsell",
+      "status": "live",
+      "group": "Sales",
+      "version": 1
     },
     {
-      "area": "damaged_item_partial_refund",
-      "title": "Damaged item, partial refund",
-      "group": "Returns and refunds",
-      "version": 1,
-      "status": "live",
-      "when_to_use": "Customer says an item arrived damaged and wants money back for that item, not the whole order.",
-      "steps": [
-        "Apologise and ask for a photo of the damage, sent on the customer's channel",
-        "Verify the caller with an OTP",
-        "Offer a replacement first; if declined, refund the damaged items' value",
-        "Refunds up to ₹1,500: Auto. Above: Approval",
-        "Tag the courier route for the weekly report"
-      ],
+      "source": "insights",
+      "published_at": 1796169600000,
       "allowed_tools": [
         "get_orders",
         "send_otp",
@@ -934,22 +1014,107 @@
         "send_followup",
         "create_ticket"
       ],
+      "when_to_use": "Customer says an item arrived damaged and wants money back for that item, not the whole order.",
+      "policies": [
+        "POL-REF-01",
+        "POL-REF-02"
+      ],
+      "created_at": 1796083200000,
+      "steps": [
+        "Apologise and ask for a photo of the damage, sent on the customer's channel",
+        "Verify the caller with an OTP",
+        "Offer a replacement first; if declined, refund the damaged items' value",
+        "Refunds up to ₹1,500: Auto. Above: Approval",
+        "Tag the courier route for the weekly report"
+      ],
       "handoff_rules": [
         "no photo after the call",
         "dispute words",
         "refund above limit and customer upset"
       ],
-      "policies": [
-        "POL-REF-01",
-        "POL-REF-02"
-      ],
       "created_by": "insights_agent",
-      "source": "insights",
+      "area": "damaged_item_partial_refund",
+      "title": "Damaged item, partial refund",
       "drafted_from": {
         "agent": "insights",
         "calls": 6
       },
-      "published_at": 1796169600000
+      "status": "retired",
+      "group": "Returns and refunds",
+      "version": 1
+    },
+    {
+      "source": "sop_manager",
+      "published_at": 1796532723584,
+      "allowed_tools": [
+        "send_replacement",
+        "send_otp",
+        "verify_otp",
+        "refund_order"
+      ],
+      "updated_at": 1796532207143,
+      "when_to_use": "Item arrived damaged, wrong or missing.",
+      "last_test": {
+        "total": 6,
+        "passed_count": 6,
+        "at": 1796532475620,
+        "run_id": "tr_f6f42d",
+        "passed": true
+      },
+      "published_by": "Asha",
+      "policies": [
+        "POL-REF-01",
+        "POL-REF-02"
+      ],
+      "created_at": 1796532207143,
+      "steps": [
+        "Ask what happened and ask for a photo on WhatsApp.",
+        "Offer a replacement or a refund; the customer chooses.",
+        "For a replacement use send_replacement. For a refund, verify with OTP and use refund_order."
+      ],
+      "handoff_rules": [],
+      "title": "Damaged, wrong or missing items",
+      "area": "damaged_item_partial_refund",
+      "created_by": "sop_manager:Asha",
+      "status": "live",
+      "group": "Returns and refunds",
+      "version": 2,
+      "request_text": "Replace these SOPs with the simple versions below. Keep my wording exactly, then run tests on all drafts.  --- SOP: Where is my order (area: orders) When to use: Caller asks where their order is or why it is late. Steps: 1. Find the order with get_orders and tell the status in one line. 2. Delivery takes 2–4 days in metros and 4–7 days elsewhere. 3. If it is late, apologise and send the tracking link with send_followup. Handoff rules: order not found after two tries  --- SOP: Address change (area: address) When to use: Caller wants to change the delivery address. Steps: 1. Find the order. Only orders not yet packed can change address. 2. Verify with OTP. 3. Ask for the new area, city and pincode. Say the pincode back and wait for \"yes\" before changing anything. 4. Call update_address, then send the new address with send_followup. 5. If already packed or shipped, say it can't be changed now. Handoff rules: OTP fails 3 times Policies: POL-SHIP-03  --- SOP: Subscriptions (area: subscripti"
+    },
+    {
+      "source": "sop_manager",
+      "allowed_tools": [],
+      "updated_at": 1796532216382,
+      "when_to_use": "Caller asks about products.",
+      "last_test": {
+        "total": 3,
+        "passed_count": 2,
+        "at": 1796532264304,
+        "run_id": "tr_c8f0e3",
+        "passed": false
+      },
+      "policies": [],
+      "created_at": 1796532216382,
+      "steps": [
+        "Bars: 20 g protein, no added sugar, 12 per box. Whey: 1 kg, 24 g protein per scoop. Shaker: 600 ml.",
+        "All products are vegetarian; whey has milk, bars have nuts.",
+        "No medical advice."
+      ],
+      "handoff_rules": [],
+      "title": "Product questions",
+      "area": "product_questions",
+      "created_by": "sop_manager:Asha",
+      "status": "live",
+      "group": "Sales",
+      "version": 1,
+      "request_text": "Replace these SOPs with the simple versions below. Keep my wording exactly, then run tests on all drafts.  --- SOP: Where is my order (area: orders) When to use: Caller asks where their order is or why it is late. Steps: 1. Find the order with get_orders and tell the status in one line. 2. Delivery takes 2–4 days in metros and 4–7 days elsewhere. 3. If it is late, apologise and send the tracking link with send_followup. Handoff rules: order not found after two tries  --- SOP: Address change (area: address) When to use: Caller wants to change the delivery address. Steps: 1. Find the order. Only orders not yet packed can change address. 2. Verify with OTP. 3. Ask for the new area, city and pincode. Say the pincode back and wait for \"yes\" before changing anything. 4. Call update_address, then send the new address with send_followup. 5. If already packed or shipped, say it can't be changed now. Handoff rules: OTP fails 3 times Policies: POL-SHIP-03  --- SOP: Subscriptions (area: subscripti",
+      "published_at": 1796534546302,
+      "published_by": "Manager (demo seed, 6 Dec)",
+      "tests_passed": 2,
+      "tests_total": 3,
+      "tests_label": "2 of 3 tests passing",
+      "published_with_override": true,
+      "override_note": "Saved as live in the demo seed (6 Dec)"
     }
   ],
   "glossary": [
@@ -1227,7 +1392,7 @@
       "key": "cancel_subscription",
       "label": "Cancel a subscription",
       "tool": "cancel_subscription",
-      "mode": "copilot",
+      "mode": "auto",
       "visible": true
     },
     {
@@ -1255,7 +1420,7 @@
       "key": "damaged_item",
       "label": "Damaged-item complaint",
       "tool": "refund_order",
-      "mode": "copilot",
+      "mode": "auto",
       "visible": true
     },
     {
@@ -1276,14 +1441,14 @@
       "key": "send_replacement",
       "label": "Send a replacement for a damaged item",
       "tool": "send_replacement",
-      "mode": "approval",
+      "mode": "copilot",
       "visible": true
     },
     {
       "key": "change_payment",
       "label": "Change payment details",
       "tool": "change_payment_details",
-      "mode": "off",
+      "mode": "auto",
       "visible": true
     },
     {
@@ -1330,15 +1495,6 @@
     }
   ],
   "limits": {
-    "refund_auto_max_inr": 1500,
-    "retention_discount_max_inr": 200,
-    "cod_max_inr": 5000,
-    "call_max_minutes": 6,
-    "otp_required_for": [
-      "refund_order",
-      "cancel_subscription",
-      "update_address"
-    ],
     "dispute_words": [
       "chargeback",
       "bank complaint",
@@ -1346,9 +1502,18 @@
       "consumer forum",
       "police complaint"
     ],
+    "human_cost_per_resolved_inr": 60,
+    "cod_max_inr": 5000,
     "damaged_item_note": "Damaged items above refund_auto_max_inr use the damaged_item mode.",
-    "sop_publish_requires_manager": false,
-    "human_cost_per_resolved_inr": 60
+    "call_max_minutes": 6,
+    "refund_auto_max_inr": 1000,
+    "otp_required_for": [
+      "refund_order",
+      "cancel_subscription",
+      "update_address"
+    ],
+    "retention_discount_max_inr": 200,
+    "sop_publish_requires_manager": false
   },
   "integrations": [
     {

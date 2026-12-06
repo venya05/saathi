@@ -19,7 +19,7 @@ if ! gcloud storage buckets describe "$BUCKET" --project "$PROJECT" >/dev/null 2
 fi
 LC="$(mktemp -t saathi-lifecycle.XXXXXX).json"
 echo '{"rule": [{"action": {"type": "Delete"}, "condition": {"age": 30}}]}' > "$LC"
-gcloud storage buckets update "$BUCKET" --lifecycle-file "$LC" --labels app=saathi >/dev/null
+gcloud storage buckets update "$BUCKET" --lifecycle-file "$LC" --update-labels app=saathi >/dev/null
 rm -f "$LC"
 
 gcloud storage buckets add-iam-policy-binding "$BUCKET" --member "serviceAccount:${SA}" \

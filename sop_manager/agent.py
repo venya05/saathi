@@ -178,16 +178,20 @@ async def run_draft_tests(tool_context: ToolContext, area: str, version: int = 0
     return await start_tests(ctx, area, version or None)
 
 
-async def publish_draft(tool_context: ToolContext, area: str, version: int = 0) -> dict[str, Any]:
-    """Publish a draft so Saathi uses it from the next call. Only when the user asks to publish. Needs a passing
-    test run on this exact version, no blocking conflicts, and a manager if Settings require one.
+async def publish_draft(tool_context: ToolContext, area: str, version: int = 0, override: bool = False,
+                        note: str = "") -> dict[str, Any]:
+    """Publish a draft so Saathi uses it from the next call. Only when the user asks to publish. Normally needs a
+    passing test run on this exact version; no blocking conflicts; a manager if Settings require one.
 
     Args:
         area: SOP area id.
         version: Draft version number; 0 = the open draft.
+        override: True only when the user explicitly says to publish anyway although tests failed or weren't run
+            ("publish anyway", "phir bhi publish karo").
+        note: With override: why, in the user's words (stored in the audit log).
     """
     ctx = ctx_of(tool_context)
-    return await do_publish(ctx, area, version or None)
+    return await do_publish(ctx, area, version or None, override=override, note=note)
 
 
 async def rollback_sop(tool_context: ToolContext, area: str, to_version: int = 0) -> dict[str, Any]:
@@ -233,20 +237,24 @@ async def start_tests(ctx: Ctx, area: str, version: int | None) -> dict[str, Any
             "note": "Results appear in the panel as each test call finishes (about a minute)."}
 
 
-async def do_publish(ctx: Ctx, area: str, version: int | None) -> dict[str, Any]:
+async def do_publish(ctx: Ctx, area: str, version: int | None, override: bool = False, note: str = "") -> dict[str, Any]:
     try:
         if version is None:
             d = await sops.detail(area)
             if not d["draft"]:
                 return {"error": "no_draft", "message": f"'{area}' has no open draft to publish."}
             version = d["draft"]["version"]
-        p = await sops.publish(area, int(version), ctx.by, ctx.role, ctx.via)
+        if override and not note.strip():
+            note = "Published anyway from Train Saathi"
+        p = await sops.publish(area, int(version), ctx.by, ctx.role, ctx.via, note=note, override=override)
     except sops.SopError as e:
-        return {"error": e.code, "message": e.message}
+        return {"error": e.code, "message": e.message, **e.extra}
     await ctx.emit({"type": "published", "area": area, "version": p["version"], "published_at": p["published_at"],
-                    "note": "Saathi uses this from the next call"})
+                    "note": "Saathi uses this from the next call", "override": p.get("published_with_override", False),
+                    "tests_label": p.get("tests_label"), "override_note": p.get("override_note")})
     await emit_versions(ctx, area)
-    return {"published": True, "area": area, "version": p["version"], "title": p["title"]}
+    return {"published": True, "area": area, "version": p["version"], "title": p["title"],
+            "override": p.get("published_with_override", False), "tests": p.get("tests_label")}
 
 
 async def do_undo(ctx: Ctx, area: str, to_version: int | None) -> dict[str, Any]:
@@ -295,7 +303,10 @@ How to work:
 4. Run tests (run_draft_tests) only when asked or when the user agrees. Tests run in the background; say they
    have started. Never invent results.
 5. Publish (publish_draft) only when the user clearly asks. If it fails (tests_required, needs_manager,
-   conflict), explain in one sentence what is needed.
+   conflict), explain in one sentence what is needed; for tests_required say how many tests passed and offer
+   "publish anyway". If the user then says "publish anyway" (or the same in their language), call publish_draft
+   with override=true and a short note in their words, and reply in one line naming the failing or missing
+   tests, e.g. "Published v3 with 2 of 3 tests passing (failed: Damaged multivitamin). Say undo to roll back."
 6. "Undo", "rollback", "wapas karo" -> rollback_sop.
 Never ask for or store card numbers, UPI PINs or customer data. You cannot change Settings; tell the user to
 change modes on the Settings page.

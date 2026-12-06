@@ -42,9 +42,25 @@ _TOOL_WORDS = {"refund_order": r"refund", "send_replacement": r"replac", "update
 
 
 class SopError(Exception):
-    def __init__(self, code: str, message: str, status: int = 400):
+    def __init__(self, code: str, message: str, status: int = 400, extra: dict[str, Any] | None = None):
         super().__init__(message)
-        self.code, self.message, self.status = code, message, status
+        self.code, self.message, self.status, self.extra = code, message, status, extra or {}
+
+
+def test_state(doc: dict[str, Any]) -> dict[str, Any]:
+    """Latest test result for this exact version: {tested, passed, tests_passed, tests_total, run_id, stale}."""
+    t = doc.get("last_test")
+    if not t:
+        return {"tested": False, "passed": False, "tests_passed": None, "tests_total": None, "run_id": None}
+    stale = t.get("at", 0) < doc.get("updated_at", 0)  # edited after the run: results don't apply
+    return {"tested": not stale, "passed": bool(t.get("passed")) and not stale, "tests_passed": t.get("passed_count"),
+            "tests_total": t.get("total"), "run_id": t.get("run_id"), "stale": stale}
+
+
+def tests_words(ts: dict[str, Any]) -> str:
+    if not ts["tested"]:
+        return "not tested" + (" (edited after the last run)" if ts.get("stale") else "")
+    return f"{ts['tests_passed']} of {ts['tests_total']} tests passing"
 
 
 def now_ms() -> int:
@@ -209,8 +225,9 @@ async def conflicts(doc: dict[str, Any]) -> list[dict[str, Any]]:
 # ---------------------------------------------------------------- audit
 async def audit(area: str, version: int, action: str, by: str, role: str, via: str = "console",
                 request_text: str | None = None, diff_: dict[str, Any] | None = None,
-                test: dict[str, Any] | None = None) -> None:
+                test: dict[str, Any] | None = None, extra: dict[str, Any] | None = None) -> None:
     entry = {"ts": now_ms(), "area": area, "version": version, "action": action, "by": by, "role": role, "via": via}
+    entry.update({k: v for k, v in (extra or {}).items() if v is not None})
     if request_text:
         entry["request_text"] = request_text[:1000]
     if diff_:
@@ -302,7 +319,10 @@ async def record_test(area: str, version: int, run: dict[str, Any], by: str, rol
     await audit(area, version, "tests_run", by, role, via, test={"run_id": run["run_id"], "passed": passed})
 
 
-async def publish(area: str, version: int, by: str, role: str, via: str = "console", note: str = "") -> dict[str, Any]:
+async def publish(area: str, version: int, by: str, role: str, via: str = "console", note: str = "",
+                  override: bool = False) -> dict[str, Any]:
+    """Publish a draft. Normally needs a passing test run on this exact version; with override=True (and a note)
+    it publishes anyway and records the test state + note on the version and in sop_audit."""
     doc = await get_version(area, version)
     if doc["status"] == "live":
         raise SopError("already_live", f"v{version} is already live", 409)
@@ -311,9 +331,12 @@ async def publish(area: str, version: int, by: str, role: str, via: str = "conso
     limits = (await store.config_snapshot())["limits"]
     if limits.get("sop_publish_requires_manager") and role != "manager":
         raise SopError("needs_manager", "A manager has to publish SOP changes (Settings). Ask a manager to publish it.", 403)
-    t = doc.get("last_test")
-    if not t or not t.get("passed") or t.get("at", 0) < doc.get("updated_at", 0):
-        raise SopError("tests_required", "Run the tests on this draft first; publishing needs a passing test run.", 409)
+    tst = test_state(doc)
+    if not tst["passed"] and not override:
+        raise SopError("tests_required", ("Tests on this draft did not all pass" if tst["tested"] else
+                                          "This draft has not been tested") +
+                       f" ({tests_words(tst)}). Run the tests, or publish anyway with override and a note.", 409,
+                       extra={"tests": tst, "can_override": True})
     blocking = [c for c in await conflicts(doc) if c["blocking"]]
     if blocking:
         raise SopError("conflict", blocking[0]["message"], 409)
@@ -323,13 +346,29 @@ async def publish(area: str, version: int, by: str, role: str, via: str = "conso
     for v in vs:  # older drafts and the old live version retire
         if v["version"] != version and v["status"] in ("live", "draft") and v["version"] < version:
             await store.update_doc("sop_versions", v["id"], {"status": "retired"})
-    new_live = {**doc, "status": "live", "published_at": ts, "published_by": by}
+    now = ts
+    tstate = test_state(doc)
+    forced = not tstate["passed"]
+    new_live = {**doc, "status": "live", "published_at": now, "published_by": by,
+                "tests_passed": tstate["tests_passed"] if tstate["tested"] else None,
+                "tests_total": tstate["tests_total"] if tstate["tested"] else None,
+                "tests_label": tests_words(tstate), "published_with_override": forced}
     if note:
         new_live["publish_note"] = note[:300]
+    if forced:
+        new_live["override_note"] = (note or "").strip()[:300]
     await store.set_doc("sop_versions", doc["id"], new_live)
     await store.set_doc("sops", area, new_live)  # get_sop reads this from the next call
+    if not forced:
+        summary = f"Published ({tests_words(tstate)}) by {by}"
+    elif tstate["tested"]:
+        summary = f"Published with {tests_words(tstate)} by {by}"
+    else:
+        summary = f"Published without tests by {by}"
     await audit(area, version, "published", by, role, via, doc.get("request_text"), diff(live, new_live),
-                test={"run_id": t["run_id"], "passed": True})
+                test={"run_id": tstate["run_id"], "passed": tstate["passed"], "tests_passed": new_live["tests_passed"],
+                      "tests_total": new_live["tests_total"], "label": tests_words(tstate)},
+                extra={"override": forced, "override_note": new_live.get("override_note"), "summary": summary})
     return new_live
 
 

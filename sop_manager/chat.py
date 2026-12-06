@@ -87,9 +87,13 @@ class SopChat:
                     await self.reply(f"Running {r['test_calls']} test calls on Draft v{r['version']}. Results appear here as they finish.", "info")
             elif t == "publish":
                 area = msg.get("area") or self.ctx.area or ""
-                r = await sm.do_publish(self.ctx, area, msg.get("version"))
+                r = await sm.do_publish(self.ctx, area, msg.get("version"), override=bool(msg.get("override")),
+                                        note=msg.get("note") or "")
                 if r.get("error"):
                     await self._error(req, r)
+                elif r.get("override"):
+                    await self.reply(f"Published anyway: Live v{r['version']} of “{r['title']}” with {r['tests']}. "
+                                     "Saathi uses it from the next call. Say “undo” to roll back.", "done")
                 else:
                     await self.reply(f"Published. Live v{r['version']} of “{r['title']}”. Saathi uses it from the next call. "
                                      "Say “undo” to roll back.", "done")
@@ -177,7 +181,10 @@ class SopChat:
         await self.send(m)
 
     async def _error(self, req: str | None, r: dict[str, Any]) -> None:
-        await self.send({"type": "error", "req": req, "code": r.get("error", "error"), "message": r.get("message", "")})
+        ev = {"type": "error", "req": req, "code": r.get("error", "error"), "message": r.get("message", "")}
+        if r.get("tests"):  # tests_required: latest results so the panel can offer "Publish anyway"
+            ev.update(tests=r["tests"], can_override=r.get("can_override", False))
+        await self.send(ev)
 
     # ------------------------------------------------------------ test progress (from the Test Call Lab runner)
     async def _test_event(self, area: str, version: int, ev: dict[str, Any]) -> None:
@@ -198,8 +205,9 @@ class SopChat:
                                  "Say “publish” when you are ready.", "info", ["Publish"])
             else:
                 failed = [r["name"] for r in res if not r["pass"]]
-                await self.reply(f"{ev['passed']} of {ev['total']} test calls passed, so I can't publish Draft v{version} yet. "
-                                 f"Failed: {', '.join(failed)}. Change the rule and I'll test again.", "info")
+                await self.reply(f"{ev['passed']} of {ev['total']} test calls passed on Draft v{version}. "
+                                 f"Failed: {', '.join(failed)}. Change the rule and I'll test again, or say “publish anyway”.",
+                                 "info", ["Publish anyway"])
             self.notes.append(f"[System: tests on {area} v{version} finished: {ev['passed']}/{ev['total']} passed"
                               + ("" if ok else f"; failed: {json.dumps([r for r in res if not r['pass']], ensure_ascii=False)}") + "]")
             await sm.emit_versions(self.ctx, area)

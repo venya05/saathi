@@ -322,7 +322,11 @@ Query: `?area=damaged_item_partial_refund` (optional: the SOP open in the editor
 // voice: binary PCM16 mono 16 kHz frames, then
 { "type": "audio_end", "req": "r2" }        // server transcribes (any language) and treats it as "say"
 { "type": "run_tests", "area": "...", "version": 2, "req": "r3" }   // same as the chat "run the tests"
-{ "type": "publish",   "area": "...", "version": 2, "req": "r4" }
+{ "type": "publish",   "area": "...", "version": 2, "req": "r4" }   // + "override": true, "note": "..." = publish anyway
+// 6 Dec: a failed publish sends { "type": "error", "code": "tests_required", "message", "tests": {...}, "can_override": true }.
+// Saying "publish anyway" in the chat publishes with override; the reply names the failing tests in one line, and the
+// "published" event carries "override": true, "tests_label", "override_note". After a failed test run the reply offers
+// the option "Publish anyway".
 { "type": "undo",      "area": "...", "req": "r5" }                // undo the last change (draft or publish)
 ```
 
@@ -402,7 +406,7 @@ All JSON. Errors: `{ "error": "message" }` with 4xx/5xx on every route (some add
 | POST | `/api/sops` | `SopInput` (new SOP; `title` and at least one step required, else `400 invalid`) | `SopVersion` (v1, status draft) |
 | PUT | `/api/sops/{area}/draft` | `SopInput` (editor "Save draft"; creates the next draft version or updates the open one) | `{ draft: SopVersion, diff: SopDiff, conflicts: [Conflict] }` |
 | POST | `/api/sops/{area}/versions/{v}/test` | `{ "persona_ids"?: [...], "engine"?: "text"\|"voice" }` (default: personas related to the SOP + regression set p1, p3, p5; text engine) | `{ run_id }`; poll `/api/testlab/runs/{run_id}`; runs against this draft only, tools in dry-run |
-| POST | `/api/sops/{area}/versions/{v}/publish` | `{ "note"?: "..." }` | `SopVersion` (live). 409 `tests_required` unless the latest run on this version passed; 403 `needs_manager` when `limits.sop_publish_requires_manager` and role ≠ manager; 409 `conflict` if it grants more than Settings allow. Applies from the next call. |
+| POST | `/api/sops/{area}/versions/{v}/publish` | `{ "note"?: "...", "override"?: false }` | `SopVersion` (live). Without passing tests: **409 `tests_required`** `{ error, code, tests: {tested, passed, tests_passed, tests_total, run_id, stale}, can_override: true }` (latest results, so the UI can warn: "2 of 3 tests passing" / "not tested"). **6 Dec:** `{"override": true, "note": "why"}` publishes anyway (400 `note_required` without a note). The version then carries `tests_passed`, `tests_total` (null = not tested), `tests_label` ("2 of 3 tests passing" \| "not tested"), `published_with_override`, `override_note`; the `sop_audit` row has `override`, `override_note`, `summary` ("Published with 2 of 3 tests passing by Asha" / "Published without tests by Asha") and `test.{tests_passed, tests_total, label}`. 403 `needs_manager` still applies (override doesn't bypass it); 409 `conflict` if it grants more than Settings allow. Applies from the next call. |
 | POST | `/api/sops/{area}/rollback` | `{ "to_version"?: 1 }` (default: previous live) | `{ live: SopVersion, discarded_version }`; 409 `no_previous` if the live version is the first one published |
 | DELETE | `/api/sops/{area}/draft` | | `{ discarded_version, removed, title }`; `removed: true` when the SOP was never published and is now gone |
 | GET | `/api/sop_audit` | `?area=&limit=50` | `[SopAuditEntry]` |

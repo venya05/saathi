@@ -25,7 +25,7 @@ def who(role: str | None, name: str | None) -> tuple[str, str]:
 
 
 async def sop_error_handler(_: Request, e: sops.SopError) -> JSONResponse:
-    return JSONResponse({"error": e.message, "code": e.code}, status_code=e.status)
+    return JSONResponse({"error": e.message, "code": e.code, **e.extra}, status_code=e.status)
 
 
 class SopIn(BaseModel):
@@ -46,6 +46,7 @@ class TestIn(BaseModel):
 
 class PublishIn(BaseModel):
     note: str | None = None
+    override: bool = False      # publish although tests failed / weren't run (needs a note)
 
 
 class RollbackIn(BaseModel):
@@ -143,7 +144,10 @@ async def test_version(area: str, v: int, body: TestIn | None = None, x_saathi_r
 async def publish(area: str, v: int, body: PublishIn | None = None, x_saathi_role: str | None = Header(None),
                   x_saathi_name: str | None = Header(None)):
     by, role = who(x_saathi_role, x_saathi_name)
-    return await sops.publish(area, v, by, role, note=(body.note if body else "") or "")
+    body = body or PublishIn()
+    if body.override and not (body.note or "").strip():
+        raise sops.SopError("note_required", "Publishing without passing tests needs a short note saying why.", 400)
+    return await sops.publish(area, v, by, role, note=body.note or "", override=body.override)
 
 
 @router.post("/api/sops/{area}/rollback", dependencies=[Depends(guard.require_code)])

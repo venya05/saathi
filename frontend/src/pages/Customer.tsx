@@ -6,6 +6,8 @@ import { MicCapture, Player, type NoiseFilterState } from '../lib/audio'
 import { setNoiseFilter, useNoiseFilter } from '../lib/noise'
 import { requestCode } from '../lib/access'
 import { api, wsUrl, WS_ACCESS_CODE, type CallServerMsg } from '../lib/ws'
+import { announceSandboxRun } from '../lib/sandbox'
+import type { TestRun } from './TestLab'
 
 type Phase = 'idle' | 'connecting' | 'live' | 'ended'
 type Caption = { turn_id: string; text: string; seq: number }
@@ -46,6 +48,22 @@ function bind(sock: WebSocket, onAudio: (b: ArrayBuffer) => void, onMsg: (m: Cal
   sock.onerror = onError
 }
 
+/** Sandbox ("Call Saathi yourself"): /call?sandbox=1&customer_id=c01[&sop_area=..&sop_version=..]. Fixed for the page. */
+const SB = (() => {
+  const q = new URLSearchParams(window.location.search)
+  if (q.get('sandbox') !== '1' || !q.get('customer_id')) return null
+  return { customer_id: q.get('customer_id')!, name: q.get('name') ?? '', area: q.get('sop_area'), version: q.get('sop_version') }
+})()
+
+/** /ws/call query: the caller's phone, or the sandbox customer + SOP version. */
+function callQuery(phone: string): string {
+  if (!SB) return `phone=${encodeURIComponent(phone)}`
+  const q = new URLSearchParams({ sandbox: '1', customer_id: SB.customer_id })
+  if (SB.area) q.set('sop_area', SB.area)
+  if (SB.area && SB.version) q.set('sop_version', SB.version)
+  return q.toString()
+}
+
 function mmss(s: number) {
   return `${String(Math.floor(s / 60)).padStart(2, '0')}:${String(Math.floor(s % 60)).padStart(2, '0')}`
 }
@@ -73,6 +91,7 @@ export default function Customer() {
   const accessRefused = useRef('')
   const [error, setError] = useState<string | null>(null)
   const [endReason, setEndReason] = useState<string | null>(null)
+  const [sbRun, setSbRun] = useState<{ run_id: string; r: TestRun | null } | null>(null)  // sandbox: this call's scorecard
 
   const ws = useRef<WebSocket | null>(null)
   const mic = useRef<MicCapture | null>(null)
@@ -94,13 +113,31 @@ export default function Customer() {
     return () => window.clearInterval(id)
   }, [phase])
 
+  // Sandbox: after hanging up, poll the Test Call Lab run until it is scored.
+  const sbRunId = sbRun?.run_id
+  useEffect(() => {
+    if (phase !== 'ended' || !sbRunId) return
+    let alive = true
+    let t: number | undefined
+    const tick = async () => {
+      try {
+        const r = await api<TestRun>(`/api/testlab/runs/${sbRunId}`)
+        if (!alive) return
+        setSbRun({ run_id: sbRunId, r })
+        if (r.status === 'running' || r.status === 'queued') t = window.setTimeout(tick, 2000)
+      } catch { if (alive) t = window.setTimeout(tick, 4000) }
+    }
+    void tick()
+    return () => { alive = false; window.clearTimeout(t) }
+  }, [phase, sbRunId])
+
   useEffect(() => () => teardown(), []) // eslint-disable-line react-hooks/exhaustive-deps
 
   // Pre-warm whenever we're between calls: on load, on caller change, after a call ends.
   useEffect(() => {
     if (phase !== 'idle' && phase !== 'ended') return
     const t = window.setTimeout(() => {
-      const sock = openSocket(`/ws/call?prewarm=1&phone=${encodeURIComponent(phone)}`)
+      const sock = openSocket(`/ws/call?prewarm=1&${callQuery(phone)}`)
       const w = { sock, phone, ready: false }
       warm.current = w
       let refused = ''
@@ -135,7 +172,13 @@ export default function Customer() {
   function onServer(m: CallServerMsg) {
     switch (m.type) {
       case 'call_started':
-        startedAt.current = Date.now(); setPhase('live'); break
+        startedAt.current = Date.now(); setPhase('live')
+        if (m.run_id) {
+          setSbRun({ run_id: m.run_id, r: null })
+          announceSandboxRun({ run_id: m.run_id, area: SB?.area, version: SB?.version ? Number(SB.version) : null, customer: SB?.name || m.customer.first_name, at: Date.now() })
+          try { localStorage.setItem('saathi.testlab.last_run', m.run_id) } catch { /* private mode */ }
+        }
+        break
       case 'language':
         setLang(m.lang); setLangName(m.label || null); break
       case 'caption': {
@@ -173,7 +216,7 @@ export default function Customer() {
     // pre-warm effect, whose cleanup closes any warm socket still sitting in warm.current.
     const w = warm.current
     warm.current = null
-    setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setAnswered(null); setEndReason(null)
+    setSbRun(null); setError(null); setYou(null); setSaathi(null); setFollowup(null); setLatency(null); setAnswered(null); setEndReason(null)
     tapAt.current = performance.now()
     setElapsed(0); setStatus('ai'); setPhase('connecting'); setFilterLive(null)
     try {
@@ -189,7 +232,7 @@ export default function Customer() {
       // Use the pre-warmed socket if it's ready; otherwise connect the normal way.
       const usingWarm = !!w && w.ready && w.phone === phone && w.sock.readyState === WebSocket.OPEN
       if (!usingWarm) w?.sock.close()
-      const sock = usingWarm ? w!.sock : openSocket(`/ws/call?phone=${encodeURIComponent(phone)}`)
+      const sock = usingWarm ? w!.sock : openSocket(`/ws/call?${callQuery(phone)}`)
       ws.current = sock
       bind(sock, (b) => { if (tapAt.current) { setAnswered(Math.round(performance.now() - tapAt.current)); tapAt.current = 0 } player.current?.push(b) }, onServer,
         (e) => {
@@ -259,6 +302,13 @@ export default function Customer() {
           </span>
         </div>
 
+        {SB && (
+          <div role="note" style={{ background: 'var(--saffron)', color: 'var(--navy)', borderRadius: 12, padding: '10px 12px', fontSize: 13, lineHeight: 1.4 }}>
+            <strong>Sandbox: nothing real changes.</strong>
+            <div>Test call as {SB.name || 'a demo customer'}{SB.area ? ` · ${SB.area.replace(/_/g, ' ')} SOP ${SB.version ? `Draft v${SB.version}` : '(live)'}` : ' · live SOPs'}. Scored when you hang up.</div>
+          </div>
+        )}
+
         <NoiseFilterPill wanted={filterWanted} live={live || phase === 'connecting' ? filterLive : null} />
 
         <div style={{ display: 'flex', flexDirection: 'column', alignItems: 'center', gap: 14, padding: '18px 0 6px' }}>
@@ -287,7 +337,7 @@ export default function Customer() {
         {phase === 'idle' || (phase === 'ended' && !captions.length) ? (
           <div style={S.card}>
             <label htmlFor="caller" style={{ fontSize: 12, color: 'var(--on-navy)', textTransform: 'uppercase', letterSpacing: '0.05em' }}>Demo caller (fictional)</label>
-            <select id="caller" value={phone} onChange={(e) => setPhone(e.target.value)}
+            <select id="caller" value={phone} onChange={(e) => setPhone(e.target.value)} disabled={!!SB}
               style={{ minHeight: 44, borderRadius: 10, border: '1px solid #5A6C9E', background: 'var(--navy)', color: '#fff', font: "500 15px 'Inter', sans-serif", padding: '0 10px' }}>
               {(callers.length ? callers : [{ phone: '+919800000210', name: 'Ramesh Kumar', lang: 'hinglish' }]).map((c) => (
                 <option key={c.phone} value={c.phone}>{c.name} · {LANG_LABEL[c.lang] ?? c.lang}</option>
@@ -312,6 +362,8 @@ export default function Customer() {
             <div style={{ fontSize: 14, marginTop: 6 }}>{followup.text}</div>
           </div>
         )}
+
+        {SB && phase === 'ended' && sbRun && <SandboxScore run={sbRun.r} runId={sbRun.run_id} />}
 
         {error && <div role="alert" style={{ background: '#F8E9EC', color: 'var(--maroon)', borderRadius: 12, padding: 12, fontSize: 14 }}>{error}</div>}
         {phase === 'ended' && endReason === 'time_cap' && (
@@ -350,5 +402,23 @@ function NoiseFilterPill({ wanted, live }: { wanted: boolean; live: NoiseFilterS
       <span aria-hidden="true" style={{ width: 7, height: 7, borderRadius: '50%', background: state === 'on' ? '#4CC38A' : state === 'off' ? '#8A93A8' : '#E0A24A' }} />
       Noise filter: {label}
     </button>
+  )
+}
+
+/** Sandbox call ended: its scorecard (Test Call Lab run, persona "You"), once Gemini Flash has scored it. */
+function SandboxScore({ run, runId }: { run: TestRun | null; runId: string }) {
+  const r = run?.results[0]
+  const scoring = !run || run.status === 'running' || run.status === 'queued' || r?.pass == null
+  const checks = r?.checks ?? []
+  return (
+    <div style={{ background: '#fff', color: 'var(--ink)', borderRadius: 16, padding: 14, display: 'flex', flexDirection: 'column', gap: 6 }}>
+      <div style={{ fontSize: 12, color: 'var(--muted)' }}>Your test call</div>
+      {scoring ? <div style={{ fontSize: 14 }}>Scoring the call…</div> : (
+        <div style={{ fontSize: 15, fontWeight: 700, color: r!.pass ? 'var(--green)' : 'var(--red-2)' }}>
+          {r!.pass ? 'Passed' : 'Failed'}{checks.length ? ` · ${checks.filter((c) => c.ok).length} of ${checks.length} checks` : ''}
+        </div>
+      )}
+      <a href={`/testlab?run=${encodeURIComponent(runId)}`} target="_blank" rel="noreferrer" style={{ fontSize: 13, color: 'var(--navy)' }}>See the scorecard in Test Call Lab</a>
+    </div>
   )
 }

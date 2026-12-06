@@ -9,7 +9,7 @@ export type Mood = 'positive' | 'neutral' | 'negative'
 // ---- /ws/call ----
 export type CallServerMsg =
   | { type: 'ready' }
-  | { type: 'call_started'; call_id: string; brand: string; customer: { first_name: string }; max_seconds: number }
+  | { type: 'call_started'; call_id: string; brand: string; customer: { first_name: string }; max_seconds: number; sandbox?: boolean; run_id?: string }
   | { type: 'caption'; turn_id: string; role: Role; text: string; partial: boolean; lang?: string }
   | { type: 'interrupted'; turn_id: string }
   | { type: 'turn_complete'; turn_id: string; latency_ms: number | null }
@@ -121,7 +121,9 @@ export const WS_DAILY_LIMIT = 4429
 export class ApiError extends Error {
   readonly status: number
   readonly code?: string
-  constructor(message: string, status: number, code?: string) { super(message); this.status = status; this.code = code }
+  /** The whole JSON error body (e.g. 409 tests_required carries `tests` and `can_override`). */
+  readonly body?: Record<string, unknown>
+  constructor(message: string, status: number, code?: string, body?: Record<string, unknown>) { super(message); this.status = status; this.code = code; this.body = body }
 }
 
 export function apiUrl(path: string): string {
@@ -152,7 +154,7 @@ export async function api<T>(path: string, init?: RequestInit, tries = 0): Promi
     if (res.status === 401 && body.code === 'access_code' && tries < 3) {
       if (await requestCode(tries ? 'That code did not work. ' + message : message)) return api<T>(path, init, tries + 1)
     }
-    throw new ApiError(message, res.status, body.code)
+    throw new ApiError(message, res.status, body.code, body)
   }
   return res.json() as Promise<T>
 }

@@ -35,6 +35,38 @@ pulls in new routes (uvicorn runs without `--reload`).
 None. The earlier ones (`call_id` and `median_latency_ms` on test results, `draft_topic`, `area`/`calls` on
 `draft_sop`, glossary `slug`, `/ws/sop?role=`) are documented as of `c210059`.
 
+## Publish anyway, voice tests, "Call Saathi yourself" (Session 1 `2880ac7`, `f9d4255`, `6fbbd56`)
+- **Publish anyway (SOPs editor):** if the latest tests on the draft passed, **Publish** works as before (green). If
+  some failed or none ran, the button reads **Publish…** (saffron) and opens "2 of 3 test calls failed (see
+  scorecards). Publish anyway?" (or "No test calls have run on Draft vN") with an optional note → `POST …/publish`
+  `{override: true, note}`. The backend requires a note, so an empty box sends "No note given" (shown nowhere). A
+  409 `tests_required` from a plain publish opens the same dialog with the server's numbers. The chat panel's
+  Publish button does the same over `/ws/sop` (`publish` + `override`, `note`); saying "publish anyway" also works.
+  After publishing, the editor says "Published with 1/3 tests passing. Live vN…", and the chat's "Live vN" card shows
+  the label (saffron) and the note.
+- **Version history** shows "Published with 2/3 tests passing" / "Published without tests" (+ the note) from
+  `published_with_override`, `tests_passed`, `tests_total`, `override_note`. **Backend gap (asked Session 1):**
+  history entries (`sops.py` `_meta`) don't carry those fields yet, so older history rows show no label until they
+  do; the just-published version shows it in the editor message and the chat card.
+- **Test Call Lab, voice mode:** a **Text (cheap) | Voice (~₹25 per test)** toggle above "Run all" (remembered per
+  browser) sends `mode: "text" | "voice"`. Voice "Run all" asks first ("Run N voice test calls? About ₹…"). While a
+  voice persona is calling, **Listen to the call** is enabled (the selected persona, else whichever one is calling:
+  "Listen to <name>"). The daily voice cap's 429 is shown as the server words it.
+- **Call Saathi yourself** (Test Call Lab, under Run all; live SOPs) and **Test by calling yourself** (SOPs → Train
+  Saathi, next to Run tests; uses the open draft, or live if none): pick **Ramesh** or **Priya** → the call screen
+  opens in a new tab as `/call?sandbox=1&customer_id=c01|c02[&sop_area&sop_version]` with a banner **"Sandbox: nothing
+  real changes"** (who, which SOP version). It's a real voice call (counts against the daily cap, needs the access
+  code). When it starts, the tab that opened it switches to the run: Test Call Lab opens it and selects **"You"**;
+  the SOPs chat adds "Your test call as Ramesh on Draft v3: scored when you hang up…", then passed/failed with the
+  failed checks. After hanging up, the call screen itself shows "Passed · N of M checks" and a scorecard link.
+  "You" has **Call again** instead of "Run this test again".
+  Customer ids are the seed ids (`/api/customers/demo` has no `id` yet; asked Session 1).
+- Checked against a fake backend in headless Chrome: history labels, the dialog text and the override POST body
+  `{override: true, note}`, `mode: "voice"` in the run POST, the sandbox URL and the `/ws/call?prewarm=1&sandbox=1&
+  customer_id=c02&sop_area=…&sop_version=3` socket, the banner, and the scorecard showing up in Test Call Lab and in
+  the chat. **Not done:** a real voice test run or a real sandbox call (both cost money and need a person on the mic),
+  and a real publish-anyway (it would change a live SOP on the shared backend).
+
 ## Address read-back (backend revision 00013): `confirm_first` chips
 - `update_address` now runs in two steps: the first call returns status **`confirm_first`** ("Read back <address>
   <pincode> · waiting for yes", nothing changed); after the caller's yes, a second call with `confirmed=true` runs in

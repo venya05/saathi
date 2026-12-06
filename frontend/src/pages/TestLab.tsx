@@ -1,10 +1,12 @@
 // Test Call Lab. Ports design/mockups/TestLab.dc.html.
-// LIVE data (no mocks): GET /api/testlab/personas, POST /api/testlab/run (text engine), poll GET /api/testlab/runs/{run_id}.
+// LIVE data (no mocks): GET /api/testlab/personas, POST /api/testlab/run (engine text | voice, toggle), poll GET /api/testlab/runs/{run_id}.
 // ?run=<run_id> opens a run started elsewhere (e.g. an SOP draft test from the SOPs page).
 import { useEffect, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
 import { LANG_LABEL } from '../lib/console'
 import { LISTEN_LABEL, LISTEN_NOTE, useListen } from '../lib/listen'
+import { useSandboxRuns } from '../lib/sandbox'
+import CallYourself from '../components/CallYourself'
 import { getName } from '../lib/sop'
 import { api } from '../lib/ws'
 
@@ -28,6 +30,24 @@ function storedRun(): string | null {
   const id = localStorage.getItem(LAST_RUN)
   return id?.startsWith('mock_') ? null : id
 }
+type Engine = 'text' | 'voice'
+const ENGINE_KEY = 'saathi.testlab_engine'
+const VOICE_INR = 25  // rough Gemini Live cost of one voice test call (both sides), shown before running
+
+/** "Text (cheap) | Voice (~₹25 per test)": which engine plays the AI customer. Remembered per browser. */
+function EngineToggle({ engine, onChange, disabled }: { engine: Engine; onChange: (e: Engine) => void; disabled?: boolean }) {
+  const opt = (e: Engine, label: string) => (
+    <button type="button" aria-pressed={engine === e} disabled={disabled} onClick={() => onChange(e)}
+      style={{ flex: 1, minHeight: 40, border: 0, padding: '0 6px', whiteSpace: 'nowrap', font: "600 12.5px 'Inter', sans-serif", cursor: disabled ? 'default' : 'pointer',
+        background: engine === e ? 'var(--navy)' : '#fff', color: engine === e ? '#fff' : 'var(--navy)' }}>{label}</button>
+  )
+  return (
+    <div role="group" aria-label="Test call engine" style={{ display: 'flex', border: '1px solid var(--navy)', borderRadius: 10, overflow: 'hidden' }}>
+      {opt('text', 'Text (cheap)')}{opt('voice', `Voice (~₹${VOICE_INR} per test)`)}
+    </div>
+  )
+}
+
 const running = (r: TestRun | null) => !!r && (r.status === 'running' || r.status === 'queued')
 const scored = (r?: RunResult) => !!r && r.pass !== null && r.pass !== undefined
 
@@ -40,6 +60,8 @@ export default function TestLab() {
   const [err, setErr] = useState<string | null>(null)
   const [adding, setAdding] = useState(false)
   const [deleted, setDeleted] = useState<string[]>([])
+  const [engine, setEngineState] = useState<Engine>(() => (localStorage.getItem(ENGINE_KEY) === 'voice' ? 'voice' : 'text'))
+  const setEngine = (e: Engine) => { setEngineState(e); localStorage.setItem(ENGINE_KEY, e) }
 
   useEffect(() => {
     api<Persona[]>('/api/testlab/personas')
@@ -48,6 +70,9 @@ export default function TestLab() {
     // Nothing run from this browser yet: open the latest run, if any.
     if (!new URLSearchParams(window.location.search).get('run') && !storedRun()) api<TestRun[]>('/api/testlab/runs?limit=1').then((rs) => { if (rs[0]?.run_id) setRunId((cur) => cur ?? rs[0].run_id!) }).catch(() => {})
   }, [])
+
+  // A sandbox call ("Call Saathi yourself") started in another tab: open its run, so its scorecard shows here.
+  useSandboxRuns((r) => { setErr(null); setSel('you'); setRun(null); setRunId(r.run_id); if (params.get('run')) setParams({}) })
 
   // Poll the open run until it finishes.
   useEffect(() => {
@@ -70,10 +95,11 @@ export default function TestLab() {
 
   async function start(ids: string[]) {
     setErr(null)
+    if (engine === 'voice' && ids.length > 1 && !window.confirm(`Run ${ids.length} voice test calls? About ₹${ids.length * VOICE_INR} in Gemini cost, and a few minutes each.`)) return
     try {
-      const { run_id } = await api<{ run_id: string }>('/api/testlab/run', { method: 'POST', body: JSON.stringify({ persona_ids: ids, engine: 'text' }) })
+      const { run_id } = await api<{ run_id: string }>('/api/testlab/run', { method: 'POST', body: JSON.stringify({ persona_ids: ids, mode: engine }) })
       localStorage.setItem(LAST_RUN, run_id)
-      setRun({ status: 'running', results: [] })
+      setRun({ status: 'running', engine, results: [] })
       setRunId(run_id)
       if (params.get('run')) setParams({})
     } catch (e) {
@@ -105,8 +131,11 @@ export default function TestLab() {
   const passed = done.filter((r) => r.pass).length
   const failed = done.length - passed
   const total = run?.results.length ?? 0
-  // Only voice runs have audio; text runs also carry a call_id but nothing to hear.
-  const listenId = run?.engine === 'voice' && result?.status === 'running' ? result.call_id : undefined
+  // Only voice runs have audio; text runs also carry a call_id but nothing to hear. Listen follows the selected
+  // persona while it is calling, else whichever persona of the voice run is calling now.
+  const calling = run?.engine === 'voice' ? (result?.status === 'running' ? result : run.results.find((r) => r.status === 'running' && r.call_id)) : undefined
+  const listenId = calling?.call_id
+  const callingName = calling && calling !== result ? (list.find((p) => p.id === calling.persona_id)?.name ?? calling.name ?? calling.persona_id) : null
   const listen = useListen(listenId)
   const latency = result?.median_latency_ms ?? result?.latency_median_ms
   const scenarioText = selected?.detail ?? selected?.scenario
@@ -126,8 +155,10 @@ export default function TestLab() {
 
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 20, alignItems: 'flex-start' }}>
         <section aria-label="Test personas" style={{ flex: '1 1 300px', minWidth: 0, display: 'flex', flexDirection: 'column', gap: 10 }}>
+          <EngineToggle engine={engine} onChange={setEngine} disabled={running(run)} />
           <button type="button" disabled={!personas || running(run)} onClick={() => start(list.map((p) => p.id))}
             style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>{running(run) ? `Calling… ${done.length} of ${total} done` : `Run all ${list.length || ''} test calls`}</button>
+          <CallYourself label="Call Saathi yourself" note="Uses the live SOPs." style={{ ...btn, width: '100%', border: '1px solid var(--navy)', background: '#fff', color: 'var(--navy)' }} />
           {!personas && !err && <div style={{ fontSize: 13, color: 'var(--muted)' }}>Loading personas…</div>}
           {list.map((p) => {
             const r = byId.get(p.id)
@@ -181,11 +212,13 @@ export default function TestLab() {
             )}
           </div>
           <div style={{ display: 'flex', flexWrap: 'wrap', gap: 10 }}>
-            <button type="button" disabled={!selected || running(run)} onClick={() => selected && start([selected.id])} style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>Run this test again</button>
+            {selected?.id === 'you'
+              ? <CallYourself label="Call again" note="Uses the live SOPs." style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }} />
+              : <button type="button" disabled={!selected || running(run)} onClick={() => selected && start([selected.id])} style={{ ...btn, border: 0, background: 'var(--navy)', color: '#fff' }}>Run this test again</button>}
             <button type="button" onClick={listen.toggle} disabled={!listenId || listen.status === 'connecting'} aria-pressed={listen.status === 'on'}
-              title={listenId ? 'Hear this test call live' : run?.engine === 'voice' ? 'You can listen while this voice test call is running' : 'Text test calls have no audio'}
+              title={listenId ? (callingName ? `Hear ${callingName}'s test call live` : 'Hear this test call live') : run?.engine === 'voice' ? 'You can listen while a voice test call is running' : 'Text test calls have no audio: switch to Voice'}
               style={{ ...btn, border: '1px solid var(--navy)', background: listen.status === 'on' ? 'var(--navy)' : '#fff', color: listen.status === 'on' ? '#fff' : 'var(--navy)' }}>
-              {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' || listen.status === 'needs_code' ? 'Listen to the call' : LISTEN_LABEL[listen.status]}</button>
+              {listen.status === 'off' || listen.status === 'ended' || listen.status === 'error' || listen.status === 'needs_code' ? (callingName ? `Listen to ${callingName}` : 'Listen to the call') : LISTEN_LABEL[listen.status]}</button>
             <Link to="/settings" style={{ display: 'inline-flex', alignItems: 'center', minHeight: 44, padding: '0 18px', border: '1px solid var(--navy)', borderRadius: 10, color: 'var(--navy)', fontWeight: 600, fontSize: 14, textDecoration: 'none' }}>Open settings</Link>
             {selected?.custom && (
               <button type="button" disabled={running(run)} onClick={() => void removePersona(selected)}

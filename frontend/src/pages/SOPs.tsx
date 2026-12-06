@@ -2,13 +2,14 @@
 // REST + /ws/sop from docs/API.md (FR8). ?area=<slug> opens one SOP.
 import { useCallback, useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link, useSearchParams } from 'react-router-dom'
+import PublishAnyway from '../components/PublishAnyway'
 import TrainSaathi from '../components/TrainSaathi'
 import {
-  ALL_TOOLS, GROUPS, addGlossary, createSop, deleteGlossary, getRole, getSop, listGlossary, listPolicies, listSops, publishVersion, saveDraft, setRole, slugify, testVersion, updatePolicy,
+  ALL_TOOLS, GROUPS, overrideLabel, type TestsState, addGlossary, createSop, deleteGlossary, getRole, getSop, listGlossary, listPolicies, listSops, publishVersion, saveDraft, setRole, slugify, testVersion, updatePolicy,
   type GlossaryEntry, type Policy, type SopDetail, type SopInput, type SopRole, type SopRow, type SopVersion,
 } from '../lib/sop'
 import type { TestRun } from './TestLab'
-import { api } from '../lib/ws'
+import { api, ApiError } from '../lib/ws'
 
 type Tab = 'sops' | 'policies' | 'glossary'
 type Run = { area: string; run_id: string; version: number; r: TestRun }
@@ -174,6 +175,7 @@ function Editor({ v, d, onSaved, run, setRun }: { v: SopVersion; d: SopDetail; o
   const [moreTools, setMoreTools] = useState(false)
   const [editRules, setEditRules] = useState(false)
   const [justPublished, setJustPublished] = useState(false)
+  const [anyway, setAnyway] = useState<{ tests: TestsState } | null>(null)  // the "Publish anyway?" dialog
   const stepRefs = useRef<(HTMLTextAreaElement | null)[]>([])
   const focusLast = useRef(false)
 
@@ -219,23 +221,42 @@ function Editor({ v, d, onSaved, run, setRun }: { v: SopVersion; d: SopDetail; o
     } catch (e) { setMsg({ ok: false, text: (e as Error).message }) } finally { setBusy(null) }
   }
 
-  async function publish() {
+  // Publish: straight away when the latest tests passed; otherwise "Publish anyway?" first (override + note).
+  async function publish(override?: { note: string }) {
     setBusy('publish'); setMsg(null)
     try {
-      await publishVersion(v.area, v.version)
+      const r = await publishVersion(v.area, v.version, override ? { override: true, note: override.note.trim() || 'No note given' } : undefined)
+      setAnyway(null)
       setJustPublished(true)
+      const label = overrideLabel(r)
+      if (label) setMsg({ ok: true, text: `${label}. Live v${r.version} from the next call.` })
       onSaved()
     } catch (e) {
       const m = (e as Error).message
+      // The server says the tests didn't pass (or were edited since): ask with its numbers.
+      if (e instanceof ApiError && e.code === 'tests_required' && e.body?.can_override) { setAnyway({ tests: e.body.tests as TestsState }); return }
+      setAnyway(null)
       setMsg({ ok: false, text: /manager/i.test(m) ? 'A manager has to publish this SOP. Switch “Acting as” to Manager if you are one.' : m })
     } finally { setBusy(null) }
+  }
+
+  /** What we know locally about the tests on this draft (the server's 409 has the final word). */
+  function localTests(): TestsState {
+    if (run && run.version === v.version && runDone) {
+      const total = run.r.results.length, ok = run.r.results.filter((r) => r.pass).length
+      return { tested: total > 0, passed: total > 0 && ok === total, tests_passed: ok, tests_total: total, run_id: run.run_id }
+    }
+    const t = v.last_test
+    return t ? { tested: true, passed: t.passed, tests_passed: t.passed_count, tests_total: t.total, run_id: t.run_id } : { tested: false, passed: false, tests_passed: null, tests_total: null, run_id: null }
   }
 
   const runDone = run && run.r.status !== 'running' && run.r.status !== 'queued'
   const runPassed = !!runDone && run!.r.results.length > 0 && run!.r.results.every((r) => r.pass)
   const tested = isDraft && !dirty && (v.last_test?.passed || (runPassed && run!.version === v.version))
   const live = !isDraft || justPublished
-  const hint = live ? 'Live. Saathi uses this from the next call.' : dirty ? 'Unsaved changes. Test to save and check them.' : tested ? 'Ready to publish.' : 'Run a test before publishing.'
+  const testing = !!run && !runDone && run.version === v.version
+  const canPublish = isDraft && !live && !dirty && !testing
+  const hint = live ? 'Live. Saathi uses this from the next call.' : dirty ? 'Unsaved changes. Save or test them first.' : testing ? 'Tests are running…' : tested ? 'Ready to publish.' : 'Tests first is best. You can still publish anyway.'
   const selected = form.allowed_tools
   const others = ALL_TOOLS.filter((t) => !selected.includes(t))
 
@@ -326,10 +347,11 @@ function Editor({ v, d, onSaved, run, setRun }: { v: SopVersion; d: SopDetail; o
           {busy === 'test' ? 'Starting…' : run && !runDone ? 'Testing…' : 'Test in Test Call Lab'}
         </button>
         <button type="button" disabled={busy != null || !dirty} onClick={save} style={{ ...btn, border: '1px solid #9AA1B2', background: '#fff', color: '#3A4152' }}>{busy === 'save' ? 'Saving…' : 'Save draft'}</button>
-        <button type="button" onClick={() => { if (tested && !live) void publish() }} aria-disabled={!tested || live || busy != null}
-          style={{ ...btn, border: 0, background: tested && !live ? 'var(--green)' : '#8A91A3', color: '#fff', cursor: tested && !live ? 'pointer' : 'not-allowed' }}>{busy === 'publish' ? 'Publishing…' : 'Publish'}</button>
+        <button type="button" onClick={() => { if (!canPublish || busy) return; if (tested) void publish(); else setAnyway({ tests: localTests() }) }} aria-disabled={!canPublish || busy != null}
+          style={{ ...btn, border: 0, background: canPublish ? (tested ? 'var(--green)' : 'var(--saffron-ink-2)') : '#8A91A3', color: '#fff', cursor: canPublish ? 'pointer' : 'not-allowed' }}>{busy === 'publish' ? 'Publishing…' : tested || !canPublish ? 'Publish' : 'Publish…'}</button>
         <span style={{ alignSelf: 'center', fontSize: 13, color: live ? 'var(--green)' : 'var(--muted)', fontWeight: live ? 600 : 400 }}>{hint}</span>
       </div>
+      {anyway && <PublishAnyway tests={anyway.tests} version={v.version} busy={busy === 'publish'} onCancel={() => setAnyway(null)} onPublish={(note) => void publish({ note })} />}
     </section>
   )
 }

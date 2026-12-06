@@ -2,17 +2,22 @@
 import { useEffect, useRef, useState, type CSSProperties } from 'react'
 import { Link } from 'react-router-dom'
 import { MicCapture } from '../lib/audio'
+import PublishAnyway from './PublishAnyway'
+import CallYourself from './CallYourself'
+import { useSandboxRuns } from '../lib/sandbox'
+import { api } from '../lib/ws'
+import type { TestRun } from '../pages/TestLab'
 import { getCode, requestCode } from '../lib/access'
 import { useIdentity } from '../lib/identity'
 import { WS_ACCESS_CODE, WS_DAILY_LIMIT } from '../lib/ws'
-import { connectSop, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
+import { connectSop, overrideLabel, type TestsState, type Conflict, type PersonaResult, type SopDiff, type SopServerMsg, type SopSocket, type SopVersionMeta } from '../lib/sop'
 
 type Entry =
   | { k: 'me'; text: string; voice?: boolean }
   | { k: 'reply'; text: string; kind: 'clarify' | 'info' | 'done'; options?: string[] }
   | { k: 'draft'; diff: SopDiff; conflicts: Conflict[] }
-  | { k: 'test'; run_id: string; version: number; status: 'running' | 'passed' | 'failed'; results: PersonaResult[] }
-  | { k: 'published'; version: number; note?: string }
+  | { k: 'test'; run_id: string; version: number; status: 'running' | 'passed' | 'failed'; results: PersonaResult[]; you?: string }  // you = a sandbox call by this person
+  | { k: 'published'; version: number; note?: string; label?: string | null; overrideNote?: string }
   | { k: 'rolled_back'; live_version: number; discarded_version: number }
   | { k: 'error'; message: string }
 
@@ -35,6 +40,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
   const [history, setHistory] = useState<{ area: string | null; items: SopVersionMeta[] } | null>(null)
   const [conn, setConn] = useState<'connecting' | 'open' | 'closed'>('connecting')
   const [gen, setGen] = useState(0)  // bump to reconnect (after the demo access code is entered)
+  const [anyway, setAnyway] = useState<{ area: string; version: number; tests: TestsState } | null>(null)  // "Publish anyway?"
   const [closed, setClosed] = useState<{ access: boolean; text: string } | null>(null)  // why the socket closed
   const [text, setText] = useState('')
   const [recording, setRecording] = useState(false)
@@ -45,7 +51,8 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
   const scroller = useRef<HTMLDivElement>(null)
   const areaRef = useRef(area)
   const changeRef = useRef(onChange)
-  useEffect(() => { areaRef.current = area; changeRef.current = onChange })
+  const draftRef = useRef(draftVersion)
+  useEffect(() => { areaRef.current = area; changeRef.current = onChange; draftRef.current = draftVersion })
 
   useEffect(() => {
     let refused = ''
@@ -78,13 +85,17 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
             })
             if (m.status !== 'running') changeRef.current(m.area)
             break
-          case 'published': setLog((l) => [...l, { k: 'published', version: m.version, note: m.note }]); changeRef.current(m.area); break
+          case 'published': setLog((l) => [...l, { k: 'published', version: m.version, note: m.note, label: overrideLabel(m), overrideNote: m.override_note }]); changeRef.current(m.area); break
           case 'rolled_back': setLog((l) => [...l, { k: 'rolled_back', live_version: m.live_version, discarded_version: m.discarded_version }]); changeRef.current(m.area); break
           // Sent after any change, including a discarded draft (which has no message of its own): reload the editor.
           case 'draft_discarded': case 'removed': changeRef.current(m.area); break
           case 'versions': setHistory({ area: m.area, items: m.history }); changeRef.current(m.area); break
           case 'error':
             if (m.code === 'access_code') { refused = m.message; break }
+            // Publish refused because tests failed / never ran: ask "Publish anyway?" with the server's numbers.
+            if (m.code === 'tests_required' && m.can_override && m.tests && areaRef.current && draftRef.current) {
+              setAnyway({ area: areaRef.current, version: draftRef.current, tests: m.tests }); break
+            }
             lastError = m.message
             setLog((l) => [...l, { k: 'error', message: errorText(m.code, m.message) }]); break
         }
@@ -93,6 +104,33 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
     sock.current = s
     return () => { gone = true; s.close(); mic.current?.stop() }
   }, [gen])
+
+  // A sandbox call on this SOP started in another tab: show it in the chat and poll until it is scored.
+  const mounted = useRef(true)
+  useEffect(() => { mounted.current = true; return () => { mounted.current = false } }, [])
+  useSandboxRuns((r) => {
+    if (r.area && r.area !== areaRef.current) return
+    const upsert = (e: Extract<Entry, { k: 'test' }>) => setLog((l) => {
+      const i = l.findIndex((x) => x.k === 'test' && x.run_id === e.run_id)
+      return i < 0 ? [...l, e] : l.map((x, j) => (j === i ? e : x))
+    })
+    const base = { k: 'test' as const, run_id: r.run_id, version: r.version ?? 0, you: r.customer || 'you' }
+    upsert({ ...base, status: 'running', results: [] })
+    const poll = async () => {
+      if (!mounted.current) return
+      try {
+        const run = await api<TestRun>(`/api/testlab/runs/${r.run_id}`)
+        const results = run.results.filter((x) => x.pass != null).map((x) => ({
+          persona_id: x.persona_id, name: x.name ?? 'You', pass: !!x.pass,
+          note: x.checks.filter((c) => !c.ok).map((c) => c.label).join('; ') || undefined,
+        }))
+        const st = run.status === 'running' || run.status === 'queued' ? 'running' : results.length && results.every((x) => x.pass) ? 'passed' : 'failed'
+        upsert({ ...base, status: st, results })
+        if (st === 'running') window.setTimeout(() => void poll(), 3000)
+      } catch { window.setTimeout(() => void poll(), 5000) }
+    }
+    void poll()
+  })
 
   async function enterCode() {
     const c = await requestCode(closed?.text)
@@ -132,7 +170,7 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
     }
   }
 
-  const lastTest = [...log].reverse().find((e): e is Extract<Entry, { k: 'test' }> => e.k === 'test')
+  const lastTest = [...log].reverse().find((e): e is Extract<Entry, { k: 'test' }> => e.k === 'test' && !e.you)
   const testing = lastTest?.status === 'running'
 
   return (
@@ -172,6 +210,9 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
       <div style={{ display: 'flex', flexWrap: 'wrap', gap: 8 }}>
         <button type="button" disabled={!area || !draftVersion || testing || conn !== 'open'} onClick={() => area && draftVersion && sock.current?.send({ type: 'run_tests', area, version: draftVersion })}
           style={{ ...smallBtn, border: '1px solid var(--navy)', background: '#fff', color: 'var(--navy)' }}>{testing ? 'Testing…' : 'Run tests'}</button>
+        <CallYourself label="Test by calling yourself" target={{ area, version: draftVersion }} disabled={!area}
+          note={draftVersion ? `Saathi uses Draft v${draftVersion} of this SOP, for your call only.` : 'Saathi uses the live version of this SOP.'}
+          style={{ ...smallBtn, border: '1px solid var(--navy)', background: '#fff', color: 'var(--navy)' }} />
         <button type="button" disabled={!area || !draftVersion || testing || conn !== 'open'} onClick={() => area && draftVersion && sock.current?.send({ type: 'publish', area, version: draftVersion })}
           style={{ ...smallBtn, border: 0, background: 'var(--green)', color: '#fff' }}>Publish</button>
         <button type="button" disabled={!area || conn !== 'open'} onClick={() => area && sock.current?.send({ type: 'undo', area })}
@@ -201,11 +242,14 @@ export default function TrainSaathi({ area, title, draftVersion, history: initia
                 <span style={{ color: 'var(--muted)', whiteSpace: 'nowrap' }}>{when(v.published_at ?? v.created_at)}</span>
               </div>
               {v.request_text && <div style={{ color: '#3A4152', marginTop: 2 }}>“{v.request_text}”</div>}
+              {overrideLabel(v) && <div style={{ color: 'var(--saffron-ink-2)', fontWeight: 600, marginTop: 2 }}>{overrideLabel(v)}{v.override_note && v.override_note !== 'No note given' ? <span style={{ fontWeight: 400, color: '#3A4152' }}> · “{v.override_note}”</span> : null}</div>}
             </li>
           ))}
           {!versions.length && <li style={{ fontSize: 13, color: 'var(--muted)' }}>Pick an SOP to see its versions.</li>}
         </ul>
       </div>
+      {anyway && <PublishAnyway tests={anyway.tests} version={anyway.version} busy={false} onCancel={() => setAnyway(null)}
+        onPublish={(note) => { sock.current?.send({ type: 'publish', area: anyway.area, version: anyway.version, override: true, note: note.trim() || 'No note given' }); setAnyway(null) }} />}
     </section>
   )
 }
@@ -254,7 +298,12 @@ function EntryView({ e, last, onOption }: { e: Entry; last: boolean; onOption: (
       return <DiffCard diff={e.diff} conflicts={e.conflicts} />
     case 'test': {
       const passed = e.results.filter((r) => r.pass).length
-      const [c, bg, head] = e.status === 'running' ? ['var(--navy)', 'var(--tint-navy)', `Testing Draft v${e.version}… ${e.results.length} done`]
+      const on = e.version ? `Draft v${e.version}` : 'the live SOP'
+      const [c, bg, head] = e.you ? (
+        e.status === 'running' ? ['var(--navy)', 'var(--tint-navy)', `Your test call as ${e.you} on ${on}: scored when you hang up…`]
+          : e.status === 'passed' ? ['var(--green)', 'var(--tint-green)', `Your test call as ${e.you} passed on ${on}`]
+          : ['var(--red-2)', '#FBEDEC', `Your test call as ${e.you} failed on ${on}`]
+      ) : e.status === 'running' ? ['var(--navy)', 'var(--tint-navy)', `Testing Draft v${e.version}… ${e.results.length} done`]
         : e.status === 'passed' ? ['var(--green)', 'var(--tint-green)', `${passed} of ${e.results.length} passed on Draft v${e.version}`]
         : ['var(--red-2)', '#FBEDEC', `${passed} of ${e.results.length} passed. Not ready to publish`]
       return (
@@ -273,7 +322,12 @@ function EntryView({ e, last, onOption }: { e: Entry; last: boolean; onOption: (
       )
     }
     case 'published':
-      return <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--green)', background: 'var(--tint-green)', borderRadius: 12, padding: 12 }}>Live v{e.version}. {e.note ?? 'Saathi uses this from the next call'}.</div>
+      return (
+        <div style={{ fontSize: 14, fontWeight: 600, color: e.label ? 'var(--saffron-ink-2)' : 'var(--green)', background: e.label ? 'var(--tint-saffron)' : 'var(--tint-green)', borderRadius: 12, padding: 12 }}>
+          Live v{e.version}{e.label ? ` · ${e.label}` : ''}. {e.note ?? 'Saathi uses this from the next call'}.
+          {e.overrideNote && e.overrideNote !== 'No note given' && <div style={{ fontWeight: 400, marginTop: 4 }}>Note: “{e.overrideNote}”</div>}
+        </div>
+      )
     case 'rolled_back':
       return <div style={{ fontSize: 14, fontWeight: 600, color: 'var(--navy)', background: 'var(--tint-navy)', borderRadius: 12, padding: 12 }}>Rolled back. Live v{e.live_version}; v{e.discarded_version} is not used.</div>
     case 'error':

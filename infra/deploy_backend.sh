@@ -45,6 +45,7 @@ Deploy ${SERVICE} to Cloud Run
   min 1 / max 1 instance (back to min 0 after 20 Dec), 1 vCPU, 1 GiB, concurrency 20, timeout 15 min, public URL + demo access code
   6-minute calls, ${VOICE_CALLS_PER_DAY:-40} voice calls per day
   Memory Bank: ${AGENT_ENGINE_ID:-off (local memory fallback)}
+  Call recordings: gs://saathi-recordings-${PROJECT} (asia-south1, deleted after 30 days)
 Cost: Cloud Run ~\$0.08 per hour while an instance is up (\$0 when idle); build ~3 min of Cloud Build.
 EOF
 read -r -p "Type 'deploy' to continue: " ok
@@ -60,6 +61,9 @@ for role in roles/aiplatform.user roles/datastore.user roles/pubsub.publisher \
   gcloud projects add-iam-policy-binding "$PROJECT" --member "serviceAccount:${SA}" --role "$role" \
     --condition=None >/dev/null
 done
+
+echo "== Call recordings bucket (infra/recordings_bucket.sh)"
+SA="$SA" GOOGLE_CLOUD_PROJECT="$PROJECT" RUN_REGION="$REGION" "$ROOT/infra/recordings_bucket.sh"
 
 echo "== Demo access code -> Secret Manager (value from .env, never printed)"
 CODE="$(grep -E '^DEPLOY_DEMO_ACCESS_CODE=' "$ROOT/.env" 2>/dev/null | head -1 | cut -d= -f2- | tr -d '[:space:]"' || true)"
@@ -106,6 +110,7 @@ ENV="GOOGLE_GENAI_USE_VERTEXAI=TRUE,GOOGLE_CLOUD_PROJECT=${PROJECT},GOOGLE_CLOUD
 ENV+=",RUN_REGION=${REGION},CALL_MAX_SECONDS=360,VOICE_CALLS_PER_DAY=${VOICE_CALLS_PER_DAY:-40}"
 ENV+=",AGENT_ENGINE_ID=${AGENT_ENGINE_ID:-}"
 ENV+=",AGENT_ENGINE_LOCATION=${AGENT_ENGINE_LOCATION:-asia-south1}"
+ENV+=",RECORDINGS_BUCKET=saathi-recordings-${PROJECT},BACKEND_SA=${SA}"
 # min-instances 1 while judging runs (no cold start for judges, ~$0.08/h always on). Back to 0 after 20 Dec.
 gcloud run deploy "$SERVICE" --image "$IMAGE" --region "$REGION" --service-account "$SA" \
   --min-instances 1 --max-instances 1 --cpu 1 --memory 1Gi --concurrency 20 --timeout 900 \

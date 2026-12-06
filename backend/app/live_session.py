@@ -31,7 +31,7 @@ from google.adk.runners import Runner
 from google.adk.sessions import InMemorySessionService
 from google.genai import types
 
-from . import analytics, calls, config, copilot, dashboard, flash, guard, memory, permissions, store, tools, triggers
+from . import analytics, calls, config, copilot, dashboard, flash, guard, memory, permissions, recording, store, tools, triggers
 from .agent import LANG_NAMES, build_agent, render_customer_context, render_glossary, render_sop_areas
 from .hub import hub
 from .privacy import mask_phone, mask_text
@@ -174,6 +174,11 @@ class LiveCall:
         self._last_usage: Any = None
         self.transcript_chars = 0
         self._bg: set[asyncio.Task] = set()
+        # recording (app/recording.py) + call history (GET /api/calls/{id})
+        self.rec: recording.Recorder | None = None
+        self.recording: dict[str, Any] | None = None
+        self.events: list[dict[str, Any]] = []  # handoff / take_over / say / whisper / hand_back
+        self._caller_speech_t: float | None = None
 
     # ------------------------------------------------------------------ helpers
     def _next_turn(self) -> str:
@@ -182,6 +187,17 @@ class LiveCall:
 
     def _elapsed(self) -> float:
         return time.monotonic() - self.started
+
+    def _offset(self, t: float | None = None) -> int:
+        """ms since the call started (= position in the recording)."""
+        if self.t_start is None:
+            return 0
+        return max(0, int(((time.monotonic() if t is None else t) - self.t_start) * 1000))
+
+    def note_event(self, kind: str, by: str, text: str = "", **extra: Any) -> None:
+        """Copilot / supervisor event for the call history (GET /api/calls/{id} events[])."""
+        self.events.append({"kind": kind, "by": by, "text": self.mask(text), "ts": int(time.time() * 1000),
+                            "offset_ms": self._offset(), **extra})
 
     async def _send(self, msg: dict[str, Any]) -> None:
         if not self.ws_open:
@@ -253,6 +269,21 @@ class LiveCall:
             "cost_usd": round(cost_usd, 4), "outcomes": list(self.outcomes),
             "tools": [f"{tc['tool']}:{tc.get('mode')}:{tc.get('status')}" for tc in tcs],
             "end_reason": self.end_reason, "dry_run": self.dry_run, "synthetic": False, "is_sample": False,
+            "recording": self.recording,
+        }
+
+    def details(self) -> dict[str, Any]:
+        """Full call for the call history (Firestore `call_details/{call_id}`, GET /api/calls/{id})."""
+        keep = ("turn_id", "role", "text", "text_en", "lang", "latency_ms", "interrupted", "ts", "offset_ms")
+        tcs = [tc for tc in self.tool_calls.values() if tc.get("status") != "running"]
+        return {
+            "call_id": self.call_id,
+            "transcript": [{k: t[k] for k in keep if k in t} for t in self.turns],
+            "tool_calls": [{**{k: tc.get(k) for k in ("id", "tool", "args", "mode", "status", "policy_id", "summary",
+                                                      "value_inr", "action_key", "approval_id", "ts", "turn_id")},
+                            "offset_ms": max(0, (tc.get("ts") or self.started_ms) - self.started_ms)} for tc in tcs],
+            "events": list(self.events),
+            "followups": [{**f, "text": self.mask(f["text"])} for f in self.followups],
         }
 
     def main_lang(self) -> str:
@@ -422,6 +453,7 @@ class LiveCall:
         self._emit_brief({"summary": reason, "suggested_reply": "", "suggested_reply_en": "", "suggested_policy": None})
         self._spawn(self._brief())
         self._spawn(self._no_human_fallback())
+        self.note_event("handoff", by or "Saathi", reason, trigger=trigger)
         self.publish_summary()
         log.info("[%s] HANDOFF (%s): %s", self.call_id, trigger, reason)
 
@@ -432,6 +464,7 @@ class LiveCall:
         self.copilot.update(phase="active", by=by)
         self._console({"type": "transcript", "turn_id": f"h{int(time.time() * 1000)}", "role": "system",
                        "text": f"{by} took over the call", "partial": False, "ts": int(time.time() * 1000)})
+        self.note_event("take_over", by, f"{by} took over the call")
         self.publish_summary()
         log.info("[%s] TAKE OVER by %s", self.call_id, by)
 
@@ -453,6 +486,7 @@ class LiveCall:
         self._spawn(self._mute_soon(fallback_s=max(8.0, 2.0 + len(text) / 12)))
         self._console({"type": "transcript", "turn_id": f"h{int(time.time() * 1000)}", "role": "system",
                        "text": f"{by} had Saathi say: {self.mask(text)}", "partial": False, "ts": int(time.time() * 1000)})
+        self.note_event("say", by, text)
         return True, None
 
     def whisper_to_saathi(self, text: str, by: str) -> None:
@@ -474,6 +508,7 @@ class LiveCall:
             self.inject(note.replace("{when}", "Use it in your next reply."))
             log.info("[%s] whisper queued (line busy for 3 s)", self.call_id)
 
+        self.note_event("whisper", by, text, target="saathi")
         self._spawn(apply())
 
     async def run_prepared(self, by: str = "supervisor") -> tuple[bool, str | None]:
@@ -520,6 +555,7 @@ class LiveCall:
         self._console({"type": "transcript", "turn_id": f"h{int(time.time() * 1000)}", "role": "system",
                        "text": f"{by} handed the call back to Saathi" + (f": {note}" if note else ""),
                        "partial": False, "ts": int(time.time() * 1000)})
+        self.note_event("hand_back", by, note)
         self.publish_summary()
         log.info("[%s] HAND BACK by %s: %s", self.call_id, by, note)
         return True, None
@@ -529,6 +565,8 @@ class LiveCall:
         if not self.copilot or self.copilot["phase"] != "active":
             return
         await self._send_audio(pcm24k)
+        if self.rec:
+            self.rec.add_live("human", pcm24k, OUT_RATE, time.monotonic())
         self._human_buf.extend(pcm24k)
         self._human_clock += len(pcm24k) / (OUT_RATE * 2)  # audio time, robust to bursty network delivery
         if self._human_ep.feed(pcm24k, self._human_clock) == "end":
@@ -541,7 +579,8 @@ class LiveCall:
         pcm, self._human_buf = bytes(self._human_buf), bytearray()
         if len(pcm) < 24000 * 2 * 0.3:
             return None
-        turn = {"turn_id": self._next_turn(), "role": "human", "text": "…", "ts": int(time.time() * 1000)}
+        turn = {"turn_id": self._next_turn(), "role": "human", "text": "…", "ts": int(time.time() * 1000),
+                "offset_ms": self._offset(time.monotonic() - len(pcm) / (OUT_RATE * 2))}
         self.turns.append(turn)
 
         async def work() -> None:
@@ -581,6 +620,8 @@ class LiveCall:
             log.info("[%s] Saathi speaking again %d ms after hand back", self.call_id, (time.monotonic() - self._resume_t0) * 1000)
             self._resume_t0 = None
         await self._send_audio(data)
+        if self.rec:
+            self.rec.add_playback(data, OUT_RATE, time.monotonic())
         if self.listeners:
             self._to_listeners(data)
 
@@ -590,6 +631,8 @@ class LiveCall:
         self.ai_muted = True
         self._mute_after_seq = None
         if self.agent_turn is not None:  # cut her off and flush the caller's player
+            if self.rec:
+                self.rec.cut_playback(time.monotonic())
             await self._send({"type": "interrupted", "turn_id": self.agent_turn["turn_id"]})
             await self.finish_agent_turn(time.monotonic(), interrupted=True)
         self.inject("[System: A NutriPunch teammate is now speaking with the caller. Stay completely silent and do not call "
@@ -744,6 +787,8 @@ class LiveCall:
         self.t_start = time.monotonic()
         self.started = self.t_start
         self.started_ms = int(time.time() * 1000)
+        if config.RECORDINGS_BUCKET:  # customer, sandbox and voice test calls (text runs never get here)
+            self.rec = recording.Recorder(self.t_start)
         log.info("[%s] call started: %s (%s) lang=%s model=%s@%s prewarm=%s", self.call_id, cust["name"],
                  mask_phone(cust["phone"]), self.lang, config.LIVE_MODEL, config.GEMINI_LOCATION, self.prewarm)
         summary = self._summary()
@@ -799,6 +844,8 @@ class LiveCall:
                 await self.ws.close()
             except Exception:
                 pass
+        self.recording = await recording.save(self.rec, self.call_id)
+        self.rec = None
         if not self.testlab:
             await self.persist(dur, cost["total_usd"], outcome)
         if self.on_end:  # sandbox: score + save as a Test Call Lab run
@@ -819,9 +866,10 @@ class LiveCall:
         rec["turns"] = len([t for t in self.turns if t["role"] in ("customer", "agent")])
         try:
             await store.set_doc("calls", self.call_id, rec)
+            await store.set_doc("call_details", self.call_id, self.details())
         except Exception as e:
             log.warning("[%s] call record write failed: %s", self.call_id, e)
-        analytics.publish_call(rec)
+        analytics.publish_call({k: v for k, v in rec.items() if k != "recording"})
         await memory.remember(self)
 
     def add_usage(self, u: Any) -> None:
@@ -880,8 +928,14 @@ class LiveCall:
                 data = msg["bytes"]
                 self.in_audio_bytes += len(data)
                 self.queue.send_realtime(types.Blob(data=data, mime_type=mime))
+                now = time.monotonic()
+                if self.rec:
+                    self.rec.add_live("caller", data, IN_RATE, now)
                 ep.hold_s = config.OTP_SILENCE_MS / 1000 if self.otp_pending() else 0.0
-                ev = ep.feed(data, time.monotonic())
+                was = ep.speaking
+                ev = ep.feed(data, now)
+                if ep.speaking and not was:
+                    self._caller_speech_t = now
                 self._caller_ep_speaking = ep.speaking
                 if self.listeners and ep.speaking:
                     self._to_listeners(copilot.up_16k_to_24k(data))
@@ -953,6 +1007,8 @@ class LiveCall:
 
             if ev.interrupted:
                 if self.agent_turn is not None:
+                    if self.rec and not self.ai_muted:
+                        self.rec.cut_playback(now)  # the caller's player is flushed here
                     self.interruptions += 0 if self.ai_muted else 1
                     if not self.ai_muted:
                         await self._send({"type": "interrupted", "turn_id": self.agent_turn["turn_id"]})
@@ -1001,7 +1057,7 @@ class LiveCall:
                  t["latency_ms"] if t["latency_ms"] is not None else "-", text)
         self.transcript_chars += len(t["text"])
         turn = {"turn_id": t["turn_id"], "role": "agent", "text": text, "latency_ms": t["latency_ms"],
-                "interrupted": interrupted, "ts": int(time.time() * 1000)}
+                "interrupted": interrupted, "ts": int(time.time() * 1000), "offset_ms": self._offset(t["started"])}
         self.turns.append(turn)
         self._console({"type": "transcript", **turn, "lang": self.lang, "partial": False})
         if self.call_id in hub.calls:
@@ -1011,7 +1067,10 @@ class LiveCall:
 
     async def on_customer_text(self, text: str, final: bool) -> None:
         if self.customer_partial is None:
-            self.customer_partial = {"turn_id": self._next_turn(), "text": ""}
+            now = time.monotonic()
+            sp = self._caller_speech_t
+            self.customer_partial = {"turn_id": self._next_turn(), "text": "",
+                                     "t0": sp if sp is not None and 0 <= now - sp < 30 else now}
         cp = self.customer_partial
         cp["text"] = text if final else cp["text"] + text
         masked = self.mask(cp["text"].strip())
@@ -1021,7 +1080,8 @@ class LiveCall:
         self.customer_partial = None
         self.transcript_chars += len(cp["text"])
         log.info("[%s] %s CALLER: %s", self.call_id, cp["turn_id"], masked)
-        turn = {"turn_id": cp["turn_id"], "role": "customer", "text": masked, "ts": int(time.time() * 1000)}
+        turn = {"turn_id": cp["turn_id"], "role": "customer", "text": masked, "ts": int(time.time() * 1000),
+                "offset_ms": self._offset(cp["t0"])}
         self.turns.append(turn)
         self._console({"type": "transcript", **turn, "partial": False})
         self._spawn(triggers.on_caller_text(self, cp["text"]))

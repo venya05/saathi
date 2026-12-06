@@ -3,6 +3,7 @@
 #   - Agent Runtime instances named saathi-* (Insights agent, SOP Manager, Memory Bank + Sessions), with their
 #     memories and sessions (force delete)
 #   - Cloud Run service saathi-backend, its images in Artifact Registry, and the deploy staging bucket
+#   - Call recordings bucket saathi-recordings-<project> (all recordings)
 #   - Cloud Scheduler job saathi-demo-reset (daily demo reset)
 #   - Firebase Hosting site (disabled; the project's free tier is kept)
 # Keeps: Firestore data, BigQuery dataset, Pub/Sub (free at this volume; delete the project to remove all).
@@ -15,6 +16,7 @@ AR_LOCATION="${AGENT_ENGINE_LOCATION:-asia-south1}"
 SERVICE="${SERVICE:-saathi-backend}"
 REPO="${AR_REPO:-saathi}"
 BUCKET="gs://${PROJECT}-agent-staging"
+REC_BUCKET="gs://saathi-recordings-${PROJECT}"
 API="https://${AR_LOCATION}-aiplatform.googleapis.com/v1/projects/${PROJECT}/locations/${AR_LOCATION}/reasoningEngines"
 TOKEN="$(gcloud auth print-access-token)"
 
@@ -31,6 +33,7 @@ gcloud run services describe "$SERVICE" --project "$PROJECT" --region "$REGION" 
 gcloud artifacts repositories describe "$REPO" --project "$PROJECT" --location "$REGION" >/dev/null 2>&1 \
   && echo "  Artifact Registry repo ${REPO} (${REGION})"
 gcloud storage buckets describe "$BUCKET" --project "$PROJECT" >/dev/null 2>&1 && echo "  Bucket ${BUCKET}"
+gcloud storage buckets describe "$REC_BUCKET" --project "$PROJECT" >/dev/null 2>&1 && echo "  Bucket ${REC_BUCKET} (call recordings)"
 gcloud scheduler jobs describe saathi-demo-reset --project "$PROJECT" --location "$REGION" >/dev/null 2>&1 \
   && echo "  Cloud Scheduler job saathi-demo-reset (${REGION})"
 echo "  Firebase Hosting site ${PROJECT} (disable)"
@@ -48,6 +51,7 @@ gcloud scheduler jobs delete saathi-demo-reset --project "$PROJECT" --location "
 gcloud run services delete "$SERVICE" --project "$PROJECT" --region "$REGION" --quiet 2>/dev/null || true
 gcloud artifacts repositories delete "$REPO" --project "$PROJECT" --location "$REGION" --quiet 2>/dev/null || true
 gcloud storage rm -r "$BUCKET" --project "$PROJECT" 2>/dev/null || true
+gcloud storage rm -r "$REC_BUCKET" --project "$PROJECT" 2>/dev/null || true
 firebase hosting:disable --project "$PROJECT" --force 2>/dev/null || true
 
 echo "== Left over (should be empty):"

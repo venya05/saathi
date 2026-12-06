@@ -29,6 +29,10 @@ BQ_DATASET = os.getenv("BQ_DATASET", "saathi")
 BQ_TABLE = os.getenv("BQ_TABLE", "calls")
 AGENT_ENGINE_ID = os.getenv("AGENT_ENGINE_ID", "")  # Memory Bank + Sessions (empty = local memory fallback)
 AGENT_ENGINE_LOCATION = os.getenv("AGENT_ENGINE_LOCATION", "asia-south1")
+# Call recordings (app/recording.py): Cloud Storage bucket, empty = don't record (local dev). Deploy sets
+# saathi-recordings-<project>. BACKEND_SA signs the 10-minute recording URLs through IAM on Cloud Run.
+RECORDINGS_BUCKET = os.getenv("RECORDINGS_BUCKET", "").strip()
+BACKEND_SA = os.getenv("BACKEND_SA", f"saathi-backend@{PROJECT}.iam.gserviceaccount.com")
 
 CALL_MAX_SECONDS = int(os.getenv("CALL_MAX_SECONDS", "360"))  # 6-minute cap per voice call
 DEMO_ACCESS_CODE = os.getenv("DEMO_ACCESS_CODE", "").strip()  # empty = no code (local dev); see guard.py
